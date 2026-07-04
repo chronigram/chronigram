@@ -1,0 +1,58 @@
+# Chronigram
+
+A self-hosted, chronological photo-sharing platform, a.k.a. an Instagram alternative.
+
+## Architecture
+
+Bun fullstack monorepo. One Elysia server serves both the API and the built SPA.
+
+```text#src/
+├── backend/
+│   ├── server.ts              # composition root + listen
+│   ├── lib/                   # cross-cutting infra
+│   └── modules/<feature>/     # index.ts routes · service.ts logic · model.ts schemas
+├── frontend/
+│   ├── frontend.tsx           # React root (QueryClientProvider)
+│   ├── pages/<feature>/       # page + its <Route> fragment (incl. guard)
+│   ├── api/                   # Eden Treaty client + TanStack Query hooks
+│   └── components/ui/         # shadcn/ui primitives
+└── shared/                    # contracts shared by backend and frontend
+```
+
+- Backend modules follow `index.ts` (routes) + `service.ts` (logic) + `model.ts` (TypeBox schemas).
+- TypeBox schemas in `model.ts` are the source of truth; derive types via `Static<>`.
+- Frontend talks to the backend through Eden Treaty, typed from the backend's exported `App`.
+- Each `pages/<feature>/index.tsx` owns its route **and** its guard (e.g. `ProtectedRoute`, `AuthenticationRoute`); `Navigation.tsx` only aggregates the fragments. To add a page: create `pages/<feature>/`, export a `<feature>Routes` fragment, and spread it into `<Routes>` in `Navigation.tsx`.
+- Errors funnel through one global `onError` into the `apiError()` contract; lists use `paginated()`.
+- Entry point: `bun --hot src/backend/server.ts` (dev), `NODE_ENV=production bun src/backend/server.ts` (prod).
+
+## APIs
+
+- `Bun.serve()` supports WebSockets, HTTPS, and routes. Don't use `express`.
+- `bun:sqlite` for SQLite. Don't use `better-sqlite3`.
+- `Bun.redis` for Redis. Don't use `ioredis`.
+- `Bun.sql` for Postgres. Don't use `pg` or `postgres.js`.
+- `WebSocket` is built-in. Don't use `ws`.
+- Prefer `Bun.file` over `node:fs`'s readFile/writeFile
+- Bun.$`ls` instead of execa.
+
+## Testing
+
+Use `bun test` to run tests.
+
+```ts#index.test.ts
+import { test, expect } from "bun:test";
+
+test("hello world", () => {
+  expect(1).toBe(1);
+});
+```
+
+For more information, read the Bun API docs in `node_modules/bun-types/docs/**.mdx`.
+
+## Planning
+
+When your AI agent supports a planning mode, write the finalized plan into `docs/plans/`.
+
+- Name files `<timestamp>-<file_name>.md`, where `<timestamp>` is a Unix epoch in milliseconds.Example: `1783257600000-database-and-auth.md`.
+- On revision, write back to the original file instead of creating a new one.

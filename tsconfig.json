@@ -1,0 +1,43 @@
+{
+  // Shared compiler options — inherited by tsconfig.app.json & tsconfig.node.json.
+  // This file is also a "solution" config: it compiles nothing itself (files: []),
+  // it just delegates to the two references below. Bun reads paths from here too.
+  "compilerOptions": {
+    // Environment setup & latest features
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "allowJs": true,
+
+    // Bundler mode
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+
+    // Best practices
+    "strict": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+
+    // Path aliases (replaces the old "@/*" wildcard)
+    "paths": {
+      "@/backend/*": ["./src/backend/*"],
+      "@/frontend/*": ["./src/frontend/*"],
+      "@/shared/*": ["./src/shared/*"]
+    },
+
+    // Stricter flags (off)
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "noPropertyAccessFromIndexSignature": false
+  },
+
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.node.json" }
+  ]
+}

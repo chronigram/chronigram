@@ -1,0 +1,2 @@
+bunx tsc -b --noEmit
+bun lint-staged

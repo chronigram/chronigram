@@ -1,0 +1,99 @@
+import { fromTypes, openapi } from "@elysia/openapi";
+import { elysiaLogger } from "@logtape/elysia";
+import { Elysia, type ValidationError } from "elysia";
+
+import { ErrorCode } from "@/shared/errors";
+
+import { authPlugin } from "./lib/auth-plugin";
+import { seedBootstrapAdmin } from "./lib/bootstrap";
+import { runMigrations } from "./lib/db";
+import { AppError } from "./lib/errors";
+import { getLogger, loggerConfigured } from "./lib/logger";
+import { mapElysiaValidation } from "./lib/map-validation";
+import { apiError } from "./lib/responses";
+import { installSignalHandlers, runShutdownHooks } from "./lib/shutdown";
+import { usersModule } from "./modules/users";
+import index from "../../public/index.html";
+
+// Order matters: logger → migrations → seed (needs the schema live), all before
+// listen().
+await loggerConfigured;
+const log = getLogger(["app"]);
+
+runMigrations();
+await seedBootstrapAdmin();
+
+const port = Number(process.env.PORT ?? 3000);
+
+const api = new Elysia({ prefix: "/api" }).use(authPlugin).use(usersModule);
+
+export const app = new Elysia()
+  // context: true propagates a requestId onto every log record for the request.
+  .use(elysiaLogger({ context: true }))
+  .onError(({ error, code, status, set }) => {
+    // Prefer the x-request-id logtape set (it generates one if missing) over
+    // the raw request header, so every error response is traceable.
+    const traceId = set.headers["x-request-id"];
+
+    if (code === "VALIDATION") {
+      return status(
+        422,
+        apiError(ErrorCode.VALIDATION_FAILED, "Request validation failed", {
+          violations: mapElysiaValidation(error as ValidationError),
+          traceId
+        })
+      );
+    }
+
+    if (error instanceof AppError) {
+      return status(error.status, { ...error.body, traceId });
+    }
+
+    if (code === "NOT_FOUND") {
+      return status(404, apiError(ErrorCode.NOT_FOUND, "Not found"));
+    }
+
+    log.error("unhandled error", { err: error, traceId });
+
+    return status(
+      500,
+      apiError(ErrorCode.INTERNAL, "Something went wrong", { traceId })
+    );
+  })
+  .use(api)
+  .use(
+    openapi({
+      references: fromTypes(
+        process.env.NODE_ENV === "production"
+          ? "dist/server.d.ts"
+          : "src/backend/server.ts"
+      )
+    })
+  );
+
+const server = Bun.serve({
+  port,
+  routes: {
+    "/api/*": (req): Response | Promise<Response> => app.fetch(req),
+    "/*": index
+  },
+  fetch: app.fetch,
+  development: process.env.NODE_ENV !== "production"
+});
+
+log.info("listening", {
+  url: server.url,
+  port: server.port,
+  env: process.env.NODE_ENV ?? "development"
+});
+
+// Graceful shutdown. A second signal or a SHUTDOWN_TIMEOUT overrun force-exits
+// (handled in installSignalHandlers).
+installSignalHandlers({
+  stop: () => server.stop(),
+  onShutdown: () => runShutdownHooks(log),
+  timeoutMs: Number(process.env.SHUTDOWN_TIMEOUT ?? 10_000),
+  log
+});
+
+export type App = typeof app;

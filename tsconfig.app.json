@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+
+    // "bun" is required here because Eden Treaty imports the backend `App` type,
+    // which pulls server.ts (and its process.env usage) into this program.
+    "types": ["react", "bun"]
+  },
+  "include": ["src/frontend/**/*", "src/shared/**/*", "bun-env.d.ts"],
+  "exclude": ["dist", "node_modules"]
+}

@@ -1,0 +1,29 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 80,
+  "trailingComma": "none",
+  "semi": true,
+  "tabWidth": 2,
+  "bracketSpacing": true,
+  "arrowParens": "avoid",
+  "ignorePatterns": [],
+  "sortImports": {
+    "newlinesBetween": true,
+    "customGroups": [
+      {
+        "groupName": "react",
+        "elementNamePattern": ["react", "react-dom", "react-dom/**"]
+      }
+    ],
+    "groups": [
+      "react",
+      ["builtin", "external"],
+      ["internal", "subpath"],
+      ["sibling", "index"],
+      { "newlinesBetween": false },
+      "parent",
+      "style",
+      "unknown"
+    ]
+  }
+}
