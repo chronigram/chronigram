@@ -81,6 +81,23 @@ const server = Bun.serve({
   routes: {
     "/api/*": (req): Response | Promise<Response> => app.fetch(req),
     "/media/*": (req): Response | Promise<Response> => app.fetch(req),
+
+    // Static assets in public/ referenced by index.html. Bun.file resolves
+    // relative to cwd, which is the repo root in both dev and prod.
+    "/favicon.ico": () => new Response(Bun.file("public/favicon.ico")),
+    "/favicon-32x32.png": () =>
+      new Response(Bun.file("public/favicon-32x32.png")),
+    "/favicon-16x16.png": () =>
+      new Response(Bun.file("public/favicon-16x16.png")),
+    "/apple-touch-icon.png": () =>
+      new Response(Bun.file("public/apple-touch-icon.png")),
+    "/android-chrome-192x192.png": () =>
+      new Response(Bun.file("public/android-chrome-192x192.png")),
+    "/android-chrome-512x512.png": () =>
+      new Response(Bun.file("public/android-chrome-512x512.png")),
+    "/site.webmanifest": () =>
+      new Response(Bun.file("public/site.webmanifest")),
+
     "/*": index
   },
   fetch: app.fetch,

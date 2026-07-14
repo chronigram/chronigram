@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 
 import { user } from "@/backend/db/schema";
+import { BOOTSTRAP_ADMIN_EMAIL } from "@/shared/bootstrap";
 
 import { auth } from "./auth";
 import { db } from "./db";
@@ -10,7 +11,7 @@ import { getLogger } from "./logger";
 // Intentionally NOT an env var;
 // override by editing this constant before building.
 export const BOOTSTRAP_ADMIN = {
-  email: "admin@chronigram.local",
+  email: BOOTSTRAP_ADMIN_EMAIL,
   name: "Administrator",
   username: "admin",
   password: "admin123"
