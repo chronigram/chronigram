@@ -1,12 +1,11 @@
-import { Elysia } from "elysia";
+import { Elysia, status, type ResolveHandler } from "elysia";
 
 import { ErrorCode } from "@/shared/errors";
 
 import { auth, type Session } from "./auth";
 import { apiError } from "./responses";
 
-// Returns null on no/invalid cookie rather than throwing, so callers can turn
-// that into a clean 401. Don't "fix" the try/catch to throw.
+// Returns null (not throw) on no/invalid cookie — don't "fix" the try/catch.
 export async function resolveSession(
   request: Request
 ): Promise<Session | null> {
@@ -21,16 +20,9 @@ export async function resolveSession(
   }
 }
 
-// /api/auth/* — Better Auth's HTTP handler is mounted via `.mount`, which hands
-// it the raw Request untouched. Do NOT switch to `.all('/*', ({ request }) =>
-// auth.handler(request))`: Elysia reads the body to build context, so by the
-// time Better Auth calls request.json() it throws "Body already used".
-//
-// Closed registration: the `/sign-up/*` route is registered FIRST, so the
-// router matches it before the mount and returns 403. This is preferred over a
-// `user.create.before` DB hook — that fires identically for public sign-up and
-// admin createUser and would also block the invite path. Route-shadowing leaves
-// /api/auth/admin/* untouched.
+// `.mount` over `.all`: Elysia consumes the body to build context, so Better
+// Auth's later request.json() would throw "Body already used".
+// sign-up must register before .mount so the router shadows it with 403.
 export const authPlugin = new Elysia({ name: "auth", prefix: "/auth" })
   .all("/sign-up/*", ({ status }) =>
     status(
@@ -43,20 +35,26 @@ export const authPlugin = new Elysia({ name: "auth", prefix: "/auth" })
   )
   .mount(auth.handler);
 
-// Opt into auth on any route via `{ auth: true }`. Resolves the session off
-// the request cookie; 401s with our error contract when absent, otherwise
-// exposes `session` to the handler.
+// `{ auth: true }`. The gate runs in `transform`, not `resolve`: `resolve`
+// compiles to beforeHandle (after body validation), so unauthed+malformed got
+// 422 — leaking validation rules. MacroToContext only types the handler from
+// `resolve`, never `transform`, so transform does the work (gate + inject) and
+// resolve re-surfaces it for the `({ session })` type. The casts are required
+// because the macro types model neither.
 export const authMacro = new Elysia({ name: "auth.macro" }).macro({
   auth: {
-    async resolve({ status, request }) {
+    transform: async ({ request }) => {
       const session = await resolveSession(request);
       if (!session) {
         return status(
           401,
           apiError(ErrorCode.UNAUTHORIZED, "Authentication required")
-        );
+        ) as unknown as void;
       }
-      return { session };
-    }
+      return { session } as unknown as void;
+    },
+    resolve: (({ session }: { session: Session }): { session: Session } => ({
+      session
+    })) as unknown as ResolveHandler<any, any, { session: Session }>
   }
 });
