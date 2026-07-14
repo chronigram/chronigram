@@ -30,3 +30,6 @@ export const conflict = (message: string): AppError =>
 
 export const forbidden = (message = "Forbidden"): AppError =>
   new AppError(403, ErrorCode.FORBIDDEN, message);
+
+export const badRequest = (message: string): AppError =>
+  new AppError(400, ErrorCode.VALIDATION_FAILED, message);

@@ -12,6 +12,7 @@ import { getLogger, loggerConfigured } from "./lib/logger";
 import { mapElysiaValidation } from "./lib/map-validation";
 import { apiError } from "./lib/responses";
 import { installSignalHandlers, runShutdownHooks } from "./lib/shutdown";
+import { mediaModule, mediaServeModule } from "./modules/media";
 import { usersModule } from "./modules/users";
 import index from "../../public/index.html";
 
@@ -25,7 +26,10 @@ await seedBootstrapAdmin();
 
 const port = Number(process.env.PORT ?? 3000);
 
-const api = new Elysia({ prefix: "/api" }).use(authPlugin).use(usersModule);
+const api = new Elysia({ prefix: "/api" })
+  .use(authPlugin)
+  .use(usersModule)
+  .use(mediaModule);
 
 export const app = new Elysia()
   // context: true propagates a requestId onto every log record for the request.
@@ -61,6 +65,7 @@ export const app = new Elysia()
     );
   })
   .use(api)
+  .use(mediaServeModule)
   .use(
     openapi({
       references: fromTypes(
@@ -75,6 +80,7 @@ const server = Bun.serve({
   port,
   routes: {
     "/api/*": (req): Response | Promise<Response> => app.fetch(req),
+    "/media/*": (req): Response | Promise<Response> => app.fetch(req),
     "/*": index
   },
   fetch: app.fetch,

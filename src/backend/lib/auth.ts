@@ -51,7 +51,9 @@ export const auth = betterAuth({
         required: false,
         defaultValue: null
       },
-      // FK -> media.id once EPIC-2 lands. Text, nullable for now.
+      // References media.id. Better Auth's additionalFields can't
+      // express a cross-table .references(). Integrity is
+      // enforced at the application layer once an avatar-upload feature exists.
       avatarMediaId: {
         type: "string",
         required: false,

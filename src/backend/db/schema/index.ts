@@ -24,21 +24,22 @@ import { user } from "./auth";
 
 export * from "./auth";
 
-// Media (images/attachments). EPIC-2 fills in storage; the row exists here so
-// user.avatarMediaId and posts can reference it. Stored as text IDs to match
-// the auth tables (Better Auth uses text PKs).
 export const media = sqliteTable("media", {
   id: text("id").primaryKey(),
   // owning user
   uploaderId: text("uploader_id")
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
-  // relative path / object key once EPIC-2 lands
+  // storage key for the untouched original, e.g. "ab/<id>.jpeg"
   path: text("path").notNull(),
   mimeType: text("mime_type").notNull(),
   sizeBytes: integer("size_bytes").notNull(),
   width: integer("width"),
   height: integer("height"),
+  // Pre-generated WebP variants: { thumb: "<id>-thumb.webp", small: "<id>-small.webp" }
+  variants: text("variants", { mode: "json" }).$type<MediaVariants>(),
+  // ThumbHash data: URL (~400–700 bytes) for blur-up placeholders
+  placeholder: text("placeholder"),
   createdAt: integer("created_at", { mode: "timestamp" })
     .notNull()
     .default(sql`(unixepoch())`)
@@ -135,6 +136,13 @@ export const comments = sqliteTable(
   },
   t => [index("comments_post_created_idx").on(t.postId, t.createdAt)]
 );
+
+// Generated WebP variant storage keys, keyed by variant name. The original
+// bytes are addressed by media.path; this holds only the derived variants.
+export interface MediaVariants {
+  thumb: string;
+  small: string;
+}
 
 export type Media = typeof media.$inferSelect;
 export type Post = typeof posts.$inferSelect;
