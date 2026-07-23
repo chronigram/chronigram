@@ -1,5 +1,6 @@
 export type {
-  User,
+  CurrentUser,
+  PublicUser,
   SetupProfileBody,
   UpdateProfileBody
 } from "@/backend/modules/users/model";

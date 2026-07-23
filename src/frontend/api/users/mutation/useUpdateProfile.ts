@@ -12,13 +12,9 @@ export function useUpdateProfile() {
       if (error) throw error;
       return data;
     },
-    onSuccess: data => {
+    onSuccess: () => {
       qc.invalidateQueries({ queryKey: userOptions.queryKey });
-      // Invalidate any cached profile for the (possibly new) handle.
       qc.invalidateQueries({ queryKey: ["user", "profile"] });
-      if (data.username) {
-        qc.setQueryData(["user", "profile", data.username], data);
-      }
     }
   });
 }

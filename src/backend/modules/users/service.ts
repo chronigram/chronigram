@@ -17,7 +17,8 @@ import { RESERVED_USERNAMES, USERNAME_PATTERN } from "./constants";
 import {
   type SetupProfileBody,
   type UpdateProfileBody,
-  type User
+  type CurrentUser,
+  type PublicUser
 } from "./model";
 
 // Keep this row type separate from Better Auth's Session["user"]: auth and
@@ -57,11 +58,11 @@ export function validateUsername(raw: string): string {
   return username;
 }
 
-export function toUser(
+export function toCurrentUser(
   row: UserRow,
   profile: Profile,
   avatarRow?: Media | null
-): User {
+): CurrentUser {
   return {
     id: row.id,
     name: row.name,
@@ -72,6 +73,20 @@ export function toUser(
     mustChangeCredentials: row.mustChangeCredentials ?? false,
     bio: profile.bio,
     avatarMediaId: profile.avatarMediaId,
+    avatar: avatarRow ? toMedia(avatarRow) : null
+  };
+}
+
+export function toPublicUser(
+  row: UserRow,
+  profile: Profile,
+  avatarRow?: Media | null
+): PublicUser {
+  return {
+    id: row.id,
+    name: row.name,
+    username: profile.username,
+    bio: profile.bio,
     avatar: avatarRow ? toMedia(avatarRow) : null
   };
 }
@@ -96,11 +111,11 @@ function requireProfile(id: string): Profile {
   return profile;
 }
 
-function fetchUser(id: string): User {
+function fetchUser(id: string): CurrentUser {
   const row = db.select().from(user).where(eq(user.id, id)).get();
   if (!row) throw notFound("User vanished");
   const profile = requireProfile(id);
-  return toUser(row, profile, loadAvatar(profile.avatarMediaId));
+  return toCurrentUser(row, profile, loadAvatar(profile.avatarMediaId));
 }
 
 // Auth owns user creation; this flow enforces the auth/profile pair.
@@ -162,8 +177,17 @@ export async function provisionUser(
 }
 
 // Complete onboarding and clear mustChangeCredentials.
-export function completeProfile(userId: string, body: SetupProfileBody): User {
+export function completeProfile(
+  userId: string,
+  body: SetupProfileBody
+): CurrentUser {
   requireProfile(userId);
+  const currentUser = db.select().from(user).where(eq(user.id, userId)).get();
+  if (!currentUser) throw notFound("User vanished");
+  if (!currentUser.mustChangeCredentials) {
+    throw conflict("Profile setup already completed");
+  }
+
   const username = validateUsername(body.username);
 
   const emailClash = db
@@ -220,7 +244,10 @@ export function completeProfile(userId: string, body: SetupProfileBody): User {
 }
 
 // Update editable account/profile fields without changing onboarding state.
-export function updateProfile(userId: string, body: UpdateProfileBody): User {
+export function updateProfile(
+  userId: string,
+  body: UpdateProfileBody
+): CurrentUser {
   const userSet: Partial<UserRow> = {};
   const profileSet: Partial<Profile> = {};
 
@@ -320,7 +347,7 @@ export function updateProfile(userId: string, body: UpdateProfileBody): User {
 }
 
 // Usernames are stored lowercase; missing usernames are 404.
-export function getUserByUsername(rawUsername: string): User {
+export function getUserByUsername(rawUsername: string): PublicUser {
   const username = rawUsername.trim().toLowerCase();
   const result = db
     .select({ row: user, profile: profiles })
@@ -329,13 +356,13 @@ export function getUserByUsername(rawUsername: string): User {
     .where(eq(profiles.username, username))
     .get();
   if (!result) throw notFound("User not found");
-  return toUser(
+  return toPublicUser(
     result.row,
     result.profile,
     loadAvatar(result.profile.avatarMediaId)
   );
 }
 
-export function getCurrentUser(userId: string): User {
+export function getCurrentUser(userId: string): CurrentUser {
   return fetchUser(userId);
 }

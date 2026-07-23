@@ -14,7 +14,10 @@ export function bootstrapAdminId(): string {
 }
 
 // Bypasses Better Auth's createUser so profile-edit tests can run on throwaway rows.
-export function insertTestUser(handle: string): string {
+export function insertTestUser(
+  handle: string,
+  options: { mustChangeCredentials?: boolean } = {}
+): string {
   const id = crypto.randomUUID();
   db.insert(user)
     .values({
@@ -22,6 +25,7 @@ export function insertTestUser(handle: string): string {
       name: "Test User",
       email: `${handle}@example.test`,
       emailVerified: false,
+      mustChangeCredentials: options.mustChangeCredentials ?? false,
       createdAt: new Date(),
       updatedAt: new Date()
     })

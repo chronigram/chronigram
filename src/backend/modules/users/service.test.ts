@@ -70,6 +70,22 @@ test("getUserByUsername resolves the seeded admin case-insensitively", () => {
   expect(found.avatar).toBeNull();
 });
 
+test("public profiles exclude current-user fields", () => {
+  const found = getUserByUsername("ADMIN");
+
+  expect(found).toEqual({
+    id: adminId,
+    name: "Administrator",
+    username: adminHandle,
+    bio: null,
+    avatar: null
+  });
+  expect("email" in found).toBe(false);
+  expect("role" in found).toBe(false);
+  expect("mustChangeCredentials" in found).toBe(false);
+  expect("avatarMediaId" in found).toBe(false);
+});
+
 test("bootstrap provisioning creates an application-owned profile", () => {
   const profile = db
     .select()
@@ -192,6 +208,27 @@ test("updateProfile rejects a username already claimed by another user", () => {
   }
 });
 
+test("completeProfile rejects repeated setup after onboarding", () => {
+  const id = insertTestUser("john");
+  try {
+    let thrown: AppError | undefined;
+    try {
+      completeProfile(id, {
+        name: "John",
+        email: "john-updated@example.test",
+        username: "johnny"
+      });
+    } catch (e) {
+      thrown = e as AppError;
+    }
+
+    expect(thrown?.status).toBe(409);
+    expect(thrown?.message).toBe("Profile setup already completed");
+  } finally {
+    deleteUsersWithUsername("john");
+  }
+});
+
 test("updateProfile with an empty body is a no-op that returns the row", () => {
   const id = insertTestUser("john");
   try {
@@ -209,7 +246,7 @@ test("updateProfile with an empty body is a no-op that returns the row", () => {
 test("completeProfile rejects a duplicate username", () => {
   // Claim a handle with one user, then try to take it from another.
   const _owner = insertTestUser("janedoe");
-  const taker = insertTestUser("jane");
+  const taker = insertTestUser("jane", { mustChangeCredentials: true });
   try {
     let thrown: AppError | undefined;
     try {

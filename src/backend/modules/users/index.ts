@@ -2,7 +2,12 @@ import { Elysia } from "elysia";
 
 import { authMacro } from "@/backend/lib/auth-plugin";
 
-import { SetupProfileBody, UpdateProfileBody, UserSchema } from "./model";
+import {
+  CurrentUserSchema,
+  PublicUserSchema,
+  SetupProfileBody,
+  UpdateProfileBody
+} from "./model";
 import {
   completeProfile,
   getCurrentUser,
@@ -19,7 +24,7 @@ export const usersModule = new Elysia({ prefix: "/users" })
   .use(authMacro)
   .get("/", ({ session }) => getCurrentUser(session.user.id), {
     auth: true,
-    response: UserSchema
+    response: CurrentUserSchema
   })
   .post(
     "/setup",
@@ -28,12 +33,12 @@ export const usersModule = new Elysia({ prefix: "/users" })
     {
       auth: true,
       body: SetupProfileBody,
-      response: { 200: UserSchema }
+      response: { 200: CurrentUserSchema }
     }
   )
   .get("/:username", ({ params }) => getUserByUsername(params.username), {
     auth: true,
-    response: UserSchema
+    response: PublicUserSchema
   })
   .patch(
     "/",
@@ -42,6 +47,6 @@ export const usersModule = new Elysia({ prefix: "/users" })
     {
       auth: true,
       body: UpdateProfileBody,
-      response: { 200: UserSchema }
+      response: { 200: CurrentUserSchema }
     }
   );

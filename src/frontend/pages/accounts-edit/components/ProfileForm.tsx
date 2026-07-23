@@ -5,7 +5,10 @@ import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { api } from "@/frontend/api/api";
-import type { UpdateProfileBody, User } from "@/frontend/api/users/types";
+import type {
+  CurrentUser,
+  UpdateProfileBody
+} from "@/frontend/api/users/types";
 import {
   Avatar,
   AvatarFallback,
@@ -51,7 +54,7 @@ const profileSchema = z.object({
 type ProfileFormValues = z.infer<typeof profileSchema>;
 
 export type ProfileFormProps = {
-  user: User;
+  user: CurrentUser;
   submitting: boolean;
   onSubmit: (values: UpdateProfileBody) => Promise<void>;
   onCancel: () => void;

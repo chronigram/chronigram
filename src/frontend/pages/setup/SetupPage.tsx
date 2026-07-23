@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import { useNavigate } from "react-router";
 
-import { changePassword, signOut, useSession } from "@/frontend/api/auth";
+import { changePassword, signOut } from "@/frontend/api/auth";
 import { useCompleteProfile } from "@/frontend/api/users/mutation/useCompleteProfile";
+import { useUser } from "@/frontend/api/users/query/useUser";
 import { Button } from "@/frontend/components/ui/button";
 import {
   Card,
@@ -18,16 +19,24 @@ import { Textarea } from "@/frontend/components/ui/textarea";
 
 // Reachable while mustChangeCredentials is set
 export function SetupPage() {
-  const { data: session } = useSession();
+  const { data: user } = useUser();
   const navigate = useNavigate();
   const completeProfile = useCompleteProfile();
 
-  const [name, setName] = useState(session?.user.name ?? "");
-  const [email, setEmail] = useState(session?.user.email ?? "");
-  const [username, setUsername] = useState(session?.user.username ?? "");
-  const [bio, setBio] = useState("");
+  const [name, setName] = useState(user?.name ?? "");
+  const [email, setEmail] = useState(user?.email ?? "");
+  const [username, setUsername] = useState(user?.username ?? "");
+  const [bio, setBio] = useState(user?.bio ?? "");
   const [newPassword, setNewPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    setName(user.name);
+    setEmail(user.email);
+    setUsername(user.username ?? "");
+    setBio(user.bio ?? "");
+  }, [user]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();

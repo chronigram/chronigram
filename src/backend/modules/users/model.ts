@@ -4,7 +4,7 @@ import { MediaSchema } from "@/backend/modules/media/model";
 
 import { USERNAME_PATTERN } from "./constants";
 
-export const UserSchema = t.Object({
+export const CurrentUserSchema = t.Object({
   id: t.String(),
   name: t.String(),
   username: t.Union([t.String(), t.Null()]),
@@ -16,7 +16,16 @@ export const UserSchema = t.Object({
   avatarMediaId: t.Union([t.String(), t.Null()]),
   avatar: t.Union([MediaSchema, t.Null()])
 });
-export type User = Static<typeof UserSchema>;
+export type CurrentUser = Static<typeof CurrentUserSchema>;
+
+export const PublicUserSchema = t.Object({
+  id: t.String(),
+  name: t.String(),
+  username: t.Union([t.String(), t.Null()]),
+  bio: t.Union([t.String(), t.Null()]),
+  avatar: t.Union([MediaSchema, t.Null()])
+});
+export type PublicUser = Static<typeof PublicUserSchema>;
 
 // Password is changed via the built-in change-password endpoint.
 export const SetupProfileBody = t.Object({

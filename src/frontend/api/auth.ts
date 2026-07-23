@@ -8,19 +8,15 @@ import { apiBaseURL } from "@/frontend/lib/env";
 // (nanostores-backed); no AuthContext needed.
 const baseURL = apiBaseURL;
 
-// knows about mustChangeCredentials / isBootstrap (drives the auth gate).
-// Duplicated rather than imported to avoid pulling bun:sqlite into the browser
-// bundle.
+// Keep profile fields out of the auth session; they come from /api/users.
+// Keep this client config local to avoid bundling bun:sqlite.
 export const authClient = createAuthClient({
   baseURL,
   plugins: [
     inferAdditionalFields({
       user: {
         mustChangeCredentials: { type: "boolean", required: false },
-        isBootstrap: { type: "boolean", required: false },
-        bio: { type: "string", required: false, defaultValue: null },
-        avatarMediaId: { type: "string", required: false, defaultValue: null },
-        username: { type: "string", required: false, defaultValue: null }
+        isBootstrap: { type: "boolean", required: false }
       }
     })
   ]
