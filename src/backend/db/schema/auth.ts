@@ -22,7 +22,8 @@ export const user = sqliteTable("user", {
   }).default(false),
   isBootstrap: integer("is_bootstrap", { mode: "boolean" }).default(false),
   bio: text("bio"),
-  avatarMediaId: text("avatar_media_id")
+  avatarMediaId: text("avatar_media_id"),
+  username: text("username").unique()
 });
 
 export const session = sqliteTable(

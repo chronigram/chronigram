@@ -15,6 +15,13 @@
       "when": 1783910821889,
       "tag": "0001_media_pipeline",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1784088037695,
+      "tag": "0002_add_usernames",
+      "breakpoints": true
     }
   ]
 }

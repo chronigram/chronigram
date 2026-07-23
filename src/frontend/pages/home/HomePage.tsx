@@ -39,6 +39,19 @@ export function HomePage() {
             <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
               <dt className="text-muted-foreground">Name</dt>
               <dd>{user.name}</dd>
+              <dt className="text-muted-foreground">Username</dt>
+              <dd>
+                {user.username ? (
+                  <Link
+                    to={`/u/${user.username}`}
+                    className="font-medium underline"
+                  >
+                    @{user.username}
+                  </Link>
+                ) : (
+                  <span className="text-muted-foreground">not set</span>
+                )}
+              </dd>
               <dt className="text-muted-foreground">Email</dt>
               <dd>{user.email}</dd>
               <dt className="text-muted-foreground">Role</dt>

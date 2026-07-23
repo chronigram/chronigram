@@ -24,6 +24,7 @@ export function SetupPage() {
 
   const [name, setName] = useState(session?.user.name ?? "");
   const [email, setEmail] = useState(session?.user.email ?? "");
+  const [username, setUsername] = useState(session?.user.username ?? "");
   const [bio, setBio] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +39,7 @@ export function SetupPage() {
     }
 
     try {
-      await completeProfile.mutateAsync({ name, email, bio });
+      await completeProfile.mutateAsync({ name, email, username, bio });
       if (newPassword) {
         const cp = await changePassword({
           currentPassword: "", // bootstrap flow: not yet set by the user
@@ -88,6 +89,20 @@ export function SetupPage() {
               onChange={e => setEmail(e.target.value)}
               required
               autoComplete="email"
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="username">Username</Label>
+            <Input
+              id="username"
+              value={username}
+              onChange={e => setUsername(e.target.value.toLowerCase())}
+              required
+              minLength={3}
+              maxLength={30}
+              pattern="^[a-z][a-z0-9_]{2,29}$"
+              placeholder="lowercase letters, digits, underscore"
+              autoComplete="username"
             />
           </div>
           <div className="flex flex-col gap-2">

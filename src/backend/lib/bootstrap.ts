@@ -41,7 +41,8 @@ export async function seedBootstrapAdmin(): Promise<void> {
       role: "admin",
       data: {
         mustChangeCredentials: true,
-        isBootstrap: true
+        isBootstrap: true,
+        username: BOOTSTRAP_ADMIN.username
       }
     }
   });

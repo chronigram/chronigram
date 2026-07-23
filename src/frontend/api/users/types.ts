@@ -1,1 +1,5 @@
-export type { User, SetupProfileBody } from "@/backend/modules/users/model";
+export type {
+  User,
+  SetupProfileBody,
+  UpdateProfileBody
+} from "@/backend/modules/users/model";

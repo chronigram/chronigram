@@ -6,8 +6,6 @@ import * as schema from "@/backend/db/schema";
 
 import { db } from "./db";
 
-// Per-instance session-cookie signing key — must differ across deployments,
-// else anyone could forge sessions on any chronigram instance.
 const secret = process.env.BETTER_AUTH_SECRET;
 if (!secret) {
   throw new Error(
@@ -18,7 +16,7 @@ if (!secret) {
 export const auth = betterAuth({
   database: drizzleAdapter(db, {
     provider: "sqlite",
-    schema: { ...schema } // auth + domain tables together
+    schema: { ...schema }
   }),
   appName: "chronigram",
   secret,
@@ -58,6 +56,13 @@ export const auth = betterAuth({
         type: "string",
         required: false,
         defaultValue: null
+      },
+      // Nullable; re-checked in-app beyond the unique constraint for a friendly "taken" error.
+      username: {
+        type: "string",
+        required: false,
+        defaultValue: null,
+        unique: true
       }
     }
   },

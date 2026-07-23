@@ -19,7 +19,8 @@ export const authClient = createAuthClient({
         mustChangeCredentials: { type: "boolean", required: false },
         isBootstrap: { type: "boolean", required: false },
         bio: { type: "string", required: false, defaultValue: null },
-        avatarMediaId: { type: "string", required: false, defaultValue: null }
+        avatarMediaId: { type: "string", required: false, defaultValue: null },
+        username: { type: "string", required: false, defaultValue: null }
       }
     })
   ]
