@@ -43,26 +43,6 @@ export const auth = betterAuth({
         type: "boolean",
         required: false,
         defaultValue: false
-      },
-      bio: {
-        type: "string",
-        required: false,
-        defaultValue: null
-      },
-      // References media.id. Better Auth's additionalFields can't
-      // express a cross-table .references(). Integrity is
-      // enforced at the application layer once an avatar-upload feature exists.
-      avatarMediaId: {
-        type: "string",
-        required: false,
-        defaultValue: null
-      },
-      // Nullable; re-checked in-app beyond the unique constraint for a friendly "taken" error.
-      username: {
-        type: "string",
-        required: false,
-        defaultValue: null,
-        unique: true
       }
     }
   },

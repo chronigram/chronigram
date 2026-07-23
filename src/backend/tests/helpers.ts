@@ -1,6 +1,6 @@
 import { and, eq, isNotNull, ne } from "drizzle-orm";
 
-import { user } from "@/backend/db/schema";
+import { profiles, user } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 
 export function bootstrapAdminId(): string {
@@ -23,26 +23,37 @@ export function insertTestUser(handle: string): string {
       email: `${handle}@example.test`,
       emailVerified: false,
       createdAt: new Date(),
-      updatedAt: new Date(),
-      username: handle
+      updatedAt: new Date()
     })
     .run();
+  db.insert(profiles).values({ userId: id, username: handle }).run();
   return id;
 }
 
 // Test cleanup; skips the bootstrap admin (isBootstrap = true).
 export function deleteUsersWithUsername(username: string): void {
   db.delete(user)
-    .where(and(eq(user.username, username), ne(user.isBootstrap, true)))
+    .where(
+      and(
+        eq(
+          user.id,
+          db
+            .select({ userId: profiles.userId })
+            .from(profiles)
+            .where(eq(profiles.username, username))
+        ),
+        ne(user.isBootstrap, true)
+      )
+    )
     .run();
 }
 
 export function isUsernameTaken(rawUsername: string): boolean {
   const username = rawUsername.trim().toLowerCase();
   const row = db
-    .select({ id: user.id })
-    .from(user)
-    .where(and(eq(user.username, username), isNotNull(user.username)))
+    .select({ userId: profiles.userId })
+    .from(profiles)
+    .where(and(eq(profiles.username, username), isNotNull(profiles.username)))
     .get();
   return Boolean(row);
 }

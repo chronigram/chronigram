@@ -20,10 +20,7 @@ export const user = sqliteTable("user", {
   mustChangeCredentials: integer("must_change_credentials", {
     mode: "boolean"
   }).default(false),
-  isBootstrap: integer("is_bootstrap", { mode: "boolean" }).default(false),
-  bio: text("bio"),
-  avatarMediaId: text("avatar_media_id"),
-  username: text("username").unique()
+  isBootstrap: integer("is_bootstrap", { mode: "boolean" }).default(false)
 });
 
 export const session = sqliteTable(

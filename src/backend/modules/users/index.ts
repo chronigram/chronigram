@@ -5,10 +5,9 @@ import { authMacro } from "@/backend/lib/auth-plugin";
 import { SetupProfileBody, UpdateProfileBody, UserSchema } from "./model";
 import {
   completeProfile,
+  getCurrentUser,
   getUserByUsername,
-  toUser,
-  updateProfile,
-  type UserRow
+  updateProfile
 } from "./service";
 
 // /api/users — the user surface:
@@ -18,7 +17,7 @@ import {
 //   PATCH /api/users             → edit the current user's profile
 export const usersModule = new Elysia({ prefix: "/users" })
   .use(authMacro)
-  .get("/", ({ session }) => toUser(session.user as UserRow), {
+  .get("/", ({ session }) => getCurrentUser(session.user.id), {
     auth: true,
     response: UserSchema
   })

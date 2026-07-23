@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
-import { user } from "@/backend/db/schema";
+import { profiles, user } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 import { AppError } from "@/backend/lib/errors";
 import {
@@ -10,10 +10,12 @@ import {
   insertTestUser,
   isUsernameTaken
 } from "@/backend/tests/helpers";
+import { BOOTSTRAP_ADMIN_USERNAME } from "@/shared/bootstrap";
 
 import {
   completeProfile,
   getUserByUsername,
+  provisionUser,
   updateProfile,
   validateUsername
 } from "./service";
@@ -68,6 +70,61 @@ test("getUserByUsername resolves the seeded admin case-insensitively", () => {
   expect(found.avatar).toBeNull();
 });
 
+test("bootstrap provisioning creates an application-owned profile", () => {
+  const profile = db
+    .select()
+    .from(profiles)
+    .where(eq(profiles.userId, adminId))
+    .get();
+
+  expect(profile).toEqual({
+    userId: adminId,
+    username: adminHandle,
+    bio: null,
+    avatarMediaId: null
+  });
+});
+
+test("provisionUser compensates the auth row when profile provisioning fails", async () => {
+  const email = `bootstrap-conflict-${crypto.randomUUID()}@example.test`;
+
+  await expect(
+    provisionUser(
+      {
+        email,
+        name: "Conflicting Bootstrap",
+        password: "password123",
+        role: "admin",
+        authData: { isBootstrap: true, mustChangeCredentials: true }
+      },
+      {
+        bootstrap: true,
+        bootstrapUsername: BOOTSTRAP_ADMIN_USERNAME
+      }
+    )
+  ).rejects.toThrow();
+
+  expect(
+    db.select().from(user).where(eq(user.email, email)).get()
+  ).toBeUndefined();
+});
+
+test("provisionUser rejects a non-canonical bootstrap username", async () => {
+  await expect(
+    provisionUser(
+      {
+        email: `invalid-bootstrap-${crypto.randomUUID()}@example.test`,
+        name: "Invalid Bootstrap",
+        authData: { isBootstrap: true }
+      },
+      {
+        bootstrap: true,
+        bootstrapUsername: "api" as typeof BOOTSTRAP_ADMIN_USERNAME
+      }
+    )
+  ).rejects.toThrow("Bootstrap provisioning requires username admin");
+});
+
 test("getUserByUsername throws notFound for a missing handle", () => {
   expect(() => getUserByUsername("nobody_here_123")).toThrow(AppError);
 });
@@ -76,6 +133,25 @@ test("isUsernameTaken reports the admin handle as taken", () => {
   expect(isUsernameTaken("admin")).toBe(true);
   expect(isUsernameTaken("ADMIN")).toBe(true);
   expect(isUsernameTaken("definitely_free_handle_xyz")).toBe(false);
+});
+
+test("bootstrap admin can edit other fields while retaining admin username", () => {
+  const before = db.select().from(user).where(eq(user.id, adminId)).get();
+  if (!before) throw new Error("bootstrap admin not found");
+
+  try {
+    const updated = updateProfile(adminId, {
+      name: "Administrator Updated",
+      username: "ADMIN"
+    });
+    expect(updated.name).toBe("Administrator Updated");
+    expect(updated.username).toBe("admin");
+  } finally {
+    db.update(user)
+      .set({ name: before.name })
+      .where(eq(user.id, adminId))
+      .run();
+  }
 });
 
 test("updateProfile patches fields and re-validates the username", () => {

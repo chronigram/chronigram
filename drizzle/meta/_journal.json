@@ -22,6 +22,13 @@
       "when": 1784088037695,
       "tag": "0002_add_usernames",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1784808146238,
+      "tag": "0003_profile-owned-data",
+      "breakpoints": true
     }
   ]
 }

@@ -45,6 +45,17 @@ export const media = sqliteTable("media", {
     .default(sql`(unixepoch())`)
 });
 
+export const profiles = sqliteTable("profiles", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  username: text("username").unique(),
+  bio: text("bio"),
+  avatarMediaId: text("avatar_media_id").references(() => media.id, {
+    onDelete: "set null"
+  })
+});
+
 export const posts = sqliteTable(
   "posts",
   {
@@ -145,6 +156,7 @@ export interface MediaVariants {
 }
 
 export type Media = typeof media.$inferSelect;
+export type Profile = typeof profiles.$inferSelect;
 export type Post = typeof posts.$inferSelect;
 export type Follow = typeof follows.$inferSelect;
 export type Like = typeof likes.$inferSelect;

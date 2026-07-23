@@ -1,22 +1,43 @@
 import { and, eq, ne } from "drizzle-orm";
 
-import { media, user, type Media } from "@/backend/db/schema";
+import {
+  media,
+  profiles,
+  user,
+  type Media,
+  type Profile
+} from "@/backend/db/schema";
+import { auth } from "@/backend/lib/auth";
 import { db } from "@/backend/lib/db";
 import { badRequest, conflict, notFound } from "@/backend/lib/errors";
 import { toMedia } from "@/backend/modules/media/service";
+import { BOOTSTRAP_ADMIN_USERNAME } from "@/shared/bootstrap";
 
 import { RESERVED_USERNAMES, USERNAME_PATTERN } from "./constants";
 import {
-  type User,
   type SetupProfileBody,
-  type UpdateProfileBody
+  type UpdateProfileBody,
+  type User
 } from "./model";
 
-// Drizzle row type, intentionally not Better Auth's Session["user"] — same row
-// at runtime, but avoids coupling this module to Better Auth's deep generics.
+// Keep this row type separate from Better Auth's Session["user"]: auth and
+// profile data have different owners.
 export type UserRow = typeof user.$inferSelect;
 
-// Lowercases, validates against USERNAME_PATTERN and RESERVED_USERNAMES.
+export type ProvisionUserInput = {
+  email: string;
+  name: string;
+  password?: string;
+  role?: "admin" | "user" | ("admin" | "user")[];
+  authData?: {
+    mustChangeCredentials?: boolean;
+    isBootstrap?: boolean;
+  };
+};
+
+export type ProvisionedUser = Awaited<ReturnType<typeof auth.api.createUser>>;
+
+// Normalize and enforce format and reserved-name rules.
 export function validateUsername(raw: string): string {
   const username = raw.trim().toLowerCase();
   if (!new RegExp(USERNAME_PATTERN).test(username)) {
@@ -36,22 +57,26 @@ export function validateUsername(raw: string): string {
   return username;
 }
 
-export function toUser(row: UserRow, avatarRow?: Media | null): User {
+export function toUser(
+  row: UserRow,
+  profile: Profile,
+  avatarRow?: Media | null
+): User {
   return {
     id: row.id,
     name: row.name,
-    username: row.username,
+    username: profile.username,
     email: row.email,
     emailVerified: row.emailVerified,
     role: (row.role ?? "user") as "admin" | "user",
     mustChangeCredentials: row.mustChangeCredentials ?? false,
-    bio: row.bio,
-    avatarMediaId: row.avatarMediaId,
+    bio: profile.bio,
+    avatarMediaId: profile.avatarMediaId,
     avatar: avatarRow ? toMedia(avatarRow) : null
   };
 }
 
-// Returns null when no avatar is set or the media row is missing (avatarMediaId has no DB FK).
+// The FK prevents new dangling references; tolerate legacy missing media as null.
 function loadAvatar(avatarMediaId: string | null): Media | null {
   if (!avatarMediaId) return null;
   return (
@@ -59,25 +84,87 @@ function loadAvatar(avatarMediaId: string | null): Media | null {
   );
 }
 
+function requireProfile(id: string): Profile {
+  const profile = db
+    .select()
+    .from(profiles)
+    .where(eq(profiles.userId, id))
+    .get();
+  if (!profile) {
+    throw new Error(`Profile invariant violated for user ${id}`);
+  }
+  return profile;
+}
+
 function fetchUser(id: string): User {
   const row = db.select().from(user).where(eq(user.id, id)).get();
   if (!row) throw notFound("User vanished");
-  return toUser(row, loadAvatar(row.avatarMediaId));
+  const profile = requireProfile(id);
+  return toUser(row, profile, loadAvatar(profile.avatarMediaId));
 }
 
-// First-login completion; flips mustChangeCredentials off.
-export function completeProfile(userId: string, body: SetupProfileBody): User {
-  const username = validateUsername(body.username);
+// Auth owns user creation; this flow enforces the auth/profile pair.
+export async function provisionUser(
+  input: ProvisionUserInput,
+  options: {
+    bootstrap?: boolean;
+    bootstrapUsername?: typeof BOOTSTRAP_ADMIN_USERNAME;
+  } = {}
+): Promise<ProvisionedUser> {
+  if ((options.bootstrap === true) !== (input.authData?.isBootstrap === true)) {
+    throw new Error("Bootstrap provisioning requires the bootstrap marker");
+  }
+  if (
+    options.bootstrap &&
+    options.bootstrapUsername !== BOOTSTRAP_ADMIN_USERNAME
+  ) {
+    throw new Error(
+      `Bootstrap provisioning requires username ${BOOTSTRAP_ADMIN_USERNAME}`
+    );
+  }
+  if (!options.bootstrap && options.bootstrapUsername !== undefined) {
+    throw new Error("Only bootstrap provisioning may set a username");
+  }
 
-  const usernameClash = db
-    .select({ id: user.id })
-    .from(user)
-    .where(and(eq(user.username, username), ne(user.id, userId)))
-    .get();
-  if (usernameClash)
-    throw conflict("Username taken", [
-      { field: "username", message: "Username already taken" }
-    ]);
+  const body = {
+    email: input.email,
+    name: input.name,
+    ...(input.password === undefined ? {} : { password: input.password }),
+    ...(input.role === undefined ? {} : { role: input.role }),
+    ...(input.authData === undefined ? {} : { data: input.authData })
+  };
+
+  const created = await auth.api.createUser({ body });
+
+  try {
+    // Insert an empty row first; only bootstrap fills the reserved username.
+    db.insert(profiles).values({ userId: created.user.id }).run();
+    if (options.bootstrap) {
+      db.update(profiles)
+        .set({ username: options.bootstrapUsername })
+        .where(eq(profiles.userId, created.user.id))
+        .run();
+    }
+  } catch (error) {
+    // Remove the auth user on profile failure; admin removal requires a session.
+    try {
+      db.delete(user).where(eq(user.id, created.user.id)).run();
+    } catch (cleanupError) {
+      throw new Error(
+        `Failed to create profile for user ${created.user.id}; auth-user cleanup also failed`,
+        { cause: cleanupError }
+      );
+    }
+    throw error;
+  }
+
+  return created;
+}
+
+// Complete onboarding and clear mustChangeCredentials.
+export function completeProfile(userId: string, body: SetupProfileBody): User {
+  requireProfile(userId);
+  const username = validateUsername(body.username);
 
   const emailClash = db
     .select({ id: user.id })
@@ -89,25 +176,57 @@ export function completeProfile(userId: string, body: SetupProfileBody): User {
       { field: "email", message: "Email already in use" }
     ]);
 
-  db.update(user)
-    .set({
-      name: body.name,
-      email: body.email,
-      username,
-      bio: body.bio ?? null,
-      mustChangeCredentials: false
-    })
-    .where(eq(user.id, userId))
-    .run();
+  db.transaction(tx => {
+    const usernameClash = tx
+      .select({ userId: profiles.userId })
+      .from(profiles)
+      .where(and(eq(profiles.username, username), ne(profiles.userId, userId)))
+      .get();
+    if (usernameClash)
+      throw conflict("Username taken", [
+        { field: "username", message: "Username already taken" }
+      ]);
+
+    tx.update(user)
+      .set({
+        name: body.name,
+        email: body.email,
+        mustChangeCredentials: false
+      })
+      .where(eq(user.id, userId))
+      .run();
+    if (
+      !tx.select({ id: user.id }).from(user).where(eq(user.id, userId)).get()
+    ) {
+      throw notFound("User vanished");
+    }
+
+    tx.update(profiles)
+      .set({ username, bio: body.bio ?? null })
+      .where(eq(profiles.userId, userId))
+      .run();
+    if (
+      !tx
+        .select({ userId: profiles.userId })
+        .from(profiles)
+        .where(eq(profiles.userId, userId))
+        .get()
+    ) {
+      throw new Error(`Profile invariant violated for user ${userId}`);
+    }
+  });
 
   return fetchUser(userId);
 }
 
-// Patches any subset of editable fields; mustChangeCredentials is untouched.
+// Update editable account/profile fields without changing onboarding state.
 export function updateProfile(userId: string, body: UpdateProfileBody): User {
-  const set: Partial<UserRow> = {};
+  const userSet: Partial<UserRow> = {};
+  const profileSet: Partial<Profile> = {};
 
-  if (body.name !== undefined) set.name = body.name;
+  const currentProfile = requireProfile(userId);
+
+  if (body.name !== undefined) userSet.name = body.name;
 
   if (body.email !== undefined) {
     const clash = db
@@ -119,27 +238,32 @@ export function updateProfile(userId: string, body: UpdateProfileBody): User {
       throw conflict("Email in use", [
         { field: "email", message: "Email already in use" }
       ]);
-    set.email = body.email;
+    userSet.email = body.email;
   }
 
   if (body.username !== undefined) {
-    const username = validateUsername(body.username);
+    const normalizedUsername = body.username.trim().toLowerCase();
+    // Retain bootstrap's existing reserved name; reject assigning it elsewhere.
+    const username =
+      normalizedUsername === currentProfile.username
+        ? currentProfile.username
+        : validateUsername(body.username);
     const clash = db
-      .select({ id: user.id })
-      .from(user)
-      .where(and(eq(user.username, username), ne(user.id, userId)))
+      .select({ userId: profiles.userId })
+      .from(profiles)
+      .where(and(eq(profiles.username, username), ne(profiles.userId, userId)))
       .get();
     if (clash)
       throw conflict("Username taken", [
         { field: "username", message: "Username already taken" }
       ]);
-    set.username = username;
+    profileSet.username = username;
   }
 
-  if (body.bio !== undefined) set.bio = body.bio;
+  if (body.bio !== undefined) profileSet.bio = body.bio;
 
   if (body.avatarMediaId !== undefined) {
-    // null clears; setting requires an existing media row owned by the user (no DB FK enforces ownership).
+    // null clears; non-null avatars must belong to the user.
     if (body.avatarMediaId !== null) {
       const owned = db
         .select({ id: media.id })
@@ -156,20 +280,62 @@ export function updateProfile(userId: string, body: UpdateProfileBody): User {
           }
         ]);
     }
-    set.avatarMediaId = body.avatarMediaId;
+    profileSet.avatarMediaId = body.avatarMediaId;
   }
 
-  if (Object.keys(set).length === 0) return fetchUser(userId);
+  if (
+    Object.keys(userSet).length === 0 &&
+    Object.keys(profileSet).length === 0
+  ) {
+    return fetchUser(userId);
+  }
 
-  db.update(user).set(set).where(eq(user.id, userId)).run();
+  db.transaction(tx => {
+    if (Object.keys(userSet).length > 0) {
+      tx.update(user).set(userSet).where(eq(user.id, userId)).run();
+      if (
+        !tx.select({ id: user.id }).from(user).where(eq(user.id, userId)).get()
+      ) {
+        throw notFound("User vanished");
+      }
+    }
+    if (Object.keys(profileSet).length > 0) {
+      tx.update(profiles)
+        .set(profileSet)
+        .where(eq(profiles.userId, userId))
+        .run();
+      if (
+        !tx
+          .select({ userId: profiles.userId })
+          .from(profiles)
+          .where(eq(profiles.userId, userId))
+          .get()
+      ) {
+        throw new Error(`Profile invariant violated for user ${userId}`);
+      }
+    }
+  });
 
   return fetchUser(userId);
 }
 
-// Case-insensitive (usernames are stored lowercased); 404 when missing.
+// Usernames are stored lowercase; missing usernames are 404.
 export function getUserByUsername(rawUsername: string): User {
   const username = rawUsername.trim().toLowerCase();
-  const row = db.select().from(user).where(eq(user.username, username)).get();
-  if (!row || row.username === null) throw notFound("User not found");
-  return toUser(row, loadAvatar(row.avatarMediaId));
+  const result = db
+    .select({ row: user, profile: profiles })
+    .from(profiles)
+    .innerJoin(user, eq(profiles.userId, user.id))
+    .where(eq(profiles.username, username))
+    .get();
+  if (!result) throw notFound("User not found");
+  return toUser(
+    result.row,
+    result.profile,
+    loadAvatar(result.profile.avatarMediaId)
+  );
+}
+
+export function getCurrentUser(userId: string): User {
+  return fetchUser(userId);
 }

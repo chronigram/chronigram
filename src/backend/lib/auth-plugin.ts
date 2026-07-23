@@ -1,9 +1,18 @@
-import { Elysia, status, type ResolveHandler } from "elysia";
+import { isAPIError } from "better-auth/api";
+import { Elysia, status, t, type ResolveHandler } from "elysia";
 
+import { provisionUser } from "@/backend/modules/users/service";
 import { ErrorCode } from "@/shared/errors";
 
 import { auth, type Session } from "./auth";
 import { apiError } from "./responses";
+
+const AdminCreateUserBody = t.Object({
+  email: t.String({ format: "email" }),
+  password: t.Optional(t.String()),
+  name: t.String(),
+  role: t.Optional(t.Union([t.String(), t.Array(t.String())]))
+});
 
 // Returns null (not throw) on no/invalid cookie — don't "fix" the try/catch.
 export async function resolveSession(
@@ -32,6 +41,52 @@ export const authPlugin = new Elysia({ name: "auth", prefix: "/auth" })
         "Registration is closed. Ask an admin to provision your account."
       )
     )
+  )
+  // Keep Better Auth's public admin path, but route creation through the
+  // application-owned provisioning flow so every user gets a profile row.
+  .post(
+    "/admin/create-user",
+    async ({ request, body }) => {
+      const session = await resolveSession(request);
+      if (!session) {
+        return status(
+          401,
+          apiError(ErrorCode.UNAUTHORIZED, "Authentication required")
+        );
+      }
+      if (!session.user.role?.split(",").includes("admin")) {
+        return status(403, apiError(ErrorCode.FORBIDDEN, "Forbidden"));
+      }
+
+      const roles = body.role
+        ? Array.isArray(body.role)
+          ? body.role
+          : [body.role]
+        : [];
+      if (roles.some(role => role !== "admin" && role !== "user")) {
+        return status(
+          400,
+          apiError(ErrorCode.VALIDATION_FAILED, "Unsupported user role")
+        );
+      }
+
+      try {
+        return await provisionUser({
+          email: body.email,
+          name: body.name,
+          password: body.password,
+          role: body.role as "admin" | "user" | ("admin" | "user")[],
+          authData: { mustChangeCredentials: true }
+        });
+      } catch (error) {
+        if (!isAPIError(error)) throw error;
+        return status(
+          error.statusCode,
+          error.body ?? { message: error.message }
+        );
+      }
+    },
+    { body: AdminCreateUserBody }
   )
   .mount(auth.handler);
 

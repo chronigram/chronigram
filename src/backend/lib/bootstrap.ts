@@ -1,9 +1,12 @@
 import { eq } from "drizzle-orm";
 
 import { user } from "@/backend/db/schema";
-import { BOOTSTRAP_ADMIN_EMAIL } from "@/shared/bootstrap";
+import { provisionUser } from "@/backend/modules/users/service";
+import {
+  BOOTSTRAP_ADMIN_EMAIL,
+  BOOTSTRAP_ADMIN_USERNAME
+} from "@/shared/bootstrap";
 
-import { auth } from "./auth";
 import { db } from "./db";
 import { getLogger } from "./logger";
 
@@ -13,7 +16,7 @@ import { getLogger } from "./logger";
 export const BOOTSTRAP_ADMIN = {
   email: BOOTSTRAP_ADMIN_EMAIL,
   name: "Administrator",
-  username: "admin",
+  username: BOOTSTRAP_ADMIN_USERNAME,
   password: "admin123"
 } as const;
 
@@ -33,19 +36,16 @@ export async function seedBootstrapAdmin(): Promise<void> {
     return;
   }
 
-  await auth.api.createUser({
-    body: {
+  await provisionUser(
+    {
       email: BOOTSTRAP_ADMIN.email,
       name: BOOTSTRAP_ADMIN.name,
       password: BOOTSTRAP_ADMIN.password,
       role: "admin",
-      data: {
-        mustChangeCredentials: true,
-        isBootstrap: true,
-        username: BOOTSTRAP_ADMIN.username
-      }
-    }
-  });
+      authData: { mustChangeCredentials: true, isBootstrap: true }
+    },
+    { bootstrap: true, bootstrapUsername: BOOTSTRAP_ADMIN.username }
+  );
 
   log.info("bootstrap admin created", { email: BOOTSTRAP_ADMIN.email });
 }
