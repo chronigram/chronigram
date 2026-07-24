@@ -3,43 +3,38 @@ import { and, eq, or, sql } from "drizzle-orm";
 import { media, type Media, type MediaVariants } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 import { badRequest } from "@/backend/lib/errors";
-import { storage } from "@/backend/lib/storage/storage";
+import { storage, type Storage } from "@/backend/lib/storage/storage";
 
+import { MAX_PIXELS, VARIANTS } from "./constants";
 import { extForMime, type AcceptedImageType, type MediaView } from "./model";
-
-// Decompression-bomb guard. The check runs at decode, before any pixel buffer is allocated.
-const MAX_PIXELS = 4096 * 4096;
-
-// Generated on every upload.
-const VARIANTS = {
-  thumb: { edge: 300, quality: 80 },
-  small: { edge: 800, quality: 82 }
-} as const;
 
 export type UploadInput = {
   file: Blob;
   mimeType: AcceptedImageType;
 };
 
-// Build a sharded storage key: first 2 hex chars of the id form the shard dir,
-// keeping any single directory from going flat with tens of thousands of files.
+type UploadDependencies = {
+  storage?: Storage;
+};
+
+// Shard by the ID prefix to avoid large flat directories.
 function storageKey(id: string, name: string): string {
   const shard = id.slice(0, 2);
   return `${shard}/${name}`;
 }
 
-// Upload → decode → store original + WebP variants + placeholder → row.
 export async function uploadMedia(
   uploaderId: string,
-  input: UploadInput
+  input: UploadInput,
+  dependencies: UploadDependencies = {}
 ): Promise<MediaView> {
   const { file, mimeType } = input;
+  const mediaStorage = dependencies.storage ?? storage;
 
-  // The constructor only records settings; decode runs when a terminal
-  // (.metadata/.bytes/.placeholder) is awaited.
+  // Bun.Image does no work until a terminal is awaited.
   const img = new Bun.Image(file, { maxPixels: MAX_PIXELS, autoOrient: true });
 
-  // Cheaper than any pixel work; also the decode failure point for bad input.
+  // Metadata is the cheapest terminal and surfaces invalid input first.
   let meta;
   try {
     meta = await img.metadata();
@@ -52,65 +47,75 @@ export async function uploadMedia(
   const id = crypto.randomUUID();
   const ext = extForMime(mimeType);
   const originalKey = storageKey(id, `${id}.${ext}`);
-
-  await storage.put(originalKey, file, mimeType);
-
   const variants: MediaVariants = {
     thumb: storageKey(id, `${id}-thumb.webp`),
     small: storageKey(id, `${id}-small.webp`)
   };
-  await storeVariant(
-    img,
-    variants.thumb,
-    VARIANTS.thumb.edge,
-    VARIANTS.thumb.quality
-  );
-  await storeVariant(
-    img,
-    variants.small,
-    VARIANTS.small.edge,
-    VARIANTS.small.quality
-  );
+  const writtenKeys: string[] = [];
 
-  // ThumbHash placeholder of the *source* — transforms are ignored, so the
-  // aspect ratio and average colour are correct.
-  const placeholder = await img.placeholder();
+  try {
+    await mediaStorage.put(originalKey, file, mimeType);
+    writtenKeys.push(originalKey);
 
-  const sizeBytes = file.size;
+    await storeVariant(
+      mediaStorage,
+      img,
+      variants.thumb,
+      VARIANTS.thumb.edge,
+      VARIANTS.thumb.quality
+    );
+    writtenKeys.push(variants.thumb);
 
-  const row = db
-    .insert(media)
-    .values({
-      id,
-      uploaderId,
-      path: originalKey,
-      mimeType,
-      sizeBytes,
-      width: meta.width,
-      height: meta.height,
-      variants,
-      placeholder
-    })
-    .returning()
-    .get();
+    await storeVariant(
+      mediaStorage,
+      img,
+      variants.small,
+      VARIANTS.small.edge,
+      VARIANTS.small.quality
+    );
+    writtenKeys.push(variants.small);
 
-  return toMediaView(row);
+    // placeholder() uses the source, preserving its aspect ratio and colour.
+    const placeholder = await img.placeholder();
+
+    const row = db
+      .insert(media)
+      .values({
+        id,
+        uploaderId,
+        path: originalKey,
+        mimeType,
+        sizeBytes: file.size,
+        width: meta.width,
+        height: meta.height,
+        variants,
+        placeholder
+      })
+      .returning()
+      .get();
+
+    return toMediaView(row);
+  } catch (error) {
+    await Promise.allSettled(
+      writtenKeys.reverse().map(key => mediaStorage.delete(key))
+    );
+    throw error;
+  }
 }
 
 async function storeVariant(
+  mediaStorage: Storage,
   img: Bun.Image,
   key: string,
   edge: number,
   quality: number
 ): Promise<void> {
-  // WebP is byte-identical across platforms; AVIF/HEIC encode reject with
-  // ERR_IMAGE_FORMAT_UNSUPPORTED on Linux. If a future path targets .avif(),
-  // catch that and fall back to .webp().
+  // WebP is cross-platform; Bun rejects AVIF/HEIC encoding on Linux.
   const bytes = await img
     .resize(edge, edge, { fit: "inside" })
     .webp({ quality })
     .bytes();
-  await storage.put(key, bytes, "image/webp");
+  await mediaStorage.put(key, bytes, "image/webp");
 }
 
 function toMediaView(row: Media): MediaView {
@@ -127,7 +132,7 @@ function toMediaView(row: Media): MediaView {
   };
 }
 
-// Public reads return serialized views, never Drizzle rows.
+// Module reads expose serialized views, never Drizzle rows.
 export function getMediaView(mediaId: string): MediaView | null {
   const row = db.select().from(media).where(eq(media.id, mediaId)).get();
   return row ? toMediaView(row) : null;
@@ -158,20 +163,4 @@ export function findMediaViewByStorageKey(key: string): MediaView | null {
     )
     .get();
   return row ? toMediaView(row) : null;
-}
-
-// Keyed by extension so the Storage driver stays MIME-agnostic; the serve
-// route resolves content-type here.
-const MIME_BY_EXT: Record<string, string> = {
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  png: "image/png",
-  webp: "image/webp",
-  avif: "image/avif",
-  gif: "image/gif"
-};
-
-export function contentTypeForKey(key: string): string {
-  const ext = key.split(".").pop()?.toLowerCase() ?? "";
-  return MIME_BY_EXT[ext] ?? "application/octet-stream";
 }

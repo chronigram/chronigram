@@ -1,9 +1,10 @@
-import { afterAll, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 import { media } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 import { LocalStorage } from "@/backend/lib/storage/local";
+import type { Storage, StorageObject } from "@/backend/lib/storage/storage";
 import { bootstrapAdminId } from "@/backend/tests/helpers";
 
 import {
@@ -27,10 +28,42 @@ const storage = new LocalStorage();
 
 const uploaderId = bootstrapAdminId();
 
-afterAll(() => {
-  // The user row is owned by the seed, not cleaned here.
-  db.delete(media).where(eq(media.uploaderId, uploaderId)).run();
-});
+class TrackingStorage implements Storage {
+  readonly objects = new Map<string, Blob>();
+  readonly deleted: string[] = [];
+  private writes = 0;
+
+  constructor(private readonly failAtWrite?: number) {}
+
+  async put(
+    key: string,
+    data: Blob | NodeJS.TypedArray | ArrayBuffer,
+    mime: string
+  ): Promise<void> {
+    this.writes++;
+    if (this.writes === this.failAtWrite) {
+      throw new Error("injected storage failure");
+    }
+    this.objects.set(
+      key,
+      data instanceof Blob ? data : new Blob([], { type: mime })
+    );
+  }
+
+  async get(key: string): Promise<StorageObject | null> {
+    const body = this.objects.get(key);
+    return body ? { body, etag: `"${key}"` } : null;
+  }
+
+  async delete(key: string): Promise<void> {
+    this.deleted.push(key);
+    this.objects.delete(key);
+  }
+
+  async exists(key: string): Promise<boolean> {
+    return this.objects.has(key);
+  }
+}
 
 test("uploadMedia writes the original + two WebP variants and a media row", async () => {
   const result = await uploadMedia(uploaderId, {
@@ -38,29 +71,41 @@ test("uploadMedia writes the original + two WebP variants and a media row", asyn
     mimeType: "image/png"
   });
 
-  expect(result.mimeType).toBe("image/png");
-  expect(result.width).toBe(1);
-  expect(result.height).toBe(1);
-  expect(result.placeholder).toMatch(/^data:image\/png;base64,/);
-  expect(result.variants).not.toBeNull();
-  expect(result.variants?.thumb).toMatch(/-thumb\.webp$/);
-  expect(result.variants?.small).toMatch(/-small\.webp$/);
+  try {
+    expect(result.mimeType).toBe("image/png");
+    expect(result.width).toBe(1);
+    expect(result.height).toBe(1);
+    expect(result.placeholder).toMatch(/^data:image\/png;base64,/);
+    expect(result.variants).not.toBeNull();
+    expect(result.variants?.thumb).toMatch(/-thumb\.webp$/);
+    expect(result.variants?.small).toMatch(/-small\.webp$/);
 
-  expect(await storage.exists(result.path)).toBe(true);
-  expect(await storage.exists(result.variants!.thumb)).toBe(true);
-  expect(await storage.exists(result.variants!.small)).toBe(true);
+    expect(await storage.exists(result.path)).toBe(true);
+    expect(await storage.exists(result.variants!.thumb)).toBe(true);
+    expect(await storage.exists(result.variants!.small)).toBe(true);
 
-  // Magic bytes: RIFF....WEBP
-  const thumbBytes = await (await storage.get(result.variants!.thumb))!.bytes();
-  expect(String.fromCharCode(...thumbBytes.slice(0, 4))).toBe("RIFF");
-  expect(String.fromCharCode(...thumbBytes.slice(8, 12))).toBe("WEBP");
+    // Magic bytes: RIFF....WEBP
+    const thumbObject = await storage.get(result.variants!.thumb);
+    const thumbBytes = new Uint8Array(
+      await new Response(thumbObject!.body).arrayBuffer()
+    );
+    expect(String.fromCharCode(...thumbBytes.slice(0, 4))).toBe("RIFF");
+    expect(String.fromCharCode(...thumbBytes.slice(8, 12))).toBe("WEBP");
 
-  const row = db.select().from(media).where(eq(media.id, result.id)).get();
-  expect(row).toBeDefined();
-  expect(row!.path).toBe(result.path);
-  expect(row!.variants).toEqual(result.variants);
-  expect(row!.placeholder).toBe(result.placeholder);
-  expect(row!.uploaderId).toBe(uploaderId);
+    const row = db.select().from(media).where(eq(media.id, result.id)).get();
+    expect(row).toBeDefined();
+    expect(row!.path).toBe(result.path);
+    expect(row!.variants).toEqual(result.variants);
+    expect(row!.placeholder).toBe(result.placeholder);
+    expect(row!.uploaderId).toBe(uploaderId);
+  } finally {
+    db.delete(media).where(eq(media.id, result.id)).run();
+    await Promise.all([
+      storage.delete(result.path),
+      storage.delete(result.variants!.thumb),
+      storage.delete(result.variants!.small)
+    ]);
+  }
 });
 
 test("uploadMedia rejects a non-image payload with badRequest", async () => {
@@ -71,6 +116,36 @@ test("uploadMedia rejects a non-image payload with badRequest", async () => {
   expect(
     uploadMedia(uploaderId, { file, mimeType: "image/png" })
   ).rejects.toThrow(/Unsupported or corrupt image/);
+});
+
+test("uploadMedia removes written objects when a later storage write fails", async () => {
+  const failingStorage = new TrackingStorage(3);
+
+  await expect(
+    uploadMedia(
+      uploaderId,
+      { file: onePixelPng(), mimeType: "image/png" },
+      { storage: failingStorage }
+    )
+  ).rejects.toThrow("injected storage failure");
+
+  expect(failingStorage.objects.size).toBe(0);
+  expect(failingStorage.deleted).toHaveLength(2);
+});
+
+test("uploadMedia removes every object when database insertion fails", async () => {
+  const trackingStorage = new TrackingStorage();
+
+  await expect(
+    uploadMedia(
+      crypto.randomUUID(),
+      { file: onePixelPng(), mimeType: "image/png" },
+      { storage: trackingStorage }
+    )
+  ).rejects.toThrow();
+
+  expect(trackingStorage.objects.size).toBe(0);
+  expect(trackingStorage.deleted).toHaveLength(3);
 });
 
 test("media read functions return serialized views and enforce ownership", () => {

@@ -1,10 +1,9 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 
-import type { Storage } from "./storage";
+import type { Storage, StorageObject } from "./storage";
 
-// Local-disk driver. Keys are shaped "{shard}/{id}-{variant}.{ext}" where shard
-// is the first two hex chars of the id — avoids flat directories at scale.
+// Sharded keys keep large media collections out of a single directory.
 export class LocalStorage implements Storage {
   private readonly root: string;
 
@@ -14,8 +13,8 @@ export class LocalStorage implements Storage {
   }
 
   private abs(key: string): string {
-    // Keys are server-generated so this should never trip — cheap insurance
-    // against a future caller bug.
+    // Keys should be server-generated; reject traversal if a caller violates
+    // that boundary.
     if (key.includes("..") || path.isAbsolute(key)) {
       throw new Error(`Invalid storage key: "${key}"`);
     }
@@ -32,10 +31,13 @@ export class LocalStorage implements Storage {
     await Bun.write(abs, data);
   }
 
-  async get(key: string): Promise<Bun.BunFile | null> {
+  async get(key: string): Promise<StorageObject | null> {
     const file = Bun.file(this.abs(key));
     if (!(await file.exists())) return null;
-    return file;
+    // Metadata avoids hashing bytes; weak marks that tradeoff. Remote drivers
+    // may use native ETags.
+    const etag = `W/"${file.size.toString(16)}-${file.lastModified.toString(16)}"`;
+    return { body: file, etag };
   }
 
   async delete(key: string): Promise<void> {
@@ -47,13 +49,9 @@ export class LocalStorage implements Storage {
   async exists(key: string): Promise<boolean> {
     return Bun.file(this.abs(key)).exists();
   }
-
-  resolvePath(key: string): string | null {
-    return this.abs(key);
-  }
 }
 
-// rm is stable; Bun.file().delete() is experimental and version-dependent.
+// BunFile.delete() throws for missing files; use rm.
 async function unlink(absPath: string): Promise<void> {
   const { rm } = await import("node:fs/promises");
   await rm(absPath, { force: true });

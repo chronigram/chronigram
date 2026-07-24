@@ -4,17 +4,14 @@ import { authMacro } from "@/backend/lib/auth-plugin";
 import { notFound } from "@/backend/lib/errors";
 import { storage } from "@/backend/lib/storage/storage";
 
+import { MEDIA_CACHE_CONTROL } from "./constants";
 import {
   MediaSchema,
   ServeParamsSchema,
   UploadBodySchema,
   type AcceptedImageType
 } from "./model";
-import {
-  contentTypeForKey,
-  findMediaViewByStorageKey,
-  uploadMedia
-} from "./service";
+import { findMediaViewByStorageKey, uploadMedia } from "./service";
 
 //   POST /api/media          → multipart upload → image pipeline
 //   GET  /media/:shard/:name → stream a stored object (original or variant)
@@ -39,26 +36,43 @@ export const mediaModule = new Elysia({ prefix: "/media" }).use(authMacro).post(
 // mediaServeModule: top-level (not under /api) — raw bytes, not JSON.
 export const mediaServeModule = new Elysia().use(authMacro).get(
   "/media/:shard/:name",
-  async ({ params }) => {
+  async ({ params, request }) => {
     const key = `${params.shard}/${params.name}`;
-    if (!findMediaViewByStorageKey(key)) throw notFound("Media not found");
+    const media = findMediaViewByStorageKey(key);
+    if (!media) throw notFound("Media not found");
 
-    const file = await storage.get(key);
-    if (!file) throw notFound("Media not found");
+    const object = await storage.get(key);
+    if (!object) throw notFound("Media not found");
 
-    const contentType = contentTypeForKey(key);
-    // Bun.serve() auto-derives an ETag from the BunFile and answers
-    // If-None-Match with 304. Keys are never overwritten, so a year-long
-    // immutable cache is safe.
-    return new Response(file, {
-      headers: {
-        "content-type": contentType,
-        "cache-control": "public, max-age=31536000, immutable"
-      }
-    });
+    const contentType =
+      object.contentType ??
+      (key === media.path ? media.mimeType : "image/webp");
+    const headers = {
+      "content-type": contentType,
+      "cache-control": MEDIA_CACHE_CONTROL,
+      etag: object.etag
+    };
+
+    if (etagMatches(request.headers.get("if-none-match"), object.etag)) {
+      return new Response(null, { status: 304, headers });
+    }
+
+    return new Response(object.body, { headers });
   },
   {
     auth: true,
     params: ServeParamsSchema
   }
 );
+
+function etagMatches(ifNoneMatch: string | null, etag: string): boolean {
+  if (!ifNoneMatch) return false;
+
+  const weakValue = (value: string): string => value.trim().replace(/^W\//, "");
+  return ifNoneMatch
+    .split(",")
+    .some(
+      candidate =>
+        candidate.trim() === "*" || weakValue(candidate) === weakValue(etag)
+    );
+}
