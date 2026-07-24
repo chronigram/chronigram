@@ -12,13 +12,15 @@ import {
   isUsernameTaken
 } from "@/backend/tests/helpers";
 import { BOOTSTRAP_ADMIN_USERNAME } from "@/shared/bootstrap";
+import { normalizeEmail } from "@/shared/users";
 
 import {
   completeProfile,
   getUserByUsername,
+  normalizeUsername,
   provisionUser,
   updateProfile,
-  validateUsername
+  validateUsernameForAssignment
 } from "./service";
 
 const adminId = bootstrapAdminId();
@@ -30,13 +32,24 @@ afterAll(() => {
   for (const h of ["jane", "john", "janedoe"]) deleteUsersWithUsername(h);
 });
 
-test("validateUsername lowercases and accepts valid handles", () => {
-  expect(validateUsername("Jane")).toBe("jane");
-  expect(validateUsername("  jane_doe  ")).toBe("jane_doe");
-  expect(validateUsername("a1b2c3")).toBe("a1b2c3");
+test("normalizeUsername trims and lowercases without assignment validation", () => {
+  expect(normalizeUsername(" Jane ")).toBe("jane");
+  expect(normalizeUsername(" NOT A VALID HANDLE ")).toBe("not a valid handle");
 });
 
-test("validateUsername rejects bad formats and reserved words", () => {
+test("normalizeEmail trims and lowercases addresses", () => {
+  expect(normalizeEmail(" John.Doe@Example.TEST ")).toBe(
+    "john.doe@example.test"
+  );
+});
+
+test("validateUsernameForAssignment normalizes valid handles", () => {
+  expect(validateUsernameForAssignment("Jane")).toBe("jane");
+  expect(validateUsernameForAssignment("  jane_doe  ")).toBe("jane_doe");
+  expect(validateUsernameForAssignment("a1b2c3")).toBe("a1b2c3");
+});
+
+test("validateUsernameForAssignment rejects bad formats and reserved words", () => {
   // Format violations
   for (const bad of [
     "ab",
@@ -46,13 +59,13 @@ test("validateUsername rejects bad formats and reserved words", () => {
     "abc!",
     "a".repeat(31)
   ]) {
-    expect(() => validateUsername(bad)).toThrow(AppError);
+    expect(() => validateUsernameForAssignment(bad)).toThrow(AppError);
   }
   // Reserved — field-scoped message lives in body.violations
   for (const bad of ["api", "Admin"]) {
     let thrown: AppError | undefined;
     try {
-      validateUsername(bad);
+      validateUsernameForAssignment(bad);
     } catch (e) {
       thrown = e as AppError;
     }
@@ -146,6 +159,18 @@ test("getUserByUsername throws notFound for a missing handle", () => {
   expect(() => getUserByUsername("nobody_here_123")).toThrow(AppError);
 });
 
+test("getUserByUsername treats malformed names as ordinary missing profiles", () => {
+  for (const username of ["ab", "not a handle!", "api"]) {
+    let thrown: AppError | undefined;
+    try {
+      getUserByUsername(username);
+    } catch (error) {
+      thrown = error as AppError;
+    }
+    expect(thrown?.status).toBe(404);
+  }
+});
+
 test("isUsernameTaken reports the admin handle as taken", () => {
   expect(isUsernameTaken("admin")).toBe(true);
   expect(isUsernameTaken("ADMIN")).toBe(true);
@@ -183,6 +208,62 @@ test("updateProfile patches fields and re-validates the username", () => {
     expect(updated.bio).toBe("hello world");
     expect(updated.username).toBe("jane");
     expect(updated.avatarMediaId).toBeNull();
+  } finally {
+    deleteUsersWithUsername("janedoe");
+    deleteUsersWithUsername("jane");
+  }
+});
+
+test("updateProfile normalizes usernames before assignment", () => {
+  const id = insertTestUser("janedoe");
+  try {
+    const updated = updateProfile(id, { username: "  Jane_Doe  " });
+    expect(updated.username).toBe("jane_doe");
+  } finally {
+    deleteUsersWithUsername("janedoe");
+    deleteUsersWithUsername("jane_doe");
+  }
+});
+
+test("updateProfile resets email verification only when email changes", () => {
+  const id = insertTestUser("john");
+  try {
+    db.update(user).set({ emailVerified: true }).where(eq(user.id, id)).run();
+
+    const caseOnly = updateProfile(id, { email: "JOHN@EXAMPLE.TEST" });
+    expect(caseOnly.email).toBe("john@example.test");
+    expect(caseOnly.emailVerified).toBe(true);
+
+    const updated = updateProfile(id, { email: "john-new@example.test" });
+    expect(updated.email).toBe("john-new@example.test");
+    expect(updated.emailVerified).toBe(false);
+  } finally {
+    deleteUsersWithUsername("john");
+  }
+});
+
+test("updateProfile rejects a duplicate email with a field conflict", () => {
+  const owner = insertTestUser("janedoe");
+  const taker = insertTestUser("jane");
+  try {
+    const ownerEmail = db
+      .select({ email: user.email })
+      .from(user)
+      .where(eq(user.id, owner))
+      .get()?.email;
+    if (!ownerEmail) throw new Error("email fixture missing");
+
+    let thrown: AppError | undefined;
+    try {
+      updateProfile(taker, { email: ownerEmail.toUpperCase() });
+    } catch (error) {
+      thrown = error as AppError;
+    }
+    expect(thrown?.status).toBe(409);
+    expect(thrown?.body.violations?.[0]).toEqual({
+      field: "email",
+      message: "Email already in use"
+    });
   } finally {
     deleteUsersWithUsername("janedoe");
     deleteUsersWithUsername("jane");
@@ -329,5 +410,31 @@ test("completeProfile rejects a duplicate username", () => {
   } finally {
     deleteUsersWithUsername("janedoe");
     deleteUsersWithUsername("jane");
+  }
+});
+
+test("completeProfile updates account and profile atomically", () => {
+  const id = insertTestUser("john", { mustChangeCredentials: true });
+  try {
+    db.update(user).set({ emailVerified: true }).where(eq(user.id, id)).run();
+
+    const updated = completeProfile(id, {
+      name: "John Updated",
+      email: "JOHN-SETUP@EXAMPLE.TEST",
+      username: "  John_Setup  ",
+      bio: "ready"
+    });
+
+    expect(updated).toMatchObject({
+      name: "John Updated",
+      email: "john-setup@example.test",
+      emailVerified: false,
+      mustChangeCredentials: false,
+      username: "john_setup",
+      bio: "ready"
+    });
+  } finally {
+    deleteUsersWithUsername("john");
+    deleteUsersWithUsername("john_setup");
   }
 });

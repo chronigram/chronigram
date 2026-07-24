@@ -9,6 +9,7 @@ import { Input } from "@/frontend/components/ui/input";
 import { Label } from "@/frontend/components/ui/label";
 import { isDemo, isDevServer } from "@/frontend/lib/env";
 import { BOOTSTRAP_ADMIN_EMAIL } from "@/shared/bootstrap";
+import { normalizeEmail } from "@/shared/users";
 
 export function SignInPage() {
   const navigate = useNavigate();
@@ -27,7 +28,7 @@ export function SignInPage() {
     e.preventDefault();
     setError(null);
     setSubmitting(true);
-    const res = await signIn.email({ email, password });
+    const res = await signIn.email({ email: normalizeEmail(email), password });
     setSubmitting(false);
     if (res.error) {
       setError(res.error.message ?? "Sign-in failed");

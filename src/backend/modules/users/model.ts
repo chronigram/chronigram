@@ -2,8 +2,6 @@ import { t, type Static } from "elysia";
 
 import { MediaSchema } from "@/backend/modules/media/model";
 
-import { USERNAME_PATTERN } from "./constants";
-
 export const CurrentUserSchema = t.Object({
   id: t.String(),
   name: t.String(),
@@ -31,7 +29,7 @@ export type PublicUser = Static<typeof PublicUserSchema>;
 export const SetupProfileBody = t.Object({
   name: t.String({ minLength: 2, maxLength: 100 }),
   email: t.String({ format: "email" }),
-  username: t.String({ pattern: USERNAME_PATTERN }),
+  username: t.String(),
   bio: t.Optional(t.String({ maxLength: 500 }))
 });
 export type SetupProfileBody = Static<typeof SetupProfileBody>;
@@ -39,7 +37,7 @@ export type SetupProfileBody = Static<typeof SetupProfileBody>;
 export const UpdateProfileBody = t.Object({
   name: t.Optional(t.String({ minLength: 2, maxLength: 100 })),
   email: t.Optional(t.String({ format: "email" })),
-  username: t.Optional(t.String({ pattern: USERNAME_PATTERN })),
+  username: t.Optional(t.String()),
   bio: t.Optional(t.Union([t.String({ maxLength: 500 }), t.Null()])),
   avatarMediaId: t.Optional(t.Union([t.String(), t.Null()]))
 });

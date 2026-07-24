@@ -2,6 +2,7 @@ import { and, eq, isNotNull, ne } from "drizzle-orm";
 
 import { media, profiles, user } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
+import { normalizeEmail } from "@/shared/users";
 
 export function bootstrapAdminId(): string {
   const row = db
@@ -23,7 +24,7 @@ export function insertTestUser(
     .values({
       id,
       name: "Test User",
-      email: `${handle}@example.test`,
+      email: normalizeEmail(`${handle}@example.test`),
       emailVerified: false,
       mustChangeCredentials: options.mustChangeCredentials ?? false,
       createdAt: new Date(),

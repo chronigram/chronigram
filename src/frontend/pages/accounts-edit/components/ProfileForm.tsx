@@ -33,6 +33,7 @@ import { Textarea } from "@/frontend/components/ui/textarea";
 import { useServerErrors } from "@/frontend/lib/form/useServerErrors";
 import { mediaUrl } from "@/frontend/lib/media";
 import { initials } from "@/frontend/lib/string";
+import { normalizeEmail } from "@/shared/users";
 
 const profileSchema = z.object({
   name: z
@@ -99,6 +100,7 @@ export function ProfileForm({
     try {
       await onSubmit({
         ...values,
+        email: normalizeEmail(values.email),
         bio: values.bio || null,
         avatarMediaId: values.avatarMediaId ?? null
       });

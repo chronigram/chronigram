@@ -16,6 +16,7 @@ import {
 import { Input } from "@/frontend/components/ui/input";
 import { Label } from "@/frontend/components/ui/label";
 import { Textarea } from "@/frontend/components/ui/textarea";
+import { normalizeEmail } from "@/shared/users";
 
 // Reachable while mustChangeCredentials is set
 export function SetupPage() {
@@ -48,7 +49,12 @@ export function SetupPage() {
     }
 
     try {
-      await completeProfile.mutateAsync({ name, email, username, bio });
+      await completeProfile.mutateAsync({
+        name,
+        email: normalizeEmail(email),
+        username,
+        bio
+      });
       if (newPassword) {
         const cp = await changePassword({
           currentPassword: "", // bootstrap flow: not yet set by the user
