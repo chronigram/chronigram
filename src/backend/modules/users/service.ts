@@ -1,16 +1,14 @@
 import { and, eq, ne } from "drizzle-orm";
 
-import {
-  media,
-  profiles,
-  user,
-  type Media,
-  type Profile
-} from "@/backend/db/schema";
+import { profiles, user, type Profile } from "@/backend/db/schema";
 import { auth } from "@/backend/lib/auth";
 import { db } from "@/backend/lib/db";
 import { badRequest, conflict, notFound } from "@/backend/lib/errors";
-import { toMedia } from "@/backend/modules/media/service";
+import type { MediaView } from "@/backend/modules/media/model";
+import {
+  findOwnedMediaView,
+  getMediaView
+} from "@/backend/modules/media/service";
 import { BOOTSTRAP_ADMIN_USERNAME } from "@/shared/bootstrap";
 
 import { RESERVED_USERNAMES, USERNAME_PATTERN } from "./constants";
@@ -61,7 +59,7 @@ export function validateUsername(raw: string): string {
 export function toCurrentUser(
   row: UserRow,
   profile: Profile,
-  avatarRow?: Media | null
+  avatar?: MediaView | null
 ): CurrentUser {
   return {
     id: row.id,
@@ -73,30 +71,22 @@ export function toCurrentUser(
     mustChangeCredentials: row.mustChangeCredentials ?? false,
     bio: profile.bio,
     avatarMediaId: profile.avatarMediaId,
-    avatar: avatarRow ? toMedia(avatarRow) : null
+    avatar: avatar ?? null
   };
 }
 
 export function toPublicUser(
   row: UserRow,
   profile: Profile,
-  avatarRow?: Media | null
+  avatar?: MediaView | null
 ): PublicUser {
   return {
     id: row.id,
     name: row.name,
     username: profile.username,
     bio: profile.bio,
-    avatar: avatarRow ? toMedia(avatarRow) : null
+    avatar: avatar ?? null
   };
-}
-
-// The FK prevents new dangling references; tolerate legacy missing media as null.
-function loadAvatar(avatarMediaId: string | null): Media | null {
-  if (!avatarMediaId) return null;
-  return (
-    db.select().from(media).where(eq(media.id, avatarMediaId)).get() ?? null
-  );
 }
 
 function requireProfile(id: string): Profile {
@@ -115,7 +105,11 @@ function fetchUser(id: string): CurrentUser {
   const row = db.select().from(user).where(eq(user.id, id)).get();
   if (!row) throw notFound("User vanished");
   const profile = requireProfile(id);
-  return toCurrentUser(row, profile, loadAvatar(profile.avatarMediaId));
+  return toCurrentUser(
+    row,
+    profile,
+    profile.avatarMediaId ? getMediaView(profile.avatarMediaId) : null
+  );
 }
 
 // Auth owns user creation; this flow enforces the auth/profile pair.
@@ -292,13 +286,7 @@ export function updateProfile(
   if (body.avatarMediaId !== undefined) {
     // null clears; non-null avatars must belong to the user.
     if (body.avatarMediaId !== null) {
-      const owned = db
-        .select({ id: media.id })
-        .from(media)
-        .where(
-          and(eq(media.id, body.avatarMediaId), eq(media.uploaderId, userId))
-        )
-        .get();
+      const owned = findOwnedMediaView(body.avatarMediaId, userId);
       if (!owned)
         throw badRequest("Invalid avatar", [
           {
@@ -359,7 +347,9 @@ export function getUserByUsername(rawUsername: string): PublicUser {
   return toPublicUser(
     result.row,
     result.profile,
-    loadAvatar(result.profile.avatarMediaId)
+    result.profile.avatarMediaId
+      ? getMediaView(result.profile.avatarMediaId)
+      : null
   );
 }
 

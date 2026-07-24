@@ -1,6 +1,6 @@
 import { and, eq, isNotNull, ne } from "drizzle-orm";
 
-import { profiles, user } from "@/backend/db/schema";
+import { media, profiles, user } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 
 export function bootstrapAdminId(): string {
@@ -32,6 +32,24 @@ export function insertTestUser(
     .run();
   db.insert(profiles).values({ userId: id, username: handle }).run();
   return id;
+}
+
+export function insertOwnedMedia(ownerId: string): string {
+  const mediaId = crypto.randomUUID();
+  db.insert(media)
+    .values({
+      id: mediaId,
+      uploaderId: ownerId,
+      path: `ab/${mediaId}.png`,
+      mimeType: "image/png",
+      sizeBytes: 10,
+      width: 1,
+      height: 1,
+      variants: null,
+      placeholder: null
+    })
+    .run();
+  return mediaId;
 }
 
 // Test cleanup; skips the bootstrap admin (isBootstrap = true).

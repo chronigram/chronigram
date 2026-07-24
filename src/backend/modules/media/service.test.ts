@@ -6,7 +6,12 @@ import { db } from "@/backend/lib/db";
 import { LocalStorage } from "@/backend/lib/storage/local";
 import { bootstrapAdminId } from "@/backend/tests/helpers";
 
-import { uploadMedia } from "./service";
+import {
+  findMediaViewByStorageKey,
+  findOwnedMediaView,
+  getMediaView,
+  uploadMedia
+} from "./service";
 
 // Round-trip an upload through the real local Storage driver and the media pipeline.
 
@@ -66,4 +71,53 @@ test("uploadMedia rejects a non-image payload with badRequest", async () => {
   expect(
     uploadMedia(uploaderId, { file, mimeType: "image/png" })
   ).rejects.toThrow(/Unsupported or corrupt image/);
+});
+
+test("media read functions return serialized views and enforce ownership", () => {
+  const id = crypto.randomUUID();
+  const path = `ab/${id}.png`;
+  const variants = {
+    thumb: `ab/${id}-thumb.webp`,
+    small: `ab/${id}-small.webp`
+  };
+
+  db.insert(media)
+    .values({
+      id,
+      uploaderId,
+      path,
+      mimeType: "image/png",
+      sizeBytes: 10,
+      width: 1,
+      height: 1,
+      variants,
+      placeholder: null
+    })
+    .run();
+
+  try {
+    const view = getMediaView(id);
+    expect(view).toMatchObject({
+      id,
+      path,
+      mimeType: "image/png",
+      sizeBytes: 10,
+      width: 1,
+      height: 1,
+      variants,
+      placeholder: null
+    });
+    expect(view?.createdAt).toBeString();
+
+    expect(findOwnedMediaView(id, uploaderId)?.id).toBe(id);
+    expect(findOwnedMediaView(id, "not-the-owner")).toBeNull();
+    expect(findMediaViewByStorageKey(path)?.id).toBe(id);
+    expect(findMediaViewByStorageKey(variants.thumb)?.id).toBe(id);
+    expect(findMediaViewByStorageKey(variants.small)?.id).toBe(id);
+    expect(findMediaViewByStorageKey("ab/not-a-known-media-object.png")).toBe(
+      null
+    );
+  } finally {
+    db.delete(media).where(eq(media.id, id)).run();
+  }
 });

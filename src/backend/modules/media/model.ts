@@ -49,7 +49,7 @@ export const MediaSchema = t.Object({
   placeholder: t.Union([t.String(), t.Null()]),
   createdAt: t.String()
 });
-export type MediaResponse = Static<typeof MediaSchema>;
+export type MediaView = Static<typeof MediaSchema>;
 
 export const VariantSchema = variantsSchema;
 export type Variants = Static<typeof variantsSchema>;

@@ -1,13 +1,11 @@
+import { and, eq, or, sql } from "drizzle-orm";
+
 import { media, type Media, type MediaVariants } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 import { badRequest } from "@/backend/lib/errors";
 import { storage } from "@/backend/lib/storage/storage";
 
-import {
-  extForMime,
-  type AcceptedImageType,
-  type MediaResponse
-} from "./model";
+import { extForMime, type AcceptedImageType, type MediaView } from "./model";
 
 // Decompression-bomb guard. The check runs at decode, before any pixel buffer is allocated.
 const MAX_PIXELS = 4096 * 4096;
@@ -34,7 +32,7 @@ function storageKey(id: string, name: string): string {
 export async function uploadMedia(
   uploaderId: string,
   input: UploadInput
-): Promise<MediaResponse> {
+): Promise<MediaView> {
   const { file, mimeType } = input;
 
   // The constructor only records settings; decode runs when a terminal
@@ -96,7 +94,7 @@ export async function uploadMedia(
     .returning()
     .get();
 
-  return toMedia(row);
+  return toMediaView(row);
 }
 
 async function storeVariant(
@@ -115,7 +113,7 @@ async function storeVariant(
   await storage.put(key, bytes, "image/webp");
 }
 
-export function toMedia(row: Media): MediaResponse {
+function toMediaView(row: Media): MediaView {
   return {
     id: row.id,
     path: row.path,
@@ -127,6 +125,39 @@ export function toMedia(row: Media): MediaResponse {
     placeholder: row.placeholder,
     createdAt: row.createdAt.toISOString()
   };
+}
+
+// Public reads return serialized views, never Drizzle rows.
+export function getMediaView(mediaId: string): MediaView | null {
+  const row = db.select().from(media).where(eq(media.id, mediaId)).get();
+  return row ? toMediaView(row) : null;
+}
+
+export function findOwnedMediaView(
+  mediaId: string,
+  ownerId: string
+): MediaView | null {
+  const row = db
+    .select()
+    .from(media)
+    .where(and(eq(media.id, mediaId), eq(media.uploaderId, ownerId)))
+    .get();
+  return row ? toMediaView(row) : null;
+}
+
+export function findMediaViewByStorageKey(key: string): MediaView | null {
+  const row = db
+    .select()
+    .from(media)
+    .where(
+      or(
+        eq(media.path, key),
+        sql`json_extract(${media.variants}, '$.thumb') = ${key}`,
+        sql`json_extract(${media.variants}, '$.small') = ${key}`
+      )
+    )
+    .get();
+  return row ? toMediaView(row) : null;
 }
 
 // Keyed by extension so the Storage driver stays MIME-agnostic; the serve

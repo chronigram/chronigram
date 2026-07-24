@@ -10,7 +10,11 @@ import {
   UploadBodySchema,
   type AcceptedImageType
 } from "./model";
-import { contentTypeForKey, uploadMedia } from "./service";
+import {
+  contentTypeForKey,
+  findMediaViewByStorageKey,
+  uploadMedia
+} from "./service";
 
 //   POST /api/media          → multipart upload → image pipeline
 //   GET  /media/:shard/:name → stream a stored object (original or variant)
@@ -37,6 +41,8 @@ export const mediaServeModule = new Elysia().use(authMacro).get(
   "/media/:shard/:name",
   async ({ params }) => {
     const key = `${params.shard}/${params.name}`;
+    if (!findMediaViewByStorageKey(key)) throw notFound("Media not found");
+
     const file = await storage.get(key);
     if (!file) throw notFound("Media not found");
 

@@ -1,12 +1,13 @@
 import { afterAll, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
-import { profiles, user } from "@/backend/db/schema";
+import { media, profiles, user } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 import { AppError } from "@/backend/lib/errors";
 import {
   bootstrapAdminId,
   deleteUsersWithUsername,
+  insertOwnedMedia,
   insertTestUser,
   isUsernameTaken
 } from "@/backend/tests/helpers";
@@ -240,6 +241,69 @@ test("updateProfile with an empty body is a no-op that returns the row", () => {
     expect(after?.email).toBe(before?.email);
   } finally {
     deleteUsersWithUsername("john");
+  }
+});
+
+test("updateProfile attaches an owned avatar through the media read boundary", () => {
+  const id = insertTestUser("john");
+  const mediaId = insertOwnedMedia(id);
+
+  try {
+    const updated = updateProfile(id, { avatarMediaId: mediaId });
+    expect(updated.avatarMediaId).toBe(mediaId);
+    expect(updated.avatar?.id).toBe(mediaId);
+  } finally {
+    db.delete(media).where(eq(media.id, mediaId)).run();
+    deleteUsersWithUsername("john");
+  }
+});
+
+test("updateProfile rejects an avatar not owned by the user through the boundary", () => {
+  const owner = insertTestUser("janedoe");
+  const taker = insertTestUser("jane");
+  const mediaId = insertOwnedMedia(owner);
+
+  try {
+    let thrown: AppError | undefined;
+    try {
+      updateProfile(taker, { avatarMediaId: mediaId });
+    } catch (e) {
+      thrown = e as AppError;
+    }
+    expect(thrown?.status).toBe(400);
+    expect(thrown?.body.violations?.[0]).toEqual({
+      field: "avatarMediaId",
+      message: "Avatar media not found or not owned by you"
+    });
+  } finally {
+    db.delete(media).where(eq(media.id, mediaId)).run();
+    deleteUsersWithUsername("janedoe");
+    deleteUsersWithUsername("jane");
+  }
+});
+
+test("getUserByUsername expands the avatar through the media read boundary", () => {
+  const handle = "janedoe";
+  const id = insertTestUser(handle);
+  const mediaId = insertOwnedMedia(id);
+
+  try {
+    db.update(profiles)
+      .set({ avatarMediaId: mediaId })
+      .where(eq(profiles.userId, id))
+      .run();
+
+    const found = getUserByUsername(handle);
+    expect(found.avatar?.id).toBe(mediaId);
+    expect(found.avatar).toMatchObject({
+      mimeType: "image/png",
+      path: `ab/${mediaId}.png`
+    });
+    // Public projection must not leak the media id out of band.
+    expect("avatarMediaId" in found).toBe(false);
+  } finally {
+    db.delete(media).where(eq(media.id, mediaId)).run();
+    deleteUsersWithUsername(handle);
   }
 });
 
