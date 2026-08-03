@@ -5,7 +5,7 @@ import { media } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 import { LocalStorage } from "@/backend/lib/storage/local";
 import type { Storage, StorageObject } from "@/backend/lib/storage/storage";
-import { bootstrapAdminId } from "@/backend/tests/helpers";
+import { bootstrapAdminId, onePixelPngBlob } from "@/backend/tests/helpers";
 
 import {
   findMediaViewByStorageKey,
@@ -13,15 +13,6 @@ import {
   getMediaView,
   uploadMedia
 } from "./service";
-
-// Round-trip an upload through the real local Storage driver and the media pipeline.
-
-// Smallest input Bun.Image will decode (avoids a binary fixture).
-function onePixelPng(): Blob {
-  const base64 =
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-  return new Blob([Buffer.from(base64, "base64")], { type: "image/png" });
-}
 
 // Same STORAGE_LOCAL_DIR the service singleton resolved to.
 const storage = new LocalStorage();
@@ -67,7 +58,7 @@ class TrackingStorage implements Storage {
 
 test("uploadMedia writes the original + two WebP variants and a media row", async () => {
   const result = await uploadMedia(uploaderId, {
-    file: onePixelPng(),
+    file: onePixelPngBlob(),
     mimeType: "image/png"
   });
 
@@ -124,7 +115,7 @@ test("uploadMedia removes written objects when a later storage write fails", asy
   await expect(
     uploadMedia(
       uploaderId,
-      { file: onePixelPng(), mimeType: "image/png" },
+      { file: onePixelPngBlob(), mimeType: "image/png" },
       { storage: failingStorage }
     )
   ).rejects.toThrow("injected storage failure");
@@ -139,7 +130,7 @@ test("uploadMedia removes every object when database insertion fails", async () 
   await expect(
     uploadMedia(
       crypto.randomUUID(),
-      { file: onePixelPng(), mimeType: "image/png" },
+      { file: onePixelPngBlob(), mimeType: "image/png" },
       { storage: trackingStorage }
     )
   ).rejects.toThrow();

@@ -16,15 +16,7 @@ import { mediaModule, mediaServeModule } from "./modules/media";
 import { usersModule } from "./modules/users";
 import index from "../../public/index.html";
 
-// Order matters: logger → migrations → seed (needs the schema live), all before
-// listen().
-await loggerConfigured;
 const log = getLogger(["app"]);
-
-runMigrations();
-await seedBootstrapAdmin();
-
-const port = Number(process.env.PORT ?? 3000);
 
 const api = new Elysia({ prefix: "/api" })
   .use(authPlugin)
@@ -76,47 +68,59 @@ export const app = new Elysia()
     })
   );
 
-const server = Bun.serve({
-  port,
-  routes: {
-    "/api/*": (req): Response | Promise<Response> => app.fetch(req),
-    "/media/*": (req): Response | Promise<Response> => app.fetch(req),
+async function main(): Promise<void> {
+  // Order: logger → migrations → seed (schema must be live before seeding).
+  await loggerConfigured;
+  runMigrations();
+  await seedBootstrapAdmin();
 
-    // Static assets in public/ referenced by index.html. Bun.file resolves
-    // relative to cwd, which is the repo root in both dev and prod.
-    "/favicon.ico": () => new Response(Bun.file("public/favicon.ico")),
-    "/favicon-32x32.png": () =>
-      new Response(Bun.file("public/favicon-32x32.png")),
-    "/favicon-16x16.png": () =>
-      new Response(Bun.file("public/favicon-16x16.png")),
-    "/apple-touch-icon.png": () =>
-      new Response(Bun.file("public/apple-touch-icon.png")),
-    "/android-chrome-192x192.png": () =>
-      new Response(Bun.file("public/android-chrome-192x192.png")),
-    "/android-chrome-512x512.png": () =>
-      new Response(Bun.file("public/android-chrome-512x512.png")),
-    "/site.webmanifest": () =>
-      new Response(Bun.file("public/site.webmanifest")),
+  const port = Number(process.env.PORT ?? 3000);
+  const server = Bun.serve({
+    port,
+    routes: {
+      "/api/*": (req): Response | Promise<Response> => app.fetch(req),
+      "/media/*": (req): Response | Promise<Response> => app.fetch(req),
 
-    "/*": index
-  },
-  fetch: app.fetch,
-  development: process.env.NODE_ENV !== "production"
-});
+      // Static assets in public/ referenced by index.html. Bun.file resolves
+      // relative to cwd, which is the repo root in both dev and prod.
+      "/favicon.ico": () => new Response(Bun.file("public/favicon.ico")),
+      "/favicon-32x32.png": () =>
+        new Response(Bun.file("public/favicon-32x32.png")),
+      "/favicon-16x16.png": () =>
+        new Response(Bun.file("public/favicon-16x16.png")),
+      "/apple-touch-icon.png": () =>
+        new Response(Bun.file("public/apple-touch-icon.png")),
+      "/android-chrome-192x192.png": () =>
+        new Response(Bun.file("public/android-chrome-192x192.png")),
+      "/android-chrome-512x512.png": () =>
+        new Response(Bun.file("public/android-chrome-512x512.png")),
+      "/site.webmanifest": () =>
+        new Response(Bun.file("public/site.webmanifest")),
 
-log.info("listening", {
-  url: server.url,
-  port: server.port,
-  env: process.env.NODE_ENV ?? "development"
-});
+      "/*": index
+    },
+    fetch: app.fetch,
+    development: process.env.NODE_ENV !== "production"
+  });
 
-// Graceful shutdown. A second signal or a SHUTDOWN_TIMEOUT overrun force-exits
-// (handled in installSignalHandlers).
-installSignalHandlers({
-  stop: () => server.stop(),
-  onShutdown: () => runShutdownHooks(log),
-  timeoutMs: Number(process.env.SHUTDOWN_TIMEOUT ?? 10_000),
-  log
-});
+  log.info("listening", {
+    url: server.url,
+    port: server.port,
+    env: process.env.NODE_ENV ?? "development"
+  });
+
+  // A second signal or a SHUTDOWN_TIMEOUT overrun force-exits (handled in
+  // installSignalHandlers).
+  installSignalHandlers({
+    stop: () => server.stop(),
+    onShutdown: () => runShutdownHooks(log),
+    timeoutMs: Number(process.env.SHUTDOWN_TIMEOUT ?? 10_000),
+    log
+  });
+}
+
+if (import.meta.main) {
+  await main();
+}
 
 export type App = typeof app;

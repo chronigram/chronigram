@@ -4,6 +4,23 @@ import { media, profiles, user } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 import { normalizeEmail } from "@/shared/users";
 
+const ONE_PIXEL_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64"
+);
+
+export function onePixelPngBlob(): Blob {
+  return new Blob([ONE_PIXEL_PNG], { type: "image/png" });
+}
+
+export function onePixelPngFile(): File {
+  return new File([ONE_PIXEL_PNG], "pixel.png", { type: "image/png" });
+}
+
+export function uniqueUsername(): string {
+  return `route${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
+}
+
 export function bootstrapAdminId(): string {
   const row = db
     .select({ id: user.id })
