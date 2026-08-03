@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import { signOut, useSession } from "@/frontend/api/auth";
+import { signOut } from "@/frontend/api/auth";
 import { useUser } from "@/frontend/api/users/query/useUser";
 import { Button } from "@/frontend/components/ui/button";
 import {
@@ -12,12 +12,11 @@ import {
 } from "@/frontend/components/ui/card";
 
 export function HomePage() {
-  const { data: session } = useSession();
   const { data: user, isLoading } = useUser();
 
   return (
     <div className="flex w-full max-w-md flex-col gap-4">
-      {session?.user.mustChangeCredentials && (
+      {user?.mustChangeCredentials && (
         <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm">
           You&rsquo;re using the default admin credentials.{" "}
           <Link to="/setup" className="font-medium underline">

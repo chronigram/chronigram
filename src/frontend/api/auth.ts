@@ -1,4 +1,3 @@
-import { inferAdditionalFields } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 
 import { apiBaseURL } from "@/frontend/lib/env";
@@ -8,18 +7,7 @@ import { apiBaseURL } from "@/frontend/lib/env";
 // (nanostores-backed); no AuthContext needed.
 const baseURL = apiBaseURL;
 
-// Keep profile fields out of the auth session; they come from /api/users.
 // Keep this client config local to avoid bundling bun:sqlite.
-export const authClient = createAuthClient({
-  baseURL,
-  plugins: [
-    inferAdditionalFields({
-      user: {
-        mustChangeCredentials: { type: "boolean", required: false },
-        isBootstrap: { type: "boolean", required: false }
-      }
-    })
-  ]
-});
+export const authClient = createAuthClient({ baseURL });
 
 export const { useSession, signIn, signOut, changePassword } = authClient;
