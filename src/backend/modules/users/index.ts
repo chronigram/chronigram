@@ -1,13 +1,12 @@
 import { Elysia } from "elysia";
 
 import { authMacro } from "@/backend/lib/auth-plugin";
-
 import {
-  CurrentUserSchema,
-  PublicUserSchema,
-  SetupProfileBody,
-  UpdateProfileBody
-} from "./model";
+  SetupProfileBodySchema,
+  UpdateProfileBodySchema
+} from "@/shared/users";
+
+import { CurrentUserSchema, PublicUserSchema } from "./model";
 import {
   completeProfile,
   getCurrentUser,
@@ -32,7 +31,7 @@ export const usersModule = new Elysia({ prefix: "/users" })
       status(200, completeProfile(session.user.id, body)),
     {
       auth: true,
-      body: SetupProfileBody,
+      body: SetupProfileBodySchema,
       response: { 200: CurrentUserSchema }
     }
   )
@@ -46,7 +45,7 @@ export const usersModule = new Elysia({ prefix: "/users" })
       status(200, updateProfile(session.user.id, body)),
     {
       auth: true,
-      body: UpdateProfileBody,
+      body: UpdateProfileBodySchema,
       response: { 200: CurrentUserSchema }
     }
   );

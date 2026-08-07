@@ -2,7 +2,7 @@ import { and, eq, isNotNull, ne } from "drizzle-orm";
 
 import { media, profiles, user } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
-import { normalizeEmail } from "@/shared/users";
+import { normalizedEmailSchema, normalizeUsername } from "@/shared/users";
 
 const ONE_PIXEL_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
@@ -41,7 +41,7 @@ export function insertTestUser(
     .values({
       id,
       name: "Test User",
-      email: normalizeEmail(`${handle}@example.test`),
+      email: normalizedEmailSchema.parse(`${handle}@example.test`),
       emailVerified: false,
       mustChangeCredentials: options.mustChangeCredentials ?? false,
       createdAt: new Date(),
@@ -89,7 +89,7 @@ export function deleteUsersWithUsername(username: string): void {
 }
 
 export function isUsernameTaken(rawUsername: string): boolean {
-  const username = rawUsername.trim().toLowerCase();
+  const username = normalizeUsername(rawUsername);
   const row = db
     .select({ userId: profiles.userId })
     .from(profiles)

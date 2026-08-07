@@ -11,30 +11,26 @@ import {
   getMediaView
 } from "@/backend/modules/media/service";
 import { BOOTSTRAP_ADMIN_USERNAME } from "@/shared/bootstrap";
-import { normalizeEmail } from "@/shared/users";
-
-import { RESERVED_USERNAMES, USERNAME_PATTERN } from "./constants";
 import {
+  normalizeUsername,
+  SetupProfileBodySchema,
   type SetupProfileBody,
+  UpdateProfileBodySchema,
   type UpdateProfileBody,
+  usernameSchema
+} from "@/shared/users";
+
+import { RESERVED_USERNAMES } from "./constants";
+import {
+  ProvisionUserInputSchema,
   type CurrentUser,
+  type ProvisionUserInput,
   type PublicUser
 } from "./model";
 
-export type ProvisionUserInput = {
-  email: string;
-  name: string;
-  password?: string;
-  role?: "admin" | "user" | ("admin" | "user")[];
-  authData?: {
-    mustChangeCredentials?: boolean;
-    isBootstrap?: boolean;
-  };
-};
+type ProvisionedUser = Awaited<ReturnType<typeof auth.api.createUser>>;
 
-export type ProvisionedUser = Awaited<ReturnType<typeof auth.api.createUser>>;
-
-export type UserRow = typeof user.$inferSelect;
+type UserRow = typeof user.$inferSelect;
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type AccountUpdate = {
@@ -44,30 +40,26 @@ type AccountUpdate = {
 };
 type ProfileUpdate = Pick<Profile, "username" | "bio" | "avatarMediaId">;
 
-export function normalizeUsername(raw: string): string {
-  return raw.trim().toLowerCase();
-}
-
 export function validateUsernameForAssignment(raw: string): string {
-  const username = normalizeUsername(raw);
-  if (!new RegExp(USERNAME_PATTERN).test(username)) {
+  const result = usernameSchema.safeParse(raw);
+  if (!result.success) {
     throw badRequest("Invalid username", [
       {
         field: "username",
-        message:
-          "Username must be 3–30 chars, start with a letter, and only use lowercase letters, digits, or underscore."
+        message: result.error.issues[0]?.message ?? "Username is invalid"
       }
     ]);
   }
+  const username = result.data;
   if (RESERVED_USERNAMES.has(username)) {
-    throw badRequest("Invalid username", [
+    throw conflict("Invalid username", [
       { field: "username", message: "Username is reserved" }
     ]);
   }
   return username;
 }
 
-export function toCurrentUser(
+function toCurrentUser(
   row: UserRow,
   profile: Profile,
   avatar?: MediaView | null
@@ -86,7 +78,7 @@ export function toCurrentUser(
   };
 }
 
-export function toPublicUser(
+function toPublicUser(
   row: UserRow,
   profile: Profile,
   avatar?: MediaView | null
@@ -124,11 +116,10 @@ function fetchUser(id: string): CurrentUser {
 }
 
 function assertEmailAvailable(email: string, userId: string): void {
-  const normalizedEmail = normalizeEmail(email);
   const clash = db
     .select({ id: user.id })
     .from(user)
-    .where(and(eq(user.email, normalizedEmail), ne(user.id, userId)))
+    .where(and(eq(user.email, email), ne(user.id, userId)))
     .get();
 
   if (clash) {
@@ -203,9 +194,8 @@ function updateAccountRecord(
     values.mustChangeCredentials = update.mustChangeCredentials;
   }
   if (update.email !== undefined) {
-    const email = normalizeEmail(update.email);
-    values.email = email;
-    if (email !== normalizeEmail(current.email)) values.emailVerified = false;
+    values.email = update.email;
+    if (update.email !== current.email) values.emailVerified = false;
   }
 
   if (Object.keys(values).length === 0) return;
@@ -265,7 +255,11 @@ export async function provisionUser(
     bootstrapUsername?: typeof BOOTSTRAP_ADMIN_USERNAME;
   } = {}
 ): Promise<ProvisionedUser> {
-  if ((options.bootstrap === true) !== (input.authData?.isBootstrap === true)) {
+  const parsedInput = ProvisionUserInputSchema.parse(input);
+  if (
+    (options.bootstrap === true) !==
+    (parsedInput.authData?.isBootstrap === true)
+  ) {
     throw new Error("Bootstrap provisioning requires the bootstrap marker");
   }
   if (
@@ -281,11 +275,15 @@ export async function provisionUser(
   }
 
   const body = {
-    email: normalizeEmail(input.email),
-    name: input.name,
-    ...(input.password === undefined ? {} : { password: input.password }),
-    ...(input.role === undefined ? {} : { role: input.role }),
-    ...(input.authData === undefined ? {} : { data: input.authData })
+    email: parsedInput.email,
+    name: parsedInput.name,
+    ...(parsedInput.password === undefined
+      ? {}
+      : { password: parsedInput.password }),
+    ...(parsedInput.role === undefined ? {} : { role: parsedInput.role }),
+    ...(parsedInput.authData === undefined
+      ? {}
+      : { data: parsedInput.authData })
   };
 
   const created = await auth.api.createUser({ body });
@@ -320,6 +318,7 @@ export function completeProfile(
   userId: string,
   body: SetupProfileBody
 ): CurrentUser {
+  const parsedBody = SetupProfileBodySchema.parse(body);
   requireProfile(userId);
   const currentUser = db.select().from(user).where(eq(user.id, userId)).get();
   if (!currentUser) throw notFound("User vanished");
@@ -327,21 +326,20 @@ export function completeProfile(
     throw conflict("Profile setup already completed");
   }
 
-  const username = validateUsernameForAssignment(body.username);
-  const email = normalizeEmail(body.email);
-  assertEmailAvailable(email, userId);
+  const username = validateUsernameForAssignment(parsedBody.username);
+  assertEmailAvailable(parsedBody.email, userId);
   assertUsernameAvailable(username, userId);
 
   try {
     db.transaction(tx => {
       updateAccountRecord(tx, userId, currentUser, {
-        name: body.name,
-        email,
+        name: parsedBody.name,
+        email: parsedBody.email,
         mustChangeCredentials: false
       });
       updateProfileRecord(tx, userId, {
         username,
-        bio: body.bio ?? null
+        bio: parsedBody.bio ?? null
       });
     });
   } catch (error) {
@@ -356,21 +354,25 @@ export function updateProfile(
   userId: string,
   body: UpdateProfileBody
 ): CurrentUser {
+  const parsedBody = UpdateProfileBodySchema.parse(body);
   const accountUpdate: AccountUpdate = {};
 
   const currentProfile = requireProfile(userId);
   const currentUser = db.select().from(user).where(eq(user.id, userId)).get();
   if (!currentUser) throw notFound("User vanished");
 
-  if (body.name !== undefined) accountUpdate.name = body.name;
+  if (parsedBody.name !== undefined) accountUpdate.name = parsedBody.name;
 
-  if (body.email !== undefined) {
-    const email = normalizeEmail(body.email);
-    assertEmailAvailable(email, userId);
-    accountUpdate.email = email;
+  if (parsedBody.email !== undefined) {
+    assertEmailAvailable(parsedBody.email, userId);
+    accountUpdate.email = parsedBody.email;
   }
 
-  const profileUpdate = prepareProfileUpdate(currentProfile, userId, body);
+  const profileUpdate = prepareProfileUpdate(
+    currentProfile,
+    userId,
+    parsedBody
+  );
 
   if (
     Object.keys(accountUpdate).length === 0 &&

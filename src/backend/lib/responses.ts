@@ -1,13 +1,10 @@
-import { t } from "elysia";
-import type { Static, TSchema } from "elysia";
+import { z } from "zod";
 
-// Paginated response contract
-// Reused by every list endpoint so pagination metadata is consistent
-export const paginatedSchema = <T extends TSchema>(item: T) =>
-  t.Object({
-    items: t.Array(item),
-    total: t.Number(),
-    nextCursor: t.Optional(t.String())
+export const paginatedSchema = <T extends z.ZodType>(item: T) =>
+  z.object({
+    items: z.array(item),
+    total: z.number(),
+    nextCursor: z.string().optional()
   });
 
 export type Paginated<T> = {
@@ -16,7 +13,6 @@ export type Paginated<T> = {
   nextCursor?: string;
 };
 
-// services call this to assemble a paginated response
 export const paginated = <T>(
   items: T[],
   opts: { total: number; nextCursor?: string }
@@ -26,31 +22,23 @@ export const paginated = <T>(
   ...(opts.nextCursor ? { nextCursor: opts.nextCursor } : {})
 });
 
-// Error response contract
-// Reused by every failing endpoint + the global onError hook
-export const violationSchema = t.Object({
-  field: t.String(),
-  message: t.String()
+export const violationSchema = z.object({
+  field: z.string(),
+  message: z.string()
 });
-export type Violation = Static<typeof violationSchema>;
+export type Violation = z.infer<typeof violationSchema>;
 
-export const errorSchema = t.Object({
-  code: t.String(),
-  message: t.String(),
-  violations: t.Optional(t.Array(violationSchema)),
-  traceId: t.Optional(t.String()),
-  timestamp: t.Optional(t.String())
+export const errorSchema = z.object({
+  code: z.string(),
+  message: z.string(),
+  violations: z.array(violationSchema).optional(),
+  traceId: z.string().optional(),
+  timestamp: z.string().optional()
 });
-export type ApiError = Static<typeof errorSchema>;
+export type ApiError = z.infer<typeof errorSchema>;
 
-// Build an error body. Return it from a route via status(code, apiError(...))
-// onError uses it only for 422/500
 export const apiError = (
   code: string,
   message: string,
   extra?: Partial<Pick<ApiError, "violations" | "traceId" | "timestamp">>
-): ApiError => ({
-  code,
-  message,
-  ...extra
-});
+): ApiError => ({ code, message, ...extra });

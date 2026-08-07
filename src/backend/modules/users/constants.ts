@@ -13,5 +13,3 @@ export const RESERVED_USERNAMES = new Set([
   "www",
   "chronigram"
 ]);
-
-export const USERNAME_PATTERN = "^[a-z][a-z0-9_]{2,29}$";

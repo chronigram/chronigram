@@ -1,5 +1,8 @@
 import { afterAll, describe, expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 
+import { user } from "@/backend/db/schema";
+import { db } from "@/backend/lib/db";
 import { insertOwnedMedia } from "@/backend/tests/helpers";
 import {
   cleanupRouteUsers,
@@ -10,6 +13,83 @@ import {
 afterAll(cleanupRouteUsers);
 
 describe("user routes", () => {
+  test("authentication runs before request body validation", async () => {
+    const response = await patchUser("", { email: "not-an-email" });
+    expect(response.status).toBe(401);
+  });
+
+  test("PATCH normalizes input and rejects malformed or unknown fields", async () => {
+    const routeUser = await createRouteUser();
+    const normalizedUsername = `normalized_${routeUser.username.slice(5)}`;
+    const normalizedEmail = `${normalizedUsername}@example.test`;
+    const response = await patchUser(routeUser.cookie, {
+      username: `  ${normalizedUsername.toUpperCase()}  `,
+      email: `  ${normalizedEmail.toUpperCase()}  `
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      username: normalizedUsername,
+      email: normalizedEmail
+    });
+
+    const malformed = await patchUser(routeUser.cookie, {
+      email: "not-an-email",
+      unknown: true
+    });
+    expect(malformed.status).toBe(422);
+    const error = (await malformed.json()) as {
+      code: string;
+      violations: { field: string; message: string }[];
+    };
+    expect(error.code).toBe("validation_failed");
+    expect(error.violations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ field: "email" }),
+        expect.objectContaining({ field: "root" })
+      ])
+    );
+  });
+
+  test("setup persists schema-normalized profile fields", async () => {
+    const routeUser = await createRouteUser();
+    db.update(user)
+      .set({ mustChangeCredentials: true })
+      .where(eq(user.id, routeUser.id))
+      .run();
+    const username = `setup_${routeUser.username.slice(5)}`;
+    const email = `${username}@example.test`;
+    const response = await routeRequest("/api/users/setup", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        cookie: routeUser.cookie
+      },
+      body: JSON.stringify({
+        name: "Setup User",
+        email: `  ${email.toUpperCase()}  `,
+        username: `  ${username.toUpperCase()}  `,
+        bio: "ready"
+      })
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      email,
+      username,
+      bio: "ready",
+      mustChangeCredentials: false
+    });
+  });
+
+  test("reserved assignments conflict while the bootstrap admin retains admin", async () => {
+    const routeUser = await createRouteUser();
+    const reserved = await patchUser(routeUser.cookie, { username: "ADMIN" });
+    expect(reserved.status).toBe(409);
+    expect(await reserved.json()).toMatchObject({
+      violations: [{ field: "username", message: "Username is reserved" }]
+    });
+  });
+
   test("public profiles exclude private current-user fields", async () => {
     const viewer = await createRouteUser();
     const response = await routeRequest("/api/users/admin", {

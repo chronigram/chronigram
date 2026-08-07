@@ -1,6 +1,7 @@
 import { fromTypes, openapi } from "@elysia/openapi";
 import { elysiaLogger } from "@logtape/elysia";
 import { Elysia, type ValidationError } from "elysia";
+import { z } from "zod";
 
 import { ErrorCode } from "@/shared/errors";
 
@@ -60,6 +61,7 @@ export const app = new Elysia()
   .use(mediaServeModule)
   .use(
     openapi({
+      mapJsonSchema: { zod: z.toJSONSchema },
       references: fromTypes(
         process.env.NODE_ENV === "production"
           ? "dist/server.d.ts"

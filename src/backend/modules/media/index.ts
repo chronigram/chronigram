@@ -4,13 +4,8 @@ import { authMacro } from "@/backend/lib/auth-plugin";
 import { notFound } from "@/backend/lib/errors";
 import { storage } from "@/backend/lib/storage/storage";
 
-import { MEDIA_CACHE_CONTROL } from "./constants";
-import {
-  MediaSchema,
-  ServeParamsSchema,
-  UploadBodySchema,
-  type AcceptedImageType
-} from "./model";
+import { MEDIA_CACHE_CONTROL, type AcceptedImageType } from "./constants";
+import { MediaSchema, ServeParamsSchema, UploadBodySchema } from "./model";
 import { findMediaViewByStorageKey, uploadMedia } from "./service";
 
 //   POST /api/media          → multipart upload → image pipeline

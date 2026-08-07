@@ -1,18 +1,22 @@
 import { isAPIError } from "better-auth/api";
-import { Elysia, status, t, type ResolveHandler } from "elysia";
+import { Elysia, status, type ResolveHandler } from "elysia";
+import { z } from "zod";
 
 import { provisionUser } from "@/backend/modules/users/service";
 import { ErrorCode } from "@/shared/errors";
+import { normalizedEmailSchema } from "@/shared/users";
 
 import { auth, type Session } from "./auth";
 import { apiError } from "./responses";
 
-const AdminCreateUserBody = t.Object({
-  email: t.String({ format: "email" }),
-  password: t.Optional(t.String()),
-  name: t.String(),
-  role: t.Optional(t.Union([t.String(), t.Array(t.String())]))
-});
+const AdminCreateUserBodySchema = z
+  .object({
+    email: normalizedEmailSchema,
+    password: z.string().optional(),
+    name: z.string(),
+    role: z.union([z.string(), z.array(z.string())]).optional()
+  })
+  .strict();
 
 // Returns null (not throw) on no/invalid cookie — don't "fix" the try/catch.
 export async function resolveSession(
@@ -86,7 +90,7 @@ export const authPlugin = new Elysia({ name: "auth", prefix: "/auth" })
         );
       }
     },
-    { body: AdminCreateUserBody }
+    { body: AdminCreateUserBodySchema }
   )
   .mount(auth.handler);
 

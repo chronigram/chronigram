@@ -15,6 +15,59 @@ import {
 afterAll(cleanupRouteUsers);
 
 describe("admin auth routes", () => {
+  test("admin create-user uses the global strict request contract", async () => {
+    const adminCookie = await signIn(
+      BOOTSTRAP_ADMIN.email,
+      BOOTSTRAP_ADMIN.password
+    );
+    const response = await routeRequest("/api/auth/admin/create-user", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        cookie: adminCookie
+      },
+      body: JSON.stringify({
+        email: "invalid",
+        name: "Invalid User",
+        unknown: true
+      })
+    });
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({
+      code: "validation_failed",
+      violations: expect.arrayContaining([
+        expect.objectContaining({ field: "email" }),
+        expect.objectContaining({ field: "root" })
+      ])
+    });
+  });
+
+  test("admin create-user retains the explicit supported-role check", async () => {
+    const adminCookie = await signIn(
+      BOOTSTRAP_ADMIN.email,
+      BOOTSTRAP_ADMIN.password
+    );
+    const response = await routeRequest("/api/auth/admin/create-user", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        cookie: adminCookie
+      },
+      body: JSON.stringify({
+        email: `${uniqueUsername()}@example.test`,
+        name: "Invalid Role",
+        role: "owner"
+      })
+    });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      code: "validation_failed",
+      message: "Unsupported user role"
+    });
+  });
+
   test("admin provisioning creates the application-owned profile row", async () => {
     const adminCookie = await signIn(
       BOOTSTRAP_ADMIN.email,

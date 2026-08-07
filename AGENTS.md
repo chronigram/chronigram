@@ -19,8 +19,10 @@ Bun fullstack monorepo. One Elysia server serves both the API and the built SPA.
 └── shared/                    # contracts shared by backend and frontend
 ```
 
-- Backend modules follow `index.ts` (routes) + `service.ts` (logic) + `model.ts` (TypeBox schemas).
-- TypeBox schemas in `model.ts` are the source of truth; derive types via `Static<>`.
+- Backend modules follow `index.ts` (routes) + `service.ts` (logic) + `model.ts` (Zod schemas and inferred types). Keep backend-only response schemas and service-boundary contracts in the owning module's `model.ts`; keep parsing, persistence, and contextual business rules in `service.ts`.
+- Put browser-safe schemas, normalization, and types in `src/shared/` only when both frontend and backend execute the same runtime contract. Shared modules are dependency leaves: they must not import from `frontend/` or `backend/`.
+- Import contracts from their canonical owner: cross-runtime contracts from `shared/`, and backend-only contracts from the owning module's `model.ts`. Frontend references to backend models must be type-only.
+- Infer Zod types from their canonical schemas with `z.infer`, or with explicit `z.input` and `z.output` when transforms change the type. Do not maintain parallel handwritten request or response types.
 - Frontend talks to the backend through Eden Treaty, typed from the backend's exported `App`.
 - Each `pages/<feature>/index.tsx` owns its route **and** its guard (e.g. `ProtectedRoute`, `AuthenticationRoute`); `Navigation.tsx` only aggregates the fragments. To add a page: create `pages/<feature>/`, export a `<feature>Routes` fragment, and spread it into `<Routes>` in `Navigation.tsx`.
 - Errors funnel through one global `onError` into the `apiError()` contract; lists use `paginated()`.

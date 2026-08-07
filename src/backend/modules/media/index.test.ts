@@ -3,6 +3,12 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { media } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 import { storage } from "@/backend/lib/storage/storage";
+import {
+  ACCEPTED_IMAGE_TYPES,
+  IMAGE_FILE_MESSAGE,
+  MAX_IMAGE_SIZE_BYTES
+} from "@/backend/modules/media/constants";
+import { UploadBodySchema } from "@/backend/modules/media/model";
 import { onePixelPngFile } from "@/backend/tests/helpers";
 import {
   cleanupRouteUsers,
@@ -18,6 +24,71 @@ afterAll(async () => {
 });
 
 describe("media routes", () => {
+  test("the upload schema accepts supported MIME types and rejects bad files", () => {
+    for (const type of ACCEPTED_IMAGE_TYPES) {
+      expect(
+        UploadBodySchema.safeParse({
+          file: new File(["image"], "image", { type })
+        }).success
+      ).toBe(true);
+    }
+
+    const unsupported = UploadBodySchema.safeParse({
+      file: new File(["text"], "image.txt", { type: "text/plain" })
+    });
+    expect(unsupported.success).toBe(false);
+    if (!unsupported.success) {
+      expect(unsupported.error.issues[0]?.message).toBe(IMAGE_FILE_MESSAGE);
+    }
+
+    const oversized = UploadBodySchema.safeParse({
+      file: new File([new Uint8Array(MAX_IMAGE_SIZE_BYTES + 1)], "large.png", {
+        type: "image/png"
+      })
+    });
+    expect(oversized.success).toBe(false);
+    if (!oversized.success) {
+      expect(oversized.error.issues[0]?.message).toBe(IMAGE_FILE_MESSAGE);
+    }
+  });
+
+  test("invalid serving params use the global validation contract", async () => {
+    const routeUser = await createRouteUser();
+    const response = await routeRequest("/media/zz/traversal.png", {
+      headers: { cookie: routeUser.cookie }
+    });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({
+      code: "validation_failed",
+      violations: [expect.objectContaining({ field: "shard" })]
+    });
+  });
+
+  test("upload routes reject unsupported and oversized files with file violations", async () => {
+    const routeUser = await createRouteUser();
+    const cases = [
+      new File(["text"], "image.txt", { type: "text/plain" }),
+      new File([new Uint8Array(MAX_IMAGE_SIZE_BYTES + 1)], "large.png", {
+        type: "image/png"
+      })
+    ];
+
+    for (const file of cases) {
+      const form = new FormData();
+      form.set("file", file);
+      const response = await routeRequest("/api/media", {
+        method: "POST",
+        headers: { cookie: routeUser.cookie },
+        body: form
+      });
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({
+        code: "validation_failed",
+        violations: [{ field: "file", message: IMAGE_FILE_MESSAGE }]
+      });
+    }
+  });
+
   test("upload failures remove objects written earlier in the request", async () => {
     const routeUser = await createRouteUser();
     const originalPut = storage.put;

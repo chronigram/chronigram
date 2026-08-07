@@ -5,8 +5,8 @@ import { db } from "@/backend/lib/db";
 import { badRequest } from "@/backend/lib/errors";
 import { storage, type Storage } from "@/backend/lib/storage/storage";
 
-import { MAX_PIXELS, VARIANTS } from "./constants";
-import { extForMime, type AcceptedImageType, type MediaView } from "./model";
+import { MAX_PIXELS, VARIANTS, type AcceptedImageType } from "./constants";
+import { extForMime, type MediaView } from "./model";
 
 export type UploadInput = {
   file: Blob;

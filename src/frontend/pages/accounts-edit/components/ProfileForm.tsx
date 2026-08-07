@@ -4,11 +4,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 
+import type { CurrentUser } from "@/backend/modules/users/model";
 import { api } from "@/frontend/api/api";
-import type {
-  CurrentUser,
-  UpdateProfileBody
-} from "@/frontend/api/users/types";
 import {
   Avatar,
   AvatarFallback,
@@ -33,26 +30,25 @@ import { Textarea } from "@/frontend/components/ui/textarea";
 import { useServerErrors } from "@/frontend/lib/form/useServerErrors";
 import { mediaUrl } from "@/frontend/lib/media";
 import { initials } from "@/frontend/lib/string";
-import { normalizeEmail } from "@/shared/users";
+import {
+  avatarMediaIdSchema,
+  bioSchema,
+  nameSchema,
+  normalizedEmailSchema,
+  type UpdateProfileBody,
+  usernameSchema
+} from "@/shared/users";
 
 const profileSchema = z.object({
-  name: z
-    .string()
-    .min(2, "Name must be at least 2 characters.")
-    .max(100, "Name must be at most 100 characters."),
-  username: z
-    .string()
-    .min(1, "Username is required.")
-    .regex(
-      /^[a-z][a-z0-9_]{2,29}$/,
-      "3–30 chars, start with a letter, lowercase letters/digits/underscore only."
-    ),
-  email: z.email("A valid email is required."),
-  bio: z.string().max(500).nullish(),
-  avatarMediaId: z.string().nullish()
+  name: nameSchema,
+  username: usernameSchema,
+  email: normalizedEmailSchema,
+  bio: bioSchema.nullish(),
+  avatarMediaId: avatarMediaIdSchema.nullish()
 });
 
-type ProfileFormValues = z.infer<typeof profileSchema>;
+type ProfileFormInput = z.input<typeof profileSchema>;
+type ProfileFormOutput = z.output<typeof profileSchema>;
 
 export type ProfileFormProps = {
   user: CurrentUser;
@@ -73,7 +69,7 @@ export function ProfileForm({
     watch,
     setError,
     formState: { errors, isSubmitting }
-  } = useForm<ProfileFormValues>({
+  } = useForm<ProfileFormInput, unknown, ProfileFormOutput>({
     resolver: zodResolver(profileSchema),
     defaultValues: {
       name: user.name,
@@ -96,11 +92,10 @@ export function ProfileForm({
   const name = watch("name");
   const busy = submitting || isSubmitting;
 
-  async function submit(values: ProfileFormValues) {
+  async function submit(values: ProfileFormOutput) {
     try {
       await onSubmit({
         ...values,
-        email: normalizeEmail(values.email),
         bio: values.bio || null,
         avatarMediaId: values.avatarMediaId ?? null
       });

@@ -12,12 +12,11 @@ import {
   isUsernameTaken
 } from "@/backend/tests/helpers";
 import { BOOTSTRAP_ADMIN_USERNAME } from "@/shared/bootstrap";
-import { normalizeEmail } from "@/shared/users";
+import { normalizedEmailSchema, normalizeUsername } from "@/shared/users";
 
 import {
   completeProfile,
   getUserByUsername,
-  normalizeUsername,
   provisionUser,
   updateProfile,
   validateUsernameForAssignment
@@ -37,8 +36,8 @@ test("normalizeUsername trims and lowercases without assignment validation", () 
   expect(normalizeUsername(" NOT A VALID HANDLE ")).toBe("not a valid handle");
 });
 
-test("normalizeEmail trims and lowercases addresses", () => {
-  expect(normalizeEmail(" John.Doe@Example.TEST ")).toBe(
+test("normalizedEmailSchema validates, trims, and lowercases addresses", () => {
+  expect(normalizedEmailSchema.parse(" John.Doe@Example.TEST ")).toBe(
     "john.doe@example.test"
   );
 });

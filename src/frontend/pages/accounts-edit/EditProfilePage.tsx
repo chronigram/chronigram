@@ -2,7 +2,7 @@ import { useNavigate } from "react-router";
 
 import { useUpdateProfile } from "@/frontend/api/users/mutation/useUpdateProfile";
 import { useUser } from "@/frontend/api/users/query/useUser";
-import type { UpdateProfileBody } from "@/frontend/api/users/types";
+import type { UpdateProfileBody } from "@/shared/users";
 
 import { ProfileForm } from "./components/ProfileForm";
 

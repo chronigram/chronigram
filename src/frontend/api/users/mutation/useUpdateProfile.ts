@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import type { UpdateProfileBody } from "@/shared/users";
+
 import { api } from "../../api";
 import { userOptions } from "../query/useUser";
-import type { UpdateProfileBody } from "../types";
 
 export function useUpdateProfile() {
   const qc = useQueryClient();

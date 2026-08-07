@@ -1,6 +1,9 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect } from "react";
 
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Controller, useForm } from "react-hook-form";
 import { useNavigate } from "react-router";
+import { z } from "zod";
 
 import { changePassword, signOut } from "@/frontend/api/auth";
 import { useCompleteProfile } from "@/frontend/api/users/mutation/useCompleteProfile";
@@ -13,59 +16,83 @@ import {
   CardHeader,
   CardTitle
 } from "@/frontend/components/ui/card";
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel
+} from "@/frontend/components/ui/field";
 import { Input } from "@/frontend/components/ui/input";
-import { Label } from "@/frontend/components/ui/label";
 import { Textarea } from "@/frontend/components/ui/textarea";
-import { normalizeEmail } from "@/shared/users";
+import { useServerErrors } from "@/frontend/lib/form/useServerErrors";
+import { SetupProfileBodySchema } from "@/shared/users";
+
+const setupFormSchema = SetupProfileBodySchema.extend({
+  newPassword: z.union([
+    z.literal(""),
+    z.string().min(8, "Password must be at least 8 characters")
+  ])
+});
+
+type SetupFormInput = z.input<typeof setupFormSchema>;
+type SetupFormOutput = z.output<typeof setupFormSchema>;
+
+const emptyDefaults: SetupFormInput = {
+  name: "",
+  email: "",
+  username: "",
+  bio: "",
+  newPassword: ""
+};
 
 // Reachable while mustChangeCredentials is set
 export function SetupPage() {
   const { data: user } = useUser();
   const navigate = useNavigate();
   const completeProfile = useCompleteProfile();
-
-  const [name, setName] = useState(user?.name ?? "");
-  const [email, setEmail] = useState(user?.email ?? "");
-  const [username, setUsername] = useState(user?.username ?? "");
-  const [bio, setBio] = useState(user?.bio ?? "");
-  const [newPassword, setNewPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const {
+    control,
+    handleSubmit,
+    reset,
+    setError,
+    formState: { errors, isSubmitting }
+  } = useForm<SetupFormInput, unknown, SetupFormOutput>({
+    resolver: zodResolver(setupFormSchema),
+    defaultValues: emptyDefaults
+  });
+  const handleServerError = useServerErrors(setError);
 
   useEffect(() => {
     if (!user) return;
-    setName(user.name);
-    setEmail(user.email);
-    setUsername(user.username ?? "");
-    setBio(user.bio ?? "");
-  }, [user]);
+    reset({
+      name: user.name,
+      email: user.email,
+      username: user.username ?? "",
+      bio: user.bio ?? "",
+      newPassword: ""
+    });
+  }, [reset, user]);
 
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    setError(null);
-
-    if (newPassword && newPassword.length < 8) {
-      setError("Password must be at least 8 characters");
-      return;
-    }
-
+  async function onSubmit(values: SetupFormOutput) {
+    const { newPassword, ...profile } = values;
     try {
-      await completeProfile.mutateAsync({
-        name,
-        email: normalizeEmail(email),
-        username,
-        bio
-      });
+      await completeProfile.mutateAsync(profile);
       if (newPassword) {
-        const cp = await changePassword({
-          currentPassword: "", // bootstrap flow: not yet set by the user
+        const result = await changePassword({
+          currentPassword: "",
           newPassword,
           revokeOtherSessions: false
         });
-        if (cp.error) throw cp.error;
+        if (result.error) {
+          setError("root", {
+            message: result.error.message ?? "Password change failed"
+          });
+          return;
+        }
       }
       navigate("/", { replace: true });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Setup failed");
+    } catch (error) {
+      handleServerError(error);
     }
   }
 
@@ -73,6 +100,8 @@ export function SetupPage() {
     await signOut();
     navigate("/sign-in", { replace: true });
   }
+
+  const busy = isSubmitting || completeProfile.isPending;
 
   return (
     <Card className="w-full max-w-md">
@@ -83,81 +112,121 @@ export function SetupPage() {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={onSubmit} className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="name">Name</Label>
-            <Input
-              id="name"
-              value={name}
-              onChange={e => setName(e.target.value)}
-              required
-              minLength={2}
-              maxLength={100}
+        <form onSubmit={handleSubmit(onSubmit)}>
+          <FieldGroup>
+            <Controller
+              name="name"
+              control={control}
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid}>
+                  <FieldLabel htmlFor={field.name}>Name</FieldLabel>
+                  <Input
+                    {...field}
+                    id={field.name}
+                    aria-invalid={fieldState.invalid}
+                  />
+                  {fieldState.invalid && (
+                    <FieldError errors={[fieldState.error]} />
+                  )}
+                </Field>
+              )}
             />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="email">Email</Label>
-            <Input
-              id="email"
-              type="email"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              required
-              autoComplete="email"
+            <Controller
+              name="email"
+              control={control}
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid}>
+                  <FieldLabel htmlFor={field.name}>Email</FieldLabel>
+                  <Input
+                    {...field}
+                    id={field.name}
+                    type="email"
+                    autoComplete="email"
+                    aria-invalid={fieldState.invalid}
+                  />
+                  {fieldState.invalid && (
+                    <FieldError errors={[fieldState.error]} />
+                  )}
+                </Field>
+              )}
             />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="username">Username</Label>
-            <Input
-              id="username"
-              value={username}
-              onChange={e => setUsername(e.target.value.toLowerCase())}
-              required
-              minLength={3}
-              maxLength={30}
-              pattern="^[a-z][a-z0-9_]{2,29}$"
-              placeholder="lowercase letters, digits, underscore"
-              autoComplete="username"
+            <Controller
+              name="username"
+              control={control}
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid}>
+                  <FieldLabel htmlFor={field.name}>Username</FieldLabel>
+                  <Input
+                    {...field}
+                    id={field.name}
+                    onChange={event =>
+                      field.onChange(event.target.value.toLowerCase())
+                    }
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    placeholder="lowercase letters, digits, underscore"
+                    aria-invalid={fieldState.invalid}
+                  />
+                  {fieldState.invalid && (
+                    <FieldError errors={[fieldState.error]} />
+                  )}
+                </Field>
+              )}
             />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="bio">Bio (optional)</Label>
-            <Textarea
-              id="bio"
-              value={bio}
-              onChange={e => setBio(e.target.value)}
-              maxLength={500}
+            <Controller
+              name="bio"
+              control={control}
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid}>
+                  <FieldLabel htmlFor={field.name}>Bio (optional)</FieldLabel>
+                  <Textarea
+                    {...field}
+                    id={field.name}
+                    maxLength={500}
+                    aria-invalid={fieldState.invalid}
+                  />
+                  {fieldState.invalid && (
+                    <FieldError errors={[fieldState.error]} />
+                  )}
+                </Field>
+              )}
             />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="newPassword">New password</Label>
-            <Input
-              id="newPassword"
-              type="password"
-              value={newPassword}
-              onChange={e => setNewPassword(e.target.value)}
-              autoComplete="new-password"
-              placeholder="At least 8 characters"
+            <Controller
+              name="newPassword"
+              control={control}
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid}>
+                  <FieldLabel htmlFor={field.name}>New password</FieldLabel>
+                  <Input
+                    {...field}
+                    id={field.name}
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="At least 8 characters"
+                    aria-invalid={fieldState.invalid}
+                  />
+                  {fieldState.invalid && (
+                    <FieldError errors={[fieldState.error]} />
+                  )}
+                </Field>
+              )}
             />
-          </div>
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-          <div className="flex justify-between">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={onSkip}
-              disabled={completeProfile.isPending}
-            >
-              Sign out instead
-            </Button>
-            <Button type="submit" disabled={completeProfile.isPending}>
-              {completeProfile.isPending ? "Saving…" : "Save & continue"}
-            </Button>
-          </div>
+            {errors.root && <FieldError>{errors.root.message}</FieldError>}
+            <Field orientation="horizontal" className="justify-between">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={onSkip}
+                disabled={busy}
+              >
+                Sign out instead
+              </Button>
+              <Button type="submit" disabled={busy}>
+                {busy ? "Saving…" : "Save & continue"}
+              </Button>
+            </Field>
+          </FieldGroup>
         </form>
       </CardContent>
     </Card>
