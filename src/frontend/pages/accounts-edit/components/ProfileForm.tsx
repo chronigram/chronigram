@@ -105,7 +105,7 @@ export function ProfileForm({
   }
 
   return (
-    <Card className="w-full max-w-md">
+    <Card className="w-full">
       <CardHeader>
         <CardTitle>Edit profile</CardTitle>
         <CardDescription>Update how you appear on Chronigram</CardDescription>

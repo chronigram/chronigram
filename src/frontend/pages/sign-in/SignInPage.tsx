@@ -3,6 +3,7 @@ import { useState, type SubmitEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
 
 import { signIn } from "@/frontend/api/auth";
+import { PageLayout } from "@/frontend/components/layout/PageLayout";
 import { Button } from "@/frontend/components/ui/button";
 import { Card, CardContent } from "@/frontend/components/ui/card";
 import { Input } from "@/frontend/components/ui/input";
@@ -45,7 +46,7 @@ export function SignInPage() {
   }
 
   return (
-    <>
+    <PageLayout centered className="max-w-sm">
       <section className="text-center flex flex-col items-center gap-y-6 mb-6">
         <div>
           <img src="apple-touch-icon.png" alt="Chronigram logo" width={32} />
@@ -57,7 +58,7 @@ export function SignInPage() {
           </small>
         </div>
       </section>
-      <Card className="w-full max-w-sm bg-transparent shadow-none">
+      <Card className="w-full bg-transparent shadow-none">
         <CardContent className="bg-transparent">
           <form onSubmit={onSubmit} className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
@@ -93,6 +94,6 @@ export function SignInPage() {
           </form>
         </CardContent>
       </Card>
-    </>
+    </PageLayout>
   );
 }

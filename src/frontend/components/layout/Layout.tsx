@@ -1,9 +1,12 @@
 import type { ReactNode } from "react";
 
+import { BottomNavigation } from "@/frontend/components/bottom-navigation/BottomNavigation";
+
 export function Layout({ children }: { children: ReactNode }) {
   return (
-    <main className="flex flex-col min-h-svh items-center justify-center p-4">
-      {children}
-    </main>
+    <>
+      <main className="flex min-h-svh flex-col pb-24">{children}</main>
+      <BottomNavigation />
+    </>
   );
 }

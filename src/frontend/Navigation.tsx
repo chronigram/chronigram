@@ -5,6 +5,8 @@ import { editRoutes } from "@/frontend/pages/accounts-edit";
 import { homeRoutes } from "@/frontend/pages/home";
 import { notFoundRoutes } from "@/frontend/pages/not-found";
 import { profileRoutes } from "@/frontend/pages/profile";
+import { searchRoutes } from "@/frontend/pages/search";
+import { settingsRoutes } from "@/frontend/pages/settings";
 import { setupRoutes } from "@/frontend/pages/setup";
 import { signInRoutes } from "@/frontend/pages/sign-in";
 
@@ -18,6 +20,8 @@ export function Navigation() {
           {setupRoutes}
           {editRoutes}
           {profileRoutes}
+          {searchRoutes}
+          {settingsRoutes}
           {notFoundRoutes}
         </Routes>
       </Layout>
