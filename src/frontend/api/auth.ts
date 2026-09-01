@@ -11,3 +11,30 @@ const baseURL = apiBaseURL;
 export const authClient = createAuthClient({ baseURL });
 
 export const { useSession, signIn, signOut, changePassword } = authClient;
+
+type SessionAtomValue = {
+  data: { user: { id: string } } | null;
+  isPending: boolean;
+};
+
+export type SessionUserId = string | null | undefined;
+
+const sessionAtom = authClient.$store.atoms.session as {
+  get(): SessionAtomValue;
+  subscribe(listener: (value: SessionAtomValue) => void): () => void;
+};
+
+function sessionUserId(value: SessionAtomValue): SessionUserId {
+  if (value.isPending && value.data === null) return undefined;
+  return value.data?.user.id ?? null;
+}
+
+export function getSessionUserId(): SessionUserId {
+  return sessionUserId(sessionAtom.get());
+}
+
+export function subscribeSessionUserId(
+  listener: (userId: SessionUserId) => void
+): () => void {
+  return sessionAtom.subscribe(value => listener(sessionUserId(value)));
+}

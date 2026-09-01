@@ -1,8 +1,9 @@
 import { Elysia } from "elysia";
 
 import { authMacro } from "@/backend/lib/auth-plugin";
-import { notFound } from "@/backend/lib/errors";
+import { AppError, notFound } from "@/backend/lib/errors";
 import { storage } from "@/backend/lib/storage/storage";
+import { ErrorCode } from "@/shared/errors";
 
 import { MEDIA_CACHE_CONTROL, type AcceptedImageType } from "./constants";
 import { MediaSchema, ServeParamsSchema, UploadBodySchema } from "./model";
@@ -15,6 +16,14 @@ import { findMediaViewByStorageKey, uploadMedia } from "./service";
 export const mediaModule = new Elysia({ prefix: "/media" }).use(authMacro).post(
   "/",
   async ({ session, body, status }) => {
+    if (body.expectedUploaderId !== session.user.id) {
+      throw new AppError(
+        409,
+        ErrorCode.UPLOAD_OWNER_MISMATCH,
+        "Not uploaded — your session changed"
+      );
+    }
+
     const media = await uploadMedia(session.user.id, {
       file: body.file,
       mimeType: body.file.type as AcceptedImageType

@@ -1,6 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
-import { api } from "../../api";
+import { api } from "@/frontend/api/eden";
 
 export function userProfileOptions(username: string) {
   return queryOptions({

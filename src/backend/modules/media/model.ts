@@ -49,6 +49,7 @@ export type ServeParams = z.infer<typeof ServeParamsSchema>;
 
 export const UploadBodySchema = z
   .object({
+    expectedUploaderId: z.string(),
     file: z
       .file(IMAGE_FILE_MESSAGE)
       .mime([...ACCEPTED_IMAGE_TYPES], IMAGE_FILE_MESSAGE)

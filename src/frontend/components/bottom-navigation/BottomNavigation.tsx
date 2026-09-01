@@ -49,7 +49,7 @@ function AuthenticatedBottomNavigation() {
           className="pointer-events-none absolute -bottom-12 -right-6 h-24 w-36 rounded-full bg-violet-400/20 blur-2xl"
         />
 
-        <div className="relative grid grid-cols-4 gap-1">
+        <div className="relative grid grid-cols-5 gap-1">
           {items.map(({ label, to, icon: Icon, active }) => (
             <Link
               key={label}

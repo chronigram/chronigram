@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { api } from "@/frontend/api/eden";
 import type { SetupProfileBody } from "@/shared/users";
 
-import { api } from "../../api";
 import { userOptions } from "../query/useUser";
 
 export function useCompleteProfile() {

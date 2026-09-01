@@ -1,4 +1,4 @@
-import { Home, Search, Settings } from "lucide-react";
+import { Home, PlusCircle, Search, Settings } from "lucide-react";
 
 export const hiddenPaths = ["/sign-in", "/setup"];
 
@@ -14,6 +14,12 @@ export const leadingItems = [
     to: "/search" as const,
     icon: Search,
     matches: (pathname: string) => pathname.startsWith("/search")
+  },
+  {
+    label: "Create",
+    to: "/create" as const,
+    icon: PlusCircle,
+    matches: (pathname: string) => pathname.startsWith("/create")
   }
 ];
 

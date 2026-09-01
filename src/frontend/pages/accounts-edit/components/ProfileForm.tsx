@@ -5,7 +5,7 @@ import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 
 import type { CurrentUser } from "@/backend/modules/users/model";
-import { api } from "@/frontend/api/api";
+import { api } from "@/frontend/api/eden";
 import {
   Avatar,
   AvatarFallback,
@@ -30,6 +30,7 @@ import { Textarea } from "@/frontend/components/ui/textarea";
 import { useServerErrors } from "@/frontend/lib/form/useServerErrors";
 import { mediaUrl } from "@/frontend/lib/media";
 import { initials } from "@/frontend/lib/string";
+import { ACCEPTED_IMAGE_TYPES_ACCEPT } from "@/shared/media";
 import {
   avatarMediaIdSchema,
   bioSchema,
@@ -135,7 +136,7 @@ export function ProfileForm({
                   <Input
                     id={field.name}
                     type="file"
-                    accept="image/jpeg,image/png,image/webp,image/avif"
+                    accept={ACCEPTED_IMAGE_TYPES_ACCEPT}
                     className="hidden"
                     onChange={async e => {
                       setUploadError(null);
@@ -143,7 +144,10 @@ export function ProfileForm({
                       if (!file) return;
                       try {
                         const { data: media, error: uploadError } =
-                          await api.media.post({ file });
+                          await api.media.post({
+                            file,
+                            expectedUploaderId: user.id
+                          });
                         if (uploadError) throw uploadError;
                         field.onChange(media.id);
                         setAvatarPreviewKey(media.variants?.thumb ?? null);

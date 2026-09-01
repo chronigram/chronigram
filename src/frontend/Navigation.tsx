@@ -2,6 +2,7 @@ import { BrowserRouter, Routes } from "react-router";
 
 import { Layout } from "@/frontend/components/layout/Layout";
 import { editRoutes } from "@/frontend/pages/accounts-edit";
+import { createPostRoutes } from "@/frontend/pages/create-post";
 import { homeRoutes } from "@/frontend/pages/home";
 import { notFoundRoutes } from "@/frontend/pages/not-found";
 import { profileRoutes } from "@/frontend/pages/profile";
@@ -19,6 +20,7 @@ export function Navigation() {
           {signInRoutes}
           {setupRoutes}
           {editRoutes}
+          {createPostRoutes}
           {profileRoutes}
           {searchRoutes}
           {settingsRoutes}

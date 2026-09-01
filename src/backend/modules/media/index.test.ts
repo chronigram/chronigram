@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 
 import { media } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
@@ -28,12 +29,14 @@ describe("media routes", () => {
     for (const type of ACCEPTED_IMAGE_TYPES) {
       expect(
         UploadBodySchema.safeParse({
+          expectedUploaderId: "owner-id",
           file: new File(["image"], "image", { type })
         }).success
       ).toBe(true);
     }
 
     const unsupported = UploadBodySchema.safeParse({
+      expectedUploaderId: "owner-id",
       file: new File(["text"], "image.txt", { type: "text/plain" })
     });
     expect(unsupported.success).toBe(false);
@@ -42,6 +45,7 @@ describe("media routes", () => {
     }
 
     const oversized = UploadBodySchema.safeParse({
+      expectedUploaderId: "owner-id",
       file: new File([new Uint8Array(MAX_IMAGE_SIZE_BYTES + 1)], "large.png", {
         type: "image/png"
       })
@@ -76,6 +80,7 @@ describe("media routes", () => {
     for (const file of cases) {
       const form = new FormData();
       form.set("file", file);
+      form.set("expectedUploaderId", routeUser.id);
       const response = await routeRequest("/api/media", {
         method: "POST",
         headers: { cookie: routeUser.cookie },
@@ -111,6 +116,7 @@ describe("media routes", () => {
     try {
       const form = new FormData();
       form.set("file", onePixelPngFile());
+      form.set("expectedUploaderId", routeUser.id);
       const response = await routeRequest("/api/media", {
         method: "POST",
         headers: { cookie: routeUser.cookie },
@@ -128,6 +134,59 @@ describe("media routes", () => {
       storage.delete = originalDelete;
       await Promise.all(written.map(key => storage.delete(key)));
     }
+  });
+
+  test("uploads require the authenticated owner id and reject mismatches before writing", async () => {
+    const routeUser = await createRouteUser();
+
+    const mismatchForm = new FormData();
+    mismatchForm.set("file", onePixelPngFile());
+    mismatchForm.set("expectedUploaderId", "another-user");
+    const mismatch = await routeRequest("/api/media", {
+      method: "POST",
+      headers: { cookie: routeUser.cookie },
+      body: mismatchForm
+    });
+
+    expect(mismatch.status).toBe(409);
+    expect(await mismatch.json()).toMatchObject({
+      code: "upload_owner_mismatch",
+      message: "Not uploaded — your session changed"
+    });
+    expect(
+      db
+        .select({ id: media.id })
+        .from(media)
+        .where(eq(media.uploaderId, routeUser.id))
+        .all()
+    ).toHaveLength(0);
+
+    const missingForm = new FormData();
+    missingForm.set("file", onePixelPngFile());
+    const missing = await routeRequest("/api/media", {
+      method: "POST",
+      headers: { cookie: routeUser.cookie },
+      body: missingForm
+    });
+    expect(missing.status).toBe(422);
+
+    const matchingForm = new FormData();
+    matchingForm.set("file", onePixelPngFile());
+    matchingForm.set("expectedUploaderId", routeUser.id);
+    const matching = await routeRequest("/api/media", {
+      method: "POST",
+      headers: { cookie: routeUser.cookie },
+      body: matchingForm
+    });
+    expect(matching.status).toBe(201);
+
+    const body = (await matching.json()) as {
+      path: string;
+      variants: { thumb: string; small: string };
+    };
+    storedKeys.add(body.path);
+    storedKeys.add(body.variants.thumb);
+    storedKeys.add(body.variants.small);
   });
 
   test("authenticated requests return 404 for unknown media keys", async () => {
