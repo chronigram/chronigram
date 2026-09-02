@@ -15,6 +15,8 @@ import { Button } from "@/frontend/components/ui/button";
 import { cn } from "@/frontend/lib/utils";
 
 import { uploadManager, type UploadItem } from "./manager";
+import { postQueue, type PendingPost } from "./post-queue";
+import { usePendingPosts } from "./usePendingPosts";
 import { useUploads } from "./useUploads";
 
 const STATUS_LABEL: Record<Exclude<UploadItem["status"], "error">, string> = {
@@ -23,9 +25,18 @@ const STATUS_LABEL: Record<Exclude<UploadItem["status"], "error">, string> = {
   done: "Uploaded"
 };
 
+const POST_STATUS_LABEL: Record<PendingPost["status"], string> = {
+  waiting: "Waiting for uploads…",
+  publishing: "Publishing…",
+  published: "Post published",
+  blocked: "Waiting on failed uploads",
+  failed: "Not published"
+};
+
 // Hide previews without a session or when the signed-in user changes.
 export function UploadOverlay() {
   const uploads = useUploads();
+  const pendingPosts = usePendingPosts();
   const { data: session } = useSession();
   const [expanded, setExpanded] = useState(false);
 
@@ -36,21 +47,26 @@ export function UploadOverlay() {
   prevUserId.current = userId;
 
   if (!session || sessionChanged) return null;
-  if (uploads.length === 0) return null;
+  if (uploads.length === 0 && pendingPosts.length === 0) return null;
 
-  const busy = uploads.some(
-    item => item.status === "queued" || item.status === "uploading"
-  );
+  const publishing = pendingPosts.some(post => post.status === "publishing");
+  const busy =
+    publishing ||
+    uploads.some(
+      item => item.status === "queued" || item.status === "uploading"
+    );
   const done = uploads.filter(item => item.status === "done");
   const failed = uploads.filter(item => item.status === "error");
   const canRetry = uploads.some(
     item => item.status === "error" && item.retryable
   );
-  const label = busy
-    ? `Uploading ${done.length}/${uploads.length}`
-    : failed.length > 0
-      ? `${failed.length} failed`
-      : `Uploaded ${done.length}`;
+  const label = publishing
+    ? "Publishing post…"
+    : busy
+      ? `Uploading ${done.length}/${uploads.length}`
+      : failed.length > 0
+        ? `${failed.length} failed`
+        : `Uploaded ${done.length}`;
   const Chevron = expanded ? ChevronDown : ChevronUp;
 
   return (
@@ -108,12 +124,76 @@ export function UploadOverlay() {
       </div>
       {expanded && (
         <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto rounded-2xl border border-white/60 bg-white/70 p-1 shadow-[0_18px_45px_-16px_rgb(15_23_42/0.45)] backdrop-blur-2xl backdrop-saturate-150 dark:border-white/15 dark:bg-zinc-950/70">
+          {pendingPosts.map(post => (
+            <PendingPostRow key={post.id} post={post} />
+          ))}
           {uploads.map(item => (
             <UploadRow key={item.id} item={item} />
           ))}
         </ul>
       )}
     </div>
+  );
+}
+
+function PendingPostRow({ post }: { post: PendingPost }) {
+  const failed = post.status === "failed";
+  return (
+    <li className="flex items-center gap-2 rounded-xl bg-accent/40 px-2 py-1.5">
+      <span className="grid size-10 shrink-0 place-items-center">
+        {post.status === "published" ? (
+          <CircleCheck aria-hidden="true" className="size-4.5 text-primary" />
+        ) : post.status === "blocked" || failed ? (
+          <CircleAlert
+            aria-hidden="true"
+            className="size-4.5 text-destructive"
+          />
+        ) : (
+          <LoaderCircle
+            aria-hidden="true"
+            className="size-4.5 animate-spin text-primary"
+          />
+        )}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-xs font-medium">
+          {post.caption || "New post"}
+        </p>
+        <p
+          className={cn(
+            "text-[0.6875rem]",
+            failed || post.status === "blocked"
+              ? "text-destructive"
+              : "text-muted-foreground"
+          )}
+        >
+          {failed
+            ? (post.error ?? POST_STATUS_LABEL.failed)
+            : POST_STATUS_LABEL[post.status]}
+        </p>
+      </div>
+      {failed && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Retry publishing post"
+          onClick={() => postQueue.retryPublish(post.id)}
+        >
+          <RotateCw aria-hidden="true" />
+        </Button>
+      )}
+      {/* No discard while publishing — the request can't be cancelled. */}
+      {post.status !== "publishing" && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Discard post"
+          onClick={() => postQueue.discard(post.id)}
+        >
+          <X aria-hidden="true" />
+        </Button>
+      )}
+    </li>
   );
 }
 

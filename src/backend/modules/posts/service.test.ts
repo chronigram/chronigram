@@ -1,0 +1,229 @@
+import { afterAll, expect, test } from "bun:test";
+import { asc, eq } from "drizzle-orm";
+
+import { postMedia, posts } from "@/backend/db/schema";
+import { db } from "@/backend/lib/db";
+import { AppError } from "@/backend/lib/errors";
+import {
+  deleteUsersWithUsername,
+  insertOwnedMedia,
+  insertTestUser
+} from "@/backend/tests/helpers";
+import { CAPTION_MESSAGE } from "@/shared/posts";
+
+import { CreatePostBodySchema } from "./model";
+import { createPost, listPostsByAuthor } from "./service";
+
+const HANDLES = ["postauthor", "postother", "griduser"];
+
+afterAll(() => {
+  // User deletes cascade posts, post_media and their uploads.
+  for (const handle of HANDLES) deleteUsersWithUsername(handle);
+});
+
+function expectAppError(fn: () => unknown): AppError {
+  try {
+    fn();
+  } catch (error) {
+    return error as AppError;
+  }
+  throw new Error("expected the call to throw");
+}
+
+test("createPost links owned uploads in submit order and returns the cover", () => {
+  const authorId = insertTestUser("postauthor");
+  const first = insertOwnedMedia(authorId);
+  const second = insertOwnedMedia(authorId);
+
+  try {
+    const view = createPost(authorId, {
+      caption: "sunset walk",
+      mediaIds: [second, first]
+    });
+
+    expect(view.caption).toBe("sunset walk");
+    expect(view.mediaCount).toBe(2);
+    expect(view.cover.id).toBe(second);
+    expect(typeof view.createdAt).toBe("string");
+
+    const links = db
+      .select()
+      .from(postMedia)
+      .where(eq(postMedia.postId, view.id))
+      .orderBy(asc(postMedia.position))
+      .all();
+    expect(links.map(link => [link.mediaId, link.position])).toEqual([
+      [second, 0],
+      [first, 1]
+    ]);
+    expect(
+      db.select().from(posts).where(eq(posts.id, view.id)).get()?.authorId
+    ).toBe(authorId);
+  } finally {
+    deleteUsersWithUsername("postauthor");
+  }
+});
+
+test("createPost rejects media uploaded by someone else", () => {
+  const authorId = insertTestUser("postauthor");
+  const otherId = insertTestUser("postother");
+  const own = insertOwnedMedia(authorId);
+  const theirs = insertOwnedMedia(otherId);
+
+  try {
+    const thrown = expectAppError(() =>
+      createPost(authorId, { caption: "", mediaIds: [own, theirs] })
+    );
+    expect(thrown.status).toBe(400);
+    expect(thrown.body.violations?.[0]).toEqual({
+      field: "mediaIds",
+      message: "All photos must be uploaded by you"
+    });
+  } finally {
+    deleteUsersWithUsername("postauthor");
+    deleteUsersWithUsername("postother");
+  }
+});
+
+test("createPost rejects an unknown media id", () => {
+  const authorId = insertTestUser("postauthor");
+
+  try {
+    const thrown = expectAppError(() =>
+      createPost(authorId, { caption: "", mediaIds: ["no-such-media"] })
+    );
+    expect(thrown.status).toBe(400);
+    expect(thrown.body.violations?.[0]?.field).toBe("mediaIds");
+  } finally {
+    deleteUsersWithUsername("postauthor");
+  }
+});
+
+test("the create-post schema bounds photos and caption", () => {
+  expect(
+    CreatePostBodySchema.safeParse({ caption: "", mediaIds: [] }).success
+  ).toBe(false);
+  expect(
+    CreatePostBodySchema.safeParse({
+      caption: "",
+      mediaIds: Array.from({ length: 11 }, (_, i) => `m${i}`)
+    }).success
+  ).toBe(false);
+  expect(
+    CreatePostBodySchema.safeParse({ caption: "", mediaIds: ["m1", "m1"] })
+      .success
+  ).toBe(false);
+
+  const caption = CreatePostBodySchema.safeParse({
+    caption: "x".repeat(2201),
+    mediaIds: ["m1"]
+  });
+  expect(caption.success).toBe(false);
+  if (!caption.success) {
+    expect(caption.error.issues[0]?.message).toBe(CAPTION_MESSAGE);
+  }
+
+  expect(
+    CreatePostBodySchema.safeParse({ caption: "", mediaIds: ["m1", "m2"] })
+      .success
+  ).toBe(true);
+});
+
+// Deterministic keyset fixtures: explicit createdAt, direct inserts.
+function insertDatedPost(
+  authorId: string,
+  createdAt: Date,
+  mediaIds: string[]
+): string {
+  const id = crypto.randomUUID();
+  db.insert(posts).values({ id, authorId, caption: "", createdAt }).run();
+  db.insert(postMedia)
+    .values(
+      mediaIds.map((mediaId, position) => ({ postId: id, mediaId, position }))
+    )
+    .run();
+  return id;
+}
+
+test("listPostsByAuthor pages newest-first with covers and totals", () => {
+  const authorId = insertTestUser("griduser");
+  const m1 = insertOwnedMedia(authorId);
+  const m2 = insertOwnedMedia(authorId);
+  const m3 = insertOwnedMedia(authorId);
+  const base = new Date("2026-01-01T00:00:00Z").getTime();
+  const oldest = insertDatedPost(authorId, new Date(base), [m3]);
+  const middle = insertDatedPost(authorId, new Date(base + 1000), [m2]);
+  const newest = insertDatedPost(authorId, new Date(base + 2000), [m1, m2]);
+
+  try {
+    const firstPage = listPostsByAuthor("griduser", { limit: 2 });
+    expect(firstPage.total).toBe(3);
+    expect(firstPage.items.map(item => item.id)).toEqual([newest, middle]);
+    expect(firstPage.items[0]).toMatchObject({
+      mediaCount: 2,
+      cover: { id: m1 }
+    });
+    expect(firstPage.items[1]).toMatchObject({
+      mediaCount: 1,
+      cover: { id: m2 }
+    });
+    expect(typeof firstPage.nextCursor).toBe("string");
+
+    const secondPage = listPostsByAuthor("griduser", {
+      limit: 2,
+      cursor: firstPage.nextCursor
+    });
+    expect(secondPage.items.map(item => item.id)).toEqual([oldest]);
+    expect(secondPage.total).toBe(3);
+    expect(secondPage.nextCursor).toBeUndefined();
+  } finally {
+    deleteUsersWithUsername("griduser");
+  }
+});
+
+test("listPostsByAuthor breaks createdAt ties by id descending", () => {
+  const authorId = insertTestUser("griduser");
+  const m1 = insertOwnedMedia(authorId);
+  const at = new Date("2026-02-01T00:00:00Z");
+  const a = insertDatedPost(authorId, at, [m1]);
+  const b = insertDatedPost(authorId, at, [m1]);
+  const expected = [a, b].sort((x, y) => (x > y ? -1 : 1));
+
+  try {
+    const page = listPostsByAuthor("griduser");
+    expect(page.items.map(item => item.id)).toEqual(expected);
+  } finally {
+    deleteUsersWithUsername("griduser");
+  }
+});
+
+test("listPostsByAuthor resolves the handle case-insensitively", () => {
+  const authorId = insertTestUser("griduser");
+  const m1 = insertOwnedMedia(authorId);
+  insertDatedPost(authorId, new Date(), [m1]);
+
+  try {
+    expect(listPostsByAuthor("GRIDUSER").total).toBe(1);
+  } finally {
+    deleteUsersWithUsername("griduser");
+  }
+});
+
+test("listPostsByAuthor throws for unknown authors and malformed cursors", () => {
+  const authorId = insertTestUser("griduser");
+  const m1 = insertOwnedMedia(authorId);
+  insertDatedPost(authorId, new Date(), [m1]);
+
+  try {
+    expect(expectAppError(() => listPostsByAuthor("nobody_here")).status).toBe(
+      404
+    );
+    for (const cursor of ["!!!", "not-base64url-json", "e30="]) {
+      expect(
+        expectAppError(() => listPostsByAuthor("griduser", { cursor })).status
+      ).toBe(400);
+    }
+  } finally {
+    deleteUsersWithUsername("griduser");
+  }
+});

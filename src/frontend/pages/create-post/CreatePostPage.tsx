@@ -9,13 +9,17 @@ import {
   CardTitle
 } from "@/frontend/components/ui/card";
 import { Input } from "@/frontend/components/ui/input";
+import { Textarea } from "@/frontend/components/ui/textarea";
 import { useCreatePostDraft } from "@/frontend/pages/create-post/hooks/useCreatePostDraft";
 import { ACCEPTED_IMAGE_TYPES_ACCEPT } from "@/shared/media";
+import { MAX_CAPTION_LENGTH, MAX_MEDIA_PER_POST } from "@/shared/posts";
 
 export function CreatePostPage() {
   const {
     images,
     rejections,
+    caption,
+    setCaption,
     inputRef,
     openFilePicker,
     handleSelect,
@@ -61,14 +65,16 @@ export function CreatePostPage() {
                   </Button>
                 </div>
               ))}
-              <button
-                type="button"
-                onClick={openFilePicker}
-                className="grid aspect-square w-full place-items-center rounded-lg border border-dashed text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-              >
-                <Plus aria-hidden="true" className="size-6" />
-                <span className="sr-only">Add more photos</span>
-              </button>
+              {images.length < MAX_MEDIA_PER_POST && (
+                <button
+                  type="button"
+                  onClick={openFilePicker}
+                  className="grid aspect-square w-full place-items-center rounded-lg border border-dashed text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                >
+                  <Plus aria-hidden="true" className="size-6" />
+                  <span className="sr-only">Add more photos</span>
+                </button>
+              )}
             </div>
           ) : (
             <button
@@ -80,6 +86,16 @@ export function CreatePostPage() {
               <span className="text-sm font-medium">Add photos</span>
             </button>
           )}
+
+          <Textarea
+            value={caption}
+            onChange={event => setCaption(event.target.value)}
+            placeholder="Write a caption…"
+            maxLength={MAX_CAPTION_LENGTH}
+            rows={3}
+            aria-label="Caption (optional)"
+            className="resize-none"
+          />
 
           {rejections.length > 0 && (
             <ul className="flex flex-col gap-2">
@@ -115,7 +131,7 @@ export function CreatePostPage() {
               onClick={submit}
               disabled={images.length === 0}
             >
-              Upload {images.length > 0 ? images.length : ""}
+              Share
             </Button>
           </div>
         </CardContent>

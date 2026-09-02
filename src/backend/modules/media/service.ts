@@ -118,7 +118,7 @@ async function storeVariant(
   await mediaStorage.put(key, bytes, "image/webp");
 }
 
-function toMediaView(row: Media): MediaView {
+export function toMediaView(row: Media): MediaView {
   return {
     id: row.id,
     path: row.path,

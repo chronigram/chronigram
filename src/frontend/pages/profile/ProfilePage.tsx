@@ -1,7 +1,7 @@
-import { ImageOff } from "lucide-react";
 import { Link, useParams } from "react-router";
 
 import { useSession } from "@/frontend/api/auth";
+import { useAuthorPosts } from "@/frontend/api/posts/query/useAuthorPosts";
 import { useUserProfile } from "@/frontend/api/users/query/useUserProfile";
 import { PageLayout } from "@/frontend/components/layout/PageLayout";
 import {
@@ -10,17 +10,21 @@ import {
   AvatarImage
 } from "@/frontend/components/ui/avatar";
 import { Button } from "@/frontend/components/ui/button";
-import { Skeleton } from "@/frontend/components/ui/skeleton";
 import { mediaUrl } from "@/frontend/lib/media";
 import { initials } from "@/frontend/lib/string";
 import { isOwnProfile } from "@/frontend/lib/user";
+
+import { PostsGrid } from "./components/PostsGrid";
+import { ProfileSkeleton } from "./components/ProfileSkeleton";
 
 export function ProfilePage() {
   const { username = "" } = useParams();
   const { data: session } = useSession();
   const { data: profile, isLoading, error } = useUserProfile(username);
+  const posts = useAuthorPosts(username);
 
   const own = isOwnProfile(session?.user.id, profile?.id);
+  const postCount = posts.data?.pages[0]?.total ?? 0;
 
   if (isLoading) {
     return (
@@ -71,10 +75,10 @@ export function ProfilePage() {
             </div>
             <p className="text-sm text-muted-foreground">@{profile.username}</p>
 
-            {/* Stats — placeholders until posts/follows land. */}
+            {/* Followers/following stay placeholders until the follows epic. */}
             <div className="flex gap-6 text-sm">
               <span>
-                <strong>0</strong>{" "}
+                <strong>{postCount}</strong>{" "}
                 <span className="text-muted-foreground">posts</span>
               </span>
               <span>
@@ -95,30 +99,8 @@ export function ProfilePage() {
           </p>
         )}
 
-        {/* Photo grid — deferred until the posts module exists. */}
-        <div className="border-t pt-10">
-          <div className="flex flex-col items-center gap-3 py-8 text-center text-muted-foreground">
-            <ImageOff className="size-10" />
-            <p className="text-sm">No posts yet</p>
-          </div>
-        </div>
+        <PostsGrid username={username} own={own} />
       </div>
     </PageLayout>
-  );
-}
-
-function ProfileSkeleton() {
-  return (
-    <div className="flex w-full flex-col gap-8">
-      <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
-        <Skeleton className="size-24 rounded-full" />
-        <div className="flex flex-1 flex-col gap-3">
-          <Skeleton className="h-6 w-40" />
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-4 w-64" />
-        </div>
-      </div>
-      <Skeleton className="h-16 w-full" />
-    </div>
   );
 }

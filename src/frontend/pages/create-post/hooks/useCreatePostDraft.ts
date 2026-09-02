@@ -3,10 +3,10 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useNavigate } from "react-router";
 
 import { useSession } from "@/frontend/api/auth";
-import {
-  uploadManager,
-  validateImageFile
-} from "@/frontend/components/upload-manager/manager";
+import { useUser } from "@/frontend/api/users/query/useUser";
+import { validateImageFile } from "@/frontend/components/upload-manager/manager";
+import { postQueue } from "@/frontend/components/upload-manager/post-queue";
+import { MAX_MEDIA_PER_POST, POST_MEDIA_MESSAGE } from "@/shared/posts";
 
 export type SelectedImage = {
   id: string;
@@ -22,9 +22,11 @@ export type RejectedFile = {
 export function useCreatePostDraft() {
   const navigate = useNavigate();
   const { data: session } = useSession();
+  const { data: user } = useUser();
   const inputRef = useRef<HTMLInputElement>(null);
   const [images, setImages] = useState<SelectedImage[]>([]);
   const [rejections, setRejections] = useState<RejectedFile[]>([]);
+  const [caption, setCaption] = useState("");
 
   const imagesRef = useRef(images);
   imagesRef.current = images;
@@ -52,13 +54,17 @@ export function useCreatePostDraft() {
       const reason = validateImageFile(file);
       if (reason) {
         rejected.push({ name: file.name, reason });
-      } else {
-        accepted.push({
-          id: crypto.randomUUID(),
-          file,
-          previewUrl: URL.createObjectURL(file)
-        });
+        continue;
       }
+      if (imagesRef.current.length + accepted.length >= MAX_MEDIA_PER_POST) {
+        rejected.push({ name: file.name, reason: POST_MEDIA_MESSAGE });
+        continue;
+      }
+      accepted.push({
+        id: crypto.randomUUID(),
+        file,
+        previewUrl: URL.createObjectURL(file)
+      });
     }
 
     setRejections(rejected);
@@ -79,20 +85,24 @@ export function useCreatePostDraft() {
     for (const image of images) URL.revokeObjectURL(image.previewUrl);
     setImages([]);
     setRejections([]);
+    setCaption("");
   }
 
   function submit() {
-    if (!session) return;
-    uploadManager.enqueue(
+    if (!session || images.length === 0) return;
+    postQueue.submitPost(
       session.user.id,
+      caption,
       images.map(image => image.file)
     );
-    navigate("/");
+    navigate(user?.username ? `/u/${user.username}` : "/");
   }
 
   return {
     images,
     rejections,
+    caption,
+    setCaption,
     inputRef,
     openFilePicker,
     handleSelect,

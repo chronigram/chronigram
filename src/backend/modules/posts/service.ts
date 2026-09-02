@@ -1,0 +1,175 @@
+import { and, asc, count, desc, eq, inArray, lt, or } from "drizzle-orm";
+
+import {
+  media,
+  postMedia,
+  posts,
+  profiles,
+  type Media,
+  type Post
+} from "@/backend/db/schema";
+import { db } from "@/backend/lib/db";
+import { badRequest, notFound } from "@/backend/lib/errors";
+import { paginated, type Paginated } from "@/backend/lib/responses";
+import { toMediaView } from "@/backend/modules/media/service";
+import { normalizeUsername } from "@/shared/users";
+
+import { DEFAULT_PAGE_SIZE } from "./constants";
+import type { CreatePostBody, PostView } from "./model";
+
+function toPostView(post: Post, cover: Media, mediaCount: number): PostView {
+  return {
+    id: post.id,
+    caption: post.caption,
+    createdAt: post.createdAt.toISOString(),
+    mediaCount,
+    cover: toMediaView(cover)
+  };
+}
+
+export function createPost(authorId: string, body: CreatePostBody): PostView {
+  const { caption, mediaIds } = body;
+
+  const ownedRows = db
+    .select()
+    .from(media)
+    .where(and(inArray(media.id, mediaIds), eq(media.uploaderId, authorId)))
+    .all();
+  if (ownedRows.length !== mediaIds.length) {
+    throw badRequest("Invalid post photos", [
+      {
+        field: "mediaIds",
+        message: "All photos must be uploaded by you"
+      }
+    ]);
+  }
+  const cover = ownedRows.find(row => row.id === mediaIds[0]);
+  if (!cover) throw new Error("Cover invariant violated for a new post");
+
+  const postId = crypto.randomUUID();
+  const post = db.transaction(tx => {
+    const inserted = tx
+      .insert(posts)
+      .values({ id: postId, authorId, caption })
+      .returning()
+      .get();
+    tx.insert(postMedia)
+      .values(
+        mediaIds.map((mediaId, position) => ({ postId, mediaId, position }))
+      )
+      .run();
+    return inserted;
+  });
+
+  return toPostView(post, cover, mediaIds.length);
+}
+
+// Opaque cursor over the (createdAt, id) keyset. createdAt is unix seconds,
+// so ties are common enough that the id tiebreaker is required.
+type PostCursor = { c: number; i: string };
+
+function encodeCursor(post: Post): string {
+  const payload = JSON.stringify({
+    c: Math.floor(post.createdAt.getTime() / 1000),
+    i: post.id
+  });
+  return Buffer.from(payload, "utf8").toString("base64url");
+}
+
+function decodeCursor(raw: string): PostCursor {
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(raw, "base64url").toString("utf8")
+    ) as { c?: unknown; i?: unknown };
+    if (
+      typeof parsed.c !== "number" ||
+      !Number.isInteger(parsed.c) ||
+      typeof parsed.i !== "string" ||
+      parsed.i.length === 0
+    ) {
+      throw new Error("wrong cursor shape");
+    }
+    return { c: parsed.c, i: parsed.i };
+  } catch {
+    throw badRequest("Invalid cursor");
+  }
+}
+
+export function listPostsByAuthor(
+  username: string,
+  opts: { cursor?: string; limit?: number } = {}
+): Paginated<PostView> {
+  const limit = opts.limit ?? DEFAULT_PAGE_SIZE;
+
+  const author = db
+    .select({ userId: profiles.userId })
+    .from(profiles)
+    .where(eq(profiles.username, normalizeUsername(username)))
+    .get();
+  if (!author) throw notFound("User not found");
+
+  const conditions = [eq(posts.authorId, author.userId)];
+  if (opts.cursor) {
+    const cursor = decodeCursor(opts.cursor);
+    const createdAt = new Date(cursor.c * 1000);
+    conditions.push(
+      or(
+        lt(posts.createdAt, createdAt),
+        and(eq(posts.createdAt, createdAt), lt(posts.id, cursor.i))
+      )!
+    );
+  }
+
+  // Fetch limit+1 as a next-page probe.
+  const rows = db
+    .select()
+    .from(posts)
+    .where(and(...conditions))
+    .orderBy(desc(posts.createdAt), desc(posts.id))
+    .limit(limit + 1)
+    .all();
+  const hasMore = rows.length > limit;
+  const page = hasMore ? rows.slice(0, limit) : rows;
+
+  const total =
+    db
+      .select({ value: count() })
+      .from(posts)
+      .where(eq(posts.authorId, author.userId))
+      .get()?.value ?? 0;
+
+  const coverByPost = new Map<string, { cover: Media; count: number }>();
+  if (page.length > 0) {
+    const linked = db
+      .select({ postId: postMedia.postId, media })
+      .from(postMedia)
+      .innerJoin(media, eq(media.id, postMedia.mediaId))
+      .where(
+        inArray(
+          postMedia.postId,
+          page.map(post => post.id)
+        )
+      )
+      .orderBy(asc(postMedia.postId), asc(postMedia.position))
+      .all();
+    for (const row of linked) {
+      const entry = coverByPost.get(row.postId);
+      if (entry) entry.count += 1;
+      else coverByPost.set(row.postId, { cover: row.media, count: 1 });
+    }
+  }
+
+  // Posts whose media are gone (cascade) have no cover and can't fill the
+  // schema — skip rather than fail the whole grid.
+  const items = page.flatMap(post => {
+    const entry = coverByPost.get(post.id);
+    return entry ? [toPostView(post, entry.cover, entry.count)] : [];
+  });
+
+  return paginated(items, {
+    total,
+    ...(hasMore && page.length > 0
+      ? { nextCursor: encodeCursor(page[page.length - 1]!) }
+      : {})
+  });
+}
