@@ -1,6 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { postCommentsKey } from "@/frontend/api/comments/query/usePostComments";
 import { api } from "@/frontend/api/eden";
+
+import { applyCreatedComment } from "./applyCreatedComment";
 
 export function useCreateComment(postId: string) {
   const qc = useQueryClient();
@@ -10,8 +13,8 @@ export function useCreateComment(postId: string) {
       if (error) throw error;
       return data;
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["comments", "post", postId] });
+    onSuccess: comment => {
+      applyCreatedComment(qc, postCommentsKey(postId), comment);
     }
   });
 }

@@ -1,7 +1,8 @@
-import { useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Link, useParams } from "react-router";
 
+import type { CommentView } from "@/backend/modules/comments/model";
 import { usePostDetail } from "@/frontend/api/posts/query/usePostDetail";
 import { PageHeader } from "@/frontend/components/layout/PageHeader";
 import { PageLayout } from "@/frontend/components/layout/PageLayout";
@@ -14,18 +15,48 @@ import { Button } from "@/frontend/components/ui/button";
 import { Skeleton } from "@/frontend/components/ui/skeleton";
 import { mediaUrl } from "@/frontend/lib/media";
 import { formatRelativeTime, initials } from "@/frontend/lib/string";
+import { useInView } from "@/hooks/useInView";
 
 import { CommentComposer } from "./components/CommentComposer";
 import { CommentList } from "./components/CommentList";
 import { MediaCarousel } from "./components/MediaCarousel";
+import { PostedCommentsAck } from "./components/PostedCommentsAck";
 
 export function PostDetailPage() {
   const { postId = "" } = useParams();
   const { data: post, isPending, error, refetch } = usePostDetail(postId);
-  const commentsScrollRef = useRef<HTMLDivElement>(null);
 
-  function scrollCommentsToTop() {
-    commentsScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  // Comments the user posted while reading mid-list; they sit at the top of
+  // the thread in the query cache, and this card acknowledges them in place
+  // instead of scrolling away from the user's reading position.
+  const [unacked, setUnacked] = useState<CommentView[]>([]);
+  const [topSentinelRef, topInView] = useInView<HTMLDivElement>();
+  const topEl = useRef<HTMLDivElement | null>(null);
+
+  const setTopSentinel = useCallback(
+    (node: HTMLDivElement | null) => {
+      topEl.current = node;
+      topSentinelRef(node);
+    },
+    [topSentinelRef]
+  );
+
+  function handlePosted(comment: CommentView) {
+    // At the top the inserted comment is already in view, no card needed.
+    if (topInView) return;
+    setUnacked(prev => [...prev, comment]);
+  }
+
+  // "View at top" and reaching the top on your own both retire the card.
+  useEffect(() => {
+    if (topInView) {
+      setUnacked(prev => (prev.length > 0 ? [] : prev));
+    }
+  }, [topInView]);
+
+  function viewAtTop() {
+    setUnacked([]);
+    topEl.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   if (isPending) {
@@ -102,15 +133,14 @@ export function PostDetailPage() {
             </div>
           )}
 
-          <div
-            ref={commentsScrollRef}
-            className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 scrollbar-none [&::-webkit-scrollbar]:hidden"
-          >
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 scrollbar-none [&::-webkit-scrollbar]:hidden">
+            <div ref={setTopSentinel} aria-hidden="true" className="h-px" />
             <CommentList postId={post.id} />
           </div>
 
           <div className="px-4 py-3">
-            <CommentComposer postId={post.id} onPosted={scrollCommentsToTop} />
+            <PostedCommentsAck comments={unacked} onViewAtTop={viewAtTop} />
+            <CommentComposer postId={post.id} onPosted={handlePosted} />
           </div>
         </div>
       </article>

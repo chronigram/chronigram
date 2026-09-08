@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import type { CommentView } from "@/backend/modules/comments/model";
 import { useCreateComment } from "@/frontend/api/comments/mutation/useCreateComment";
 import { Button } from "@/frontend/components/ui/button";
 import { Textarea } from "@/frontend/components/ui/textarea";
@@ -10,7 +11,7 @@ export function CommentComposer({
   onPosted
 }: {
   postId: string;
-  onPosted?: () => void;
+  onPosted?: (comment: CommentView) => void;
 }) {
   const [body, setBody] = useState("");
   const createComment = useCreateComment(postId);
@@ -20,9 +21,9 @@ export function CommentComposer({
     if (!canSubmit) return;
     // On failure the draft stays put so it isn't lost to a retry.
     createComment.mutate(body, {
-      onSuccess: () => {
+      onSuccess: comment => {
         setBody("");
-        onPosted?.();
+        onPosted?.(comment);
       }
     });
   }

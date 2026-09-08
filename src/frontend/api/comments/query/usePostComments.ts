@@ -2,9 +2,14 @@ import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query";
 
 import { api } from "@/frontend/api/eden";
 
+export function postCommentsKey(postId: string) {
+  return ["comments", "post", postId] as const;
+}
+
 export function postCommentsOptions(postId: string) {
   return infiniteQueryOptions({
-    queryKey: ["comments", "post", postId],
+    queryKey: postCommentsKey(postId),
+    refetchOnWindowFocus: false,
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) => {
       const { data, error } = await api.comments.get({
