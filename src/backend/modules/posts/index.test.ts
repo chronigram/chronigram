@@ -81,6 +81,43 @@ describe("POST /api/posts", () => {
   });
 });
 
+describe("GET /api/posts/:id", () => {
+  test("requires a session", async () => {
+    const response = await routeRequest("/api/posts/some-id");
+    expect(response.status).toBe(401);
+  });
+
+  test("returns full detail with the author and ordered media", async () => {
+    const author = await createRouteUser();
+    const first = insertOwnedMedia(author.id);
+    const second = insertOwnedMedia(author.id);
+    const created = createPost(author.id, {
+      caption: "route detail",
+      mediaIds: [first, second]
+    });
+
+    const response = await routeRequest(`/api/posts/${created.id}`, {
+      headers: { cookie: author.cookie }
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      id: created.id,
+      caption: "route detail",
+      author: { username: author.username },
+      media: [{ id: first }, { id: second }]
+    });
+  });
+
+  test("returns 404 for an unknown id", async () => {
+    const author = await createRouteUser();
+    const response = await routeRequest("/api/posts/no-such-post", {
+      headers: { cookie: author.cookie }
+    });
+    expect(response.status).toBe(404);
+  });
+});
+
 describe("GET /api/posts", () => {
   test("requires a session", async () => {
     const response = await routeRequest("/api/posts?author=someone");

@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { Images } from "lucide-react";
+import { Link } from "react-router";
 
 import type { PostView } from "@/backend/modules/posts/model";
 import { mediaUrl } from "@/frontend/lib/media";
@@ -11,7 +12,10 @@ export function GridImage({ post }: { post: PostView }) {
   const src = post.cover.variants?.thumb ?? post.cover.path;
 
   return (
-    <div className="relative aspect-square overflow-hidden rounded-lg bg-accent">
+    <Link
+      to={`/p/${post.id}`}
+      className="relative block aspect-square overflow-hidden rounded-lg bg-accent"
+    >
       {post.cover.placeholder && (
         <div
           aria-hidden="true"
@@ -35,6 +39,6 @@ export function GridImage({ post }: { post: PostView }) {
           {post.mediaCount}
         </span>
       )}
-    </div>
+    </Link>
   );
 }

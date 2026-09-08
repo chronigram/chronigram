@@ -1,6 +1,6 @@
 import { Home, PlusCircle, Search, Settings } from "lucide-react";
 
-export const hiddenPaths = ["/sign-in", "/setup"];
+export const hiddenPaths = ["/sign-in", "/setup", "/p"];
 
 export const leadingItems = [
   {

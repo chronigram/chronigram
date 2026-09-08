@@ -9,8 +9,6 @@ import {
 
 import { MAX_PAGE_SIZE } from "./constants";
 
-// Lean grid view — the cover is the lowest-position photo. A detail view with
-// the full media list comes with /p/:postId in a later epic.
 export const PostSchema = z.object({
   id: z.string(),
   caption: z.string(),
@@ -19,6 +17,30 @@ export const PostSchema = z.object({
   cover: MediaSchema
 });
 export type PostView = z.infer<typeof PostSchema>;
+
+export const PostAuthorSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  username: z.string().nullable(),
+  avatar: MediaSchema.nullable()
+});
+export type PostAuthor = z.infer<typeof PostAuthorSchema>;
+
+export const PostDetailSchema = z.object({
+  id: z.string(),
+  caption: z.string(),
+  createdAt: z.string(),
+  author: PostAuthorSchema,
+  media: z.array(MediaSchema)
+});
+export type PostDetailView = z.infer<typeof PostDetailSchema>;
+
+export const GetPostParamsSchema = z
+  .object({
+    id: z.string().min(1)
+  })
+  .strict();
+export type GetPostParams = z.infer<typeof GetPostParamsSchema>;
 
 export const CreatePostBodySchema = z
   .object({

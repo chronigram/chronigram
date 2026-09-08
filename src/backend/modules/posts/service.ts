@@ -5,17 +5,24 @@ import {
   postMedia,
   posts,
   profiles,
+  user,
   type Media,
   type Post
 } from "@/backend/db/schema";
+import { decodeKeysetCursor, encodeKeysetCursor } from "@/backend/lib/cursor";
 import { db } from "@/backend/lib/db";
 import { badRequest, notFound } from "@/backend/lib/errors";
 import { paginated, type Paginated } from "@/backend/lib/responses";
-import { toMediaView } from "@/backend/modules/media/service";
+import { getMediaView, toMediaView } from "@/backend/modules/media/service";
 import { normalizeUsername } from "@/shared/users";
 
 import { DEFAULT_PAGE_SIZE } from "./constants";
-import type { CreatePostBody, PostView } from "./model";
+import type {
+  CreatePostBody,
+  PostAuthor,
+  PostDetailView,
+  PostView
+} from "./model";
 
 function toPostView(post: Post, cover: Media, mediaCount: number): PostView {
   return {
@@ -24,6 +31,45 @@ function toPostView(post: Post, cover: Media, mediaCount: number): PostView {
     createdAt: post.createdAt.toISOString(),
     mediaCount,
     cover: toMediaView(cover)
+  };
+}
+
+export function getPostAuthor(authorId: string): PostAuthor {
+  const row = db
+    .select({ user, profile: profiles })
+    .from(user)
+    .leftJoin(profiles, eq(profiles.userId, user.id))
+    .where(eq(user.id, authorId))
+    .get();
+  if (!row) throw notFound("User not found");
+  return {
+    id: row.user.id,
+    name: row.user.name,
+    username: row.profile?.username ?? null,
+    avatar: row.profile?.avatarMediaId
+      ? getMediaView(row.profile.avatarMediaId)
+      : null
+  };
+}
+
+export function getPost(postId: string): PostDetailView {
+  const post = db.select().from(posts).where(eq(posts.id, postId)).get();
+  if (!post) throw notFound("Post not found");
+
+  const mediaRows = db
+    .select({ media })
+    .from(postMedia)
+    .innerJoin(media, eq(media.id, postMedia.mediaId))
+    .where(eq(postMedia.postId, postId))
+    .orderBy(asc(postMedia.position))
+    .all();
+
+  return {
+    id: post.id,
+    caption: post.caption,
+    createdAt: post.createdAt.toISOString(),
+    author: getPostAuthor(post.authorId),
+    media: mediaRows.map(row => toMediaView(row.media))
   };
 }
 
@@ -64,37 +110,6 @@ export function createPost(authorId: string, body: CreatePostBody): PostView {
   return toPostView(post, cover, mediaIds.length);
 }
 
-// Opaque cursor over the (createdAt, id) keyset. createdAt is unix seconds,
-// so ties are common enough that the id tiebreaker is required.
-type PostCursor = { c: number; i: string };
-
-function encodeCursor(post: Post): string {
-  const payload = JSON.stringify({
-    c: Math.floor(post.createdAt.getTime() / 1000),
-    i: post.id
-  });
-  return Buffer.from(payload, "utf8").toString("base64url");
-}
-
-function decodeCursor(raw: string): PostCursor {
-  try {
-    const parsed = JSON.parse(
-      Buffer.from(raw, "base64url").toString("utf8")
-    ) as { c?: unknown; i?: unknown };
-    if (
-      typeof parsed.c !== "number" ||
-      !Number.isInteger(parsed.c) ||
-      typeof parsed.i !== "string" ||
-      parsed.i.length === 0
-    ) {
-      throw new Error("wrong cursor shape");
-    }
-    return { c: parsed.c, i: parsed.i };
-  } catch {
-    throw badRequest("Invalid cursor");
-  }
-}
-
 export function listPostsByAuthor(
   username: string,
   opts: { cursor?: string; limit?: number } = {}
@@ -110,7 +125,7 @@ export function listPostsByAuthor(
 
   const conditions = [eq(posts.authorId, author.userId)];
   if (opts.cursor) {
-    const cursor = decodeCursor(opts.cursor);
+    const cursor = decodeKeysetCursor(opts.cursor);
     const createdAt = new Date(cursor.c * 1000);
     conditions.push(
       or(
@@ -169,7 +184,12 @@ export function listPostsByAuthor(
   return paginated(items, {
     total,
     ...(hasMore && page.length > 0
-      ? { nextCursor: encodeCursor(page[page.length - 1]!) }
+      ? {
+          nextCursor: encodeKeysetCursor(
+            page[page.length - 1]!.createdAt,
+            page[page.length - 1]!.id
+          )
+        }
       : {})
   });
 }

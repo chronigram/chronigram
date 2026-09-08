@@ -13,6 +13,7 @@ import { getLogger, loggerConfigured } from "./lib/logger";
 import { mapElysiaValidation } from "./lib/map-validation";
 import { apiError } from "./lib/responses";
 import { installSignalHandlers, runShutdownHooks } from "./lib/shutdown";
+import { commentsModule } from "./modules/comments";
 import { mediaModule, mediaServeModule } from "./modules/media";
 import { postsModule } from "./modules/posts";
 import { usersModule } from "./modules/users";
@@ -24,7 +25,8 @@ const api = new Elysia({ prefix: "/api" })
   .use(authPlugin)
   .use(usersModule)
   .use(mediaModule)
-  .use(postsModule);
+  .use(postsModule)
+  .use(commentsModule);
 
 export const app = new Elysia()
   // context: true propagates a requestId onto every log record for the request.

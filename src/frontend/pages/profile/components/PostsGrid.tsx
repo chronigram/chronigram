@@ -6,9 +6,9 @@ import { Link } from "react-router";
 import { useAuthorPosts } from "@/frontend/api/posts/query/useAuthorPosts";
 import { Button } from "@/frontend/components/ui/button";
 import { Skeleton } from "@/frontend/components/ui/skeleton";
+import { useInView } from "@/hooks/useInView";
 
 import { GridImage } from "./GridImage";
-import { useInView } from "../hooks/useInView";
 
 export function PostsGrid({
   username,
@@ -24,7 +24,7 @@ export function PostsGrid({
 
   useEffect(() => {
     if (sentinelInView && hasNextPage && !isFetchingNextPage) {
-      void fetchNextPage();
+      fetchNextPage();
     }
   }, [sentinelInView, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
@@ -37,11 +37,7 @@ export function PostsGrid({
           <p className="text-sm text-muted-foreground">
             Couldn&rsquo;t load posts
           </p>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void posts.refetch()}
-          >
+          <Button variant="secondary" size="sm" onClick={() => posts.refetch()}>
             Try again
           </Button>
         </div>

@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { asc, eq } from "drizzle-orm";
 
-import { postMedia, posts } from "@/backend/db/schema";
+import { postMedia, posts, profiles, user } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 import { AppError } from "@/backend/lib/errors";
 import {
@@ -12,7 +12,7 @@ import {
 import { CAPTION_MESSAGE } from "@/shared/posts";
 
 import { CreatePostBodySchema } from "./model";
-import { createPost, listPostsByAuthor } from "./service";
+import { createPost, getPost, listPostsByAuthor } from "./service";
 
 const HANDLES = ["postauthor", "postother", "griduser"];
 
@@ -129,7 +129,56 @@ test("the create-post schema bounds photos and caption", () => {
   ).toBe(true);
 });
 
-// Deterministic keyset fixtures: explicit createdAt, direct inserts.
+test("getPost returns the ordered media list and author", () => {
+  const authorId = insertTestUser("postauthor");
+  const first = insertOwnedMedia(authorId);
+  const second = insertOwnedMedia(authorId);
+
+  try {
+    const view = createPost(authorId, {
+      caption: "detail me",
+      mediaIds: [second, first]
+    });
+    const detail = getPost(view.id);
+
+    expect(detail.id).toBe(view.id);
+    expect(detail.caption).toBe("detail me");
+    expect(detail.media.map(item => item.id)).toEqual([second, first]);
+    expect(detail.author).toMatchObject({
+      id: authorId,
+      username: "postauthor",
+      avatar: null
+    });
+  } finally {
+    deleteUsersWithUsername("postauthor");
+  }
+});
+
+test("getPost resolves an author whose profile has no username", () => {
+  const authorId = insertTestUser("postauthor");
+  // insertTestUser always sets a username; clear it for the degradation path.
+  db.update(profiles)
+    .set({ username: null })
+    .where(eq(profiles.userId, authorId))
+    .run();
+  const mediaId = insertOwnedMedia(authorId);
+
+  try {
+    const view = createPost(authorId, { caption: "", mediaIds: [mediaId] });
+    expect(getPost(view.id).author).toMatchObject({
+      id: authorId,
+      username: null,
+      avatar: null
+    });
+  } finally {
+    db.delete(user).where(eq(user.id, authorId)).run();
+  }
+});
+
+test("getPost throws for an unknown id", () => {
+  expect(expectAppError(() => getPost("no-such-post")).status).toBe(404);
+});
+
 function insertDatedPost(
   authorId: string,
   createdAt: Date,
