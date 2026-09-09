@@ -26,7 +26,6 @@
     "paths": {
       "@/backend/*": ["./src/backend/*"],
       "@/frontend/*": ["./src/frontend/*"],
-      "@/hooks/*": ["./src/frontend/hooks/*"],
       "@/shared/*": ["./src/shared/*"]
     },
 

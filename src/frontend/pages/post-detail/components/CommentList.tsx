@@ -10,9 +10,9 @@ import {
   AvatarImage
 } from "@/frontend/components/ui/avatar";
 import { Button } from "@/frontend/components/ui/button";
+import { useInView } from "@/frontend/hooks/useInView";
 import { mediaUrl } from "@/frontend/lib/media";
 import { formatRelativeTime, initials } from "@/frontend/lib/string";
-import { useInView } from "@/hooks/useInView";
 
 export function CommentList({ postId }: { postId: string }) {
   const comments = usePostComments(postId);

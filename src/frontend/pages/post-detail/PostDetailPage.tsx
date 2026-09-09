@@ -13,9 +13,9 @@ import {
 } from "@/frontend/components/ui/avatar";
 import { Button } from "@/frontend/components/ui/button";
 import { Skeleton } from "@/frontend/components/ui/skeleton";
+import { useInView } from "@/frontend/hooks/useInView";
 import { mediaUrl } from "@/frontend/lib/media";
 import { formatRelativeTime, initials } from "@/frontend/lib/string";
-import { useInView } from "@/hooks/useInView";
 
 import { CommentComposer } from "./components/CommentComposer";
 import { CommentList } from "./components/CommentList";
@@ -26,9 +26,6 @@ export function PostDetailPage() {
   const { postId = "" } = useParams();
   const { data: post, isPending, error, refetch } = usePostDetail(postId);
 
-  // Comments the user posted while reading mid-list; they sit at the top of
-  // the thread in the query cache, and this card acknowledges them in place
-  // instead of scrolling away from the user's reading position.
   const [unacked, setUnacked] = useState<CommentView[]>([]);
   const [topSentinelRef, topInView] = useInView<HTMLDivElement>();
   const topEl = useRef<HTMLDivElement | null>(null);
@@ -42,12 +39,10 @@ export function PostDetailPage() {
   );
 
   function handlePosted(comment: CommentView) {
-    // At the top the inserted comment is already in view, no card needed.
     if (topInView) return;
     setUnacked(prev => [...prev, comment]);
   }
 
-  // "View at top" and reaching the top on your own both retire the card.
   useEffect(() => {
     if (topInView) {
       setUnacked(prev => (prev.length > 0 ? [] : prev));

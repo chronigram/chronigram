@@ -6,7 +6,7 @@ import { Link } from "react-router";
 import { useAuthorPosts } from "@/frontend/api/posts/query/useAuthorPosts";
 import { Button } from "@/frontend/components/ui/button";
 import { Skeleton } from "@/frontend/components/ui/skeleton";
-import { useInView } from "@/hooks/useInView";
+import { useInView } from "@/frontend/hooks/useInView";
 
 import { GridImage } from "./GridImage";
 
