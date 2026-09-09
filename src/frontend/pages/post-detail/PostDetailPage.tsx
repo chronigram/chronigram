@@ -91,7 +91,7 @@ export function PostDetailPage() {
   return (
     <PageLayout header={<PageHeader title="Post" showBackButton />}>
       <article className="grid w-full overflow-hidden rounded-xl border bg-card md:h-[calc(100svh-201px)] md:grid-cols-[minmax(0,1fr)_400px] md:grid-rows-[minmax(0,1fr)]">
-        <MediaCarousel media={post.media} />
+        <MediaCarousel key={post.id} media={post.media} />
 
         <div className="flex min-h-0 flex-col border-t md:border-t-0 md:border-l">
           <div className="flex items-center gap-3 px-4 py-3">
