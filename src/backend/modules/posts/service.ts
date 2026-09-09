@@ -64,6 +64,8 @@ export function getPost(postId: string): PostDetailView {
     .orderBy(asc(postMedia.position))
     .all();
 
+  if (mediaRows.length === 0) throw notFound("Post not found");
+
   return {
     id: post.id,
     caption: post.caption,

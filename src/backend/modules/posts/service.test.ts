@@ -179,6 +179,20 @@ test("getPost throws for an unknown id", () => {
   expect(expectAppError(() => getPost("no-such-post")).status).toBe(404);
 });
 
+test("getPost throws when cascade has stripped all media", () => {
+  const authorId = insertTestUser("postauthor");
+  const postId = crypto.randomUUID();
+  db.insert(posts)
+    .values({ id: postId, authorId, caption: "", createdAt: new Date() })
+    .run();
+
+  try {
+    expect(expectAppError(() => getPost(postId)).status).toBe(404);
+  } finally {
+    deleteUsersWithUsername("postauthor");
+  }
+});
+
 function insertDatedPost(
   authorId: string,
   createdAt: Date,
