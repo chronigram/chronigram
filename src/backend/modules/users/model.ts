@@ -26,6 +26,14 @@ export const PublicUserSchema = z.object({
 });
 export type PublicUser = z.infer<typeof PublicUserSchema>;
 
+export const UserSummarySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  username: z.string().nullable(),
+  avatar: MediaSchema.nullable()
+});
+export type UserSummary = z.infer<typeof UserSummarySchema>;
+
 export const ProvisionUserInputSchema = z
   .object({
     email: normalizedEmailSchema,

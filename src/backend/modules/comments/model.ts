@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { PostAuthorSchema } from "@/backend/modules/posts/model";
+import { UserSummarySchema } from "@/backend/modules/users/model";
 import { commentBodySchema } from "@/shared/comments";
 
 import { MAX_PAGE_SIZE } from "./constants";
@@ -9,7 +9,7 @@ export const CommentSchema = z.object({
   id: z.string(),
   body: z.string(),
   createdAt: z.string(),
-  author: PostAuthorSchema
+  author: UserSummarySchema
 });
 export type CommentView = z.infer<typeof CommentSchema>;
 

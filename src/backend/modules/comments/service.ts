@@ -1,19 +1,12 @@
-import { and, count, desc, eq, inArray, lt, or } from "drizzle-orm";
+import { and, count, desc, eq, lt, or } from "drizzle-orm";
 
-import {
-  comments,
-  media,
-  posts,
-  profiles,
-  user,
-  type Comment
-} from "@/backend/db/schema";
+import { comments, posts, type Comment } from "@/backend/db/schema";
 import { decodeKeysetCursor, encodeKeysetCursor } from "@/backend/lib/cursor";
 import { db } from "@/backend/lib/db";
 import { notFound } from "@/backend/lib/errors";
 import { paginated, type Paginated } from "@/backend/lib/responses";
-import { toMediaView } from "@/backend/modules/media/service";
-import type { PostAuthor } from "@/backend/modules/posts/model";
+import type { UserSummary } from "@/backend/modules/users/model";
+import { getUserSummaries } from "@/backend/modules/users/service";
 
 import { DEFAULT_PAGE_SIZE } from "./constants";
 import type { CommentView, CreateCommentBody } from "./model";
@@ -27,44 +20,7 @@ function requirePost(postId: string): void {
   if (!row) throw notFound("Post not found");
 }
 
-type AuthorRow = {
-  user: typeof user.$inferSelect;
-  profile: typeof profiles.$inferSelect | null;
-};
-
-function resolveAuthors(authorIds: string[]): Map<string, PostAuthor> {
-  const unique = [...new Set(authorIds)];
-  const rows: AuthorRow[] = unique.length
-    ? db
-        .select({ user, profile: profiles })
-        .from(user)
-        .leftJoin(profiles, eq(profiles.userId, user.id))
-        .where(inArray(user.id, unique))
-        .all()
-    : [];
-
-  const avatarIds = rows
-    .map(row => row.profile?.avatarMediaId)
-    .filter((id): id is string => Boolean(id));
-  const avatarRows = avatarIds.length
-    ? db.select().from(media).where(inArray(media.id, avatarIds)).all()
-    : [];
-  const avatarById = new Map(avatarRows.map(row => [row.id, toMediaView(row)]));
-
-  const authors = new Map<string, PostAuthor>();
-  for (const row of rows) {
-    const avatarId = row.profile?.avatarMediaId ?? null;
-    authors.set(row.user.id, {
-      id: row.user.id,
-      name: row.user.name,
-      username: row.profile?.username ?? null,
-      avatar: avatarId ? (avatarById.get(avatarId) ?? null) : null
-    });
-  }
-  return authors;
-}
-
-function toCommentView(row: Comment, author: PostAuthor): CommentView {
+function toCommentView(row: Comment, author: UserSummary): CommentView {
   return {
     id: row.id,
     body: row.body,
@@ -90,7 +46,7 @@ export function createComment(
     .returning()
     .get();
 
-  const author = resolveAuthors([authorId]).get(authorId);
+  const author = getUserSummaries([authorId]).get(authorId);
   if (!author) throw notFound("User not found");
   return toCommentView(inserted, author);
 }
@@ -131,7 +87,7 @@ export function listComments(
       .where(eq(comments.postId, postId))
       .get()?.value ?? 0;
 
-  const authorById = resolveAuthors(page.map(row => row.authorId));
+  const authorById = getUserSummaries(page.map(row => row.authorId));
 
   const items = page.flatMap(row => {
     const author = authorById.get(row.authorId);

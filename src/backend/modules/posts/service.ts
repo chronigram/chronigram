@@ -5,7 +5,6 @@ import {
   postMedia,
   posts,
   profiles,
-  user,
   type Media,
   type Post
 } from "@/backend/db/schema";
@@ -13,16 +12,12 @@ import { decodeKeysetCursor, encodeKeysetCursor } from "@/backend/lib/cursor";
 import { db } from "@/backend/lib/db";
 import { badRequest, notFound } from "@/backend/lib/errors";
 import { paginated, type Paginated } from "@/backend/lib/responses";
-import { getMediaView, toMediaView } from "@/backend/modules/media/service";
+import { toMediaView } from "@/backend/modules/media/service";
+import { getUserSummaries } from "@/backend/modules/users/service";
 import { normalizeUsername } from "@/shared/users";
 
 import { DEFAULT_PAGE_SIZE } from "./constants";
-import type {
-  CreatePostBody,
-  PostAuthor,
-  PostDetailView,
-  PostView
-} from "./model";
+import type { CreatePostBody, PostDetailView, PostView } from "./model";
 
 function toPostView(post: Post, cover: Media, mediaCount: number): PostView {
   return {
@@ -31,24 +26,6 @@ function toPostView(post: Post, cover: Media, mediaCount: number): PostView {
     createdAt: post.createdAt.toISOString(),
     mediaCount,
     cover: toMediaView(cover)
-  };
-}
-
-export function getPostAuthor(authorId: string): PostAuthor {
-  const row = db
-    .select({ user, profile: profiles })
-    .from(user)
-    .leftJoin(profiles, eq(profiles.userId, user.id))
-    .where(eq(user.id, authorId))
-    .get();
-  if (!row) throw notFound("User not found");
-  return {
-    id: row.user.id,
-    name: row.user.name,
-    username: row.profile?.username ?? null,
-    avatar: row.profile?.avatarMediaId
-      ? getMediaView(row.profile.avatarMediaId)
-      : null
   };
 }
 
@@ -66,11 +43,14 @@ export function getPost(postId: string): PostDetailView {
 
   if (mediaRows.length === 0) throw notFound("Post not found");
 
+  const author = getUserSummaries([post.authorId]).get(post.authorId);
+  if (!author) throw notFound("User not found");
+
   return {
     id: post.id,
     caption: post.caption,
     createdAt: post.createdAt.toISOString(),
-    author: getPostAuthor(post.authorId),
+    author,
     media: mediaRows.map(row => toMediaView(row.media))
   };
 }

@@ -16,6 +16,7 @@ import { normalizedEmailSchema, normalizeUsername } from "@/shared/users";
 
 import {
   completeProfile,
+  getUserSummaries,
   getUserByUsername,
   provisionUser,
   updateProfile,
@@ -408,6 +409,63 @@ test("completeProfile rejects a duplicate username", () => {
     });
   } finally {
     deleteUsersWithUsername("janedoe");
+    deleteUsersWithUsername("jane");
+  }
+});
+
+test("getUserSummaries resolves a batch of ids with usernames and avatars", () => {
+  const janeId = insertTestUser("jane");
+  const johnId = insertTestUser("john");
+  const mediaId = insertOwnedMedia(janeId);
+
+  try {
+    db.update(profiles)
+      .set({ avatarMediaId: mediaId })
+      .where(eq(profiles.userId, janeId))
+      .run();
+
+    const authors = getUserSummaries([janeId, johnId, janeId]);
+    expect(authors.size).toBe(2);
+    expect(authors.get(janeId)).toMatchObject({
+      id: janeId,
+      username: "jane",
+      avatar: { id: mediaId }
+    });
+    expect(authors.get(johnId)).toEqual({
+      id: johnId,
+      name: "Test User",
+      username: "john",
+      avatar: null
+    });
+  } finally {
+    db.delete(media).where(eq(media.id, mediaId)).run();
+    deleteUsersWithUsername("jane");
+    deleteUsersWithUsername("john");
+  }
+});
+
+test("getUserSummaries leaves unknown ids out of the map and nulls missing usernames", () => {
+  const janeId = insertTestUser("jane");
+  const johnId = insertTestUser("john");
+
+  try {
+    // insertTestUser always sets a username; clear it for the degradation path.
+    db.update(profiles)
+      .set({ username: null })
+      .where(eq(profiles.userId, johnId))
+      .run();
+
+    const authors = getUserSummaries([janeId, johnId, "no-such-user"]);
+    expect(authors.size).toBe(2);
+    expect(authors.get("no-such-user")).toBeUndefined();
+    expect(authors.get(johnId)).toEqual({
+      id: johnId,
+      name: "Test User",
+      username: null,
+      avatar: null
+    });
+  } finally {
+    db.delete(user).where(eq(user.id, johnId)).run();
     deleteUsersWithUsername("jane");
   }
 });

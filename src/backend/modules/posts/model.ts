@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { MediaSchema } from "@/backend/modules/media/model";
+import { UserSummarySchema } from "@/backend/modules/users/model";
 import {
   captionSchema,
   MAX_MEDIA_PER_POST,
@@ -18,19 +19,11 @@ export const PostSchema = z.object({
 });
 export type PostView = z.infer<typeof PostSchema>;
 
-export const PostAuthorSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  username: z.string().nullable(),
-  avatar: MediaSchema.nullable()
-});
-export type PostAuthor = z.infer<typeof PostAuthorSchema>;
-
 export const PostDetailSchema = z.object({
   id: z.string(),
   caption: z.string(),
   createdAt: z.string(),
-  author: PostAuthorSchema,
+  author: UserSummarySchema,
   media: z.array(MediaSchema)
 });
 export type PostDetailView = z.infer<typeof PostDetailSchema>;

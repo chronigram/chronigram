@@ -1,14 +1,15 @@
 import { SQLiteError } from "bun:sqlite";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 
-import { profiles, user, type Profile } from "@/backend/db/schema";
+import { media, profiles, user, type Profile } from "@/backend/db/schema";
 import { auth } from "@/backend/lib/auth";
 import { db } from "@/backend/lib/db";
 import { AppError, badRequest, conflict, notFound } from "@/backend/lib/errors";
 import type { MediaView } from "@/backend/modules/media/model";
 import {
   findOwnedMediaView,
-  getMediaView
+  getMediaView,
+  toMediaView
 } from "@/backend/modules/media/service";
 import { BOOTSTRAP_ADMIN_USERNAME } from "@/shared/bootstrap";
 import {
@@ -25,7 +26,8 @@ import {
   ProvisionUserInputSchema,
   type CurrentUser,
   type ProvisionUserInput,
-  type PublicUser
+  type PublicUser,
+  type UserSummary
 } from "./model";
 
 type ProvisionedUser = Awaited<ReturnType<typeof auth.api.createUser>>;
@@ -414,4 +416,37 @@ export function getUserByUsername(rawUsername: string): PublicUser {
 
 export function getCurrentUser(userId: string): CurrentUser {
   return fetchUser(userId);
+}
+
+// Missing users are simply absent from the map. Callers decide how to handle that
+export function getUserSummaries(userIds: string[]): Map<string, UserSummary> {
+  const unique = [...new Set(userIds)];
+  const rows: { user: UserRow; profile: Profile | null }[] = unique.length
+    ? db
+        .select({ user, profile: profiles })
+        .from(user)
+        .leftJoin(profiles, eq(profiles.userId, user.id))
+        .where(inArray(user.id, unique))
+        .all()
+    : [];
+
+  const avatarIds = rows
+    .map(row => row.profile?.avatarMediaId)
+    .filter((id): id is string => Boolean(id));
+  const avatarRows = avatarIds.length
+    ? db.select().from(media).where(inArray(media.id, avatarIds)).all()
+    : [];
+  const avatarById = new Map(avatarRows.map(row => [row.id, toMediaView(row)]));
+
+  const summaries = new Map<string, UserSummary>();
+  for (const row of rows) {
+    const avatarId = row.profile?.avatarMediaId ?? null;
+    summaries.set(row.user.id, {
+      id: row.user.id,
+      name: row.user.name,
+      username: row.profile?.username ?? null,
+      avatar: avatarId ? (avatarById.get(avatarId) ?? null) : null
+    });
+  }
+  return summaries;
 }
