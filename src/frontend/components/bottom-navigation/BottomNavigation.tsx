@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router";
 
 import { useSession } from "@/frontend/api/auth";
 import { useUser } from "@/frontend/api/users/query/useUser";
+import { matchesPath } from "@/frontend/lib/path";
 import { cn } from "@/frontend/lib/utils";
 
 import { hiddenPaths, leadingItems, settingsItem } from "./constants";
@@ -11,7 +12,7 @@ export function BottomNavigation() {
   const { data: session } = useSession();
   const { pathname } = useLocation();
 
-  if (!session || hiddenPaths.some(path => pathname.startsWith(path))) {
+  if (!session || hiddenPaths.some(path => matchesPath(pathname, path))) {
     return null;
   }
 
@@ -29,7 +30,7 @@ function AuthenticatedBottomNavigation() {
       label: "Profile",
       to: profilePath,
       icon: UserRound,
-      active: pathname.startsWith("/u/")
+      active: matchesPath(pathname, "/u")
     },
     { ...settingsItem, active: settingsItem.matches(pathname) }
   ];
