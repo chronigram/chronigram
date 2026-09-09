@@ -107,7 +107,7 @@ describe("GET /api/comments", () => {
     expect(body.nextCursor).toBeUndefined();
   });
 
-  test("returns 404 for an unknown post and 400 for a malformed cursor", async () => {
+  test("returns 404 for an unknown post, 400 for a malformed cursor, and 422 for a bad limit", async () => {
     const author = await createRouteUser();
 
     const unknown = await routeRequest("/api/comments?post=no-such-post", {
@@ -122,5 +122,11 @@ describe("GET /api/comments", () => {
       { headers: { cookie: author.cookie } }
     );
     expect(badCursor.status).toBe(400);
+
+    const badLimit = await routeRequest(
+      `/api/comments?post=${post.id}&limit=51`,
+      { headers: { cookie: author.cookie } }
+    );
+    expect(badLimit.status).toBe(422);
   });
 });

@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { badRequest } from "./errors";
 
 export type KeysetCursor = { c: number; i: string };
@@ -28,3 +30,17 @@ export function decodeKeysetCursor(raw: string): KeysetCursor {
     throw badRequest("Invalid cursor");
   }
 }
+
+// Global page-size ceiling
+export const MAX_PAGE_SIZE = 50;
+
+export const paginationQuery = (opts: { maxLimit?: number } = {}) =>
+  z.object({
+    cursor: z.string().optional(),
+    limit: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(opts.maxLimit ?? MAX_PAGE_SIZE)
+      .optional()
+  });

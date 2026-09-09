@@ -1,9 +1,8 @@
 import { z } from "zod";
 
+import { paginationQuery } from "@/backend/lib/cursor";
 import { UserSummarySchema } from "@/backend/modules/users/model";
 import { commentBodySchema } from "@/shared/comments";
-
-import { MAX_PAGE_SIZE } from "./constants";
 
 export const CommentSchema = z.object({
   id: z.string(),
@@ -21,9 +20,7 @@ export const CreateCommentBodySchema = z
   .strict();
 export type CreateCommentBody = z.infer<typeof CreateCommentBodySchema>;
 
-export const ListCommentsQuerySchema = z.object({
-  post: z.string().min(1),
-  cursor: z.string().optional(),
-  limit: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).optional()
+export const ListCommentsQuerySchema = paginationQuery().extend({
+  post: z.string().min(1)
 });
 export type ListCommentsQuery = z.infer<typeof ListCommentsQuerySchema>;

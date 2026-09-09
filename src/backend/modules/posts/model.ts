@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { paginationQuery } from "@/backend/lib/cursor";
 import { MediaSchema } from "@/backend/modules/media/model";
 import { UserSummarySchema } from "@/backend/modules/users/model";
 import {
@@ -7,8 +8,6 @@ import {
   MAX_MEDIA_PER_POST,
   POST_MEDIA_MESSAGE
 } from "@/shared/posts";
-
-import { MAX_PAGE_SIZE } from "./constants";
 
 export const PostSchema = z.object({
   id: z.string(),
@@ -49,9 +48,7 @@ export const CreatePostBodySchema = z
   .strict();
 export type CreatePostBody = z.infer<typeof CreatePostBodySchema>;
 
-export const ListPostsQuerySchema = z.object({
-  author: z.string().min(1),
-  cursor: z.string().optional(),
-  limit: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).optional()
+export const ListPostsQuerySchema = paginationQuery().extend({
+  author: z.string().min(1)
 });
 export type ListPostsQuery = z.infer<typeof ListPostsQuerySchema>;
