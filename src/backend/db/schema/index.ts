@@ -69,8 +69,10 @@ export const posts = sqliteTable(
       .default(sql`(unixepoch())`)
   },
   t => [
-    // Feed is chronological by author, so index the pair.
-    index("posts_author_created_idx").on(t.authorId, t.createdAt)
+    // Profile grid is chronological by author; the shared timeline walks all
+    // posts by (createdAt, id) keyset.
+    index("posts_author_created_idx").on(t.authorId, t.createdAt),
+    index("posts_created_idx").on(t.createdAt, t.id)
   ]
 );
 
@@ -89,25 +91,6 @@ export const postMedia = sqliteTable(
   t => [
     primaryKey({ columns: [t.postId, t.mediaId] }),
     index("post_media_post_position_idx").on(t.postId, t.position)
-  ]
-);
-
-export const follows = sqliteTable(
-  "follows",
-  {
-    followerId: text("follower_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    followeeId: text("followee_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    createdAt: integer("created_at", { mode: "timestamp" })
-      .notNull()
-      .default(sql`(unixepoch())`)
-  },
-  t => [
-    primaryKey({ columns: [t.followerId, t.followeeId] }),
-    index("follows_followee_idx").on(t.followeeId)
   ]
 );
 
@@ -158,6 +141,5 @@ export interface MediaVariants {
 export type Media = typeof media.$inferSelect;
 export type Profile = typeof profiles.$inferSelect;
 export type Post = typeof posts.$inferSelect;
-export type Follow = typeof follows.$inferSelect;
 export type Like = typeof likes.$inferSelect;
 export type Comment = typeof comments.$inferSelect;

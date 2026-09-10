@@ -1,6 +1,6 @@
 # chronigram
 
-A self-hosted, chronological photo-sharing platform.
+A self-hosted, private, shared photo timeline for families and small communities.
 
 ## Quick start
 

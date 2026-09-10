@@ -5,29 +5,8 @@
     {
       "idx": 0,
       "version": "6",
-      "when": 1783330396249,
+      "when": 1789054844249,
       "tag": "0000_initial_schema",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "6",
-      "when": 1783910821889,
-      "tag": "0001_media_pipeline",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "6",
-      "when": 1784088037695,
-      "tag": "0002_add_usernames",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "6",
-      "when": 1784808146238,
-      "tag": "0003_profile-owned-data",
       "breakpoints": true
     }
   ]

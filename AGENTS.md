@@ -1,6 +1,6 @@
 # Chronigram
 
-A self-hosted, chronological photo-sharing platform, a.k.a. an Instagram alternative.
+A self-hosted, private, shared photo timeline for families and small communities.
 
 ## Architecture
 

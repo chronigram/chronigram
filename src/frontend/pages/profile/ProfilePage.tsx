@@ -75,19 +75,10 @@ export function ProfilePage() {
             </div>
             <p className="text-sm text-muted-foreground">@{profile.username}</p>
 
-            {/* Followers/following stay placeholders until the follows epic. */}
             <div className="flex gap-6 text-sm">
               <span>
                 <strong>{postCount}</strong>{" "}
                 <span className="text-muted-foreground">posts</span>
-              </span>
-              <span>
-                <strong>0</strong>{" "}
-                <span className="text-muted-foreground">followers</span>
-              </span>
-              <span>
-                <strong>0</strong>{" "}
-                <span className="text-muted-foreground">following</span>
               </span>
             </div>
           </div>

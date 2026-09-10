@@ -9,16 +9,6 @@ CREATE TABLE `comments` (
 );
 --> statement-breakpoint
 CREATE INDEX `comments_post_created_idx` ON `comments` (`post_id`,`created_at`);--> statement-breakpoint
-CREATE TABLE `follows` (
-	`follower_id` text NOT NULL,
-	`followee_id` text NOT NULL,
-	`created_at` integer DEFAULT (unixepoch()) NOT NULL,
-	PRIMARY KEY(`follower_id`, `followee_id`),
-	FOREIGN KEY (`follower_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE cascade,
-	FOREIGN KEY (`followee_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE cascade
-);
---> statement-breakpoint
-CREATE INDEX `follows_followee_idx` ON `follows` (`followee_id`);--> statement-breakpoint
 CREATE TABLE `likes` (
 	`user_id` text NOT NULL,
 	`post_id` text NOT NULL,
@@ -37,6 +27,8 @@ CREATE TABLE `media` (
 	`size_bytes` integer NOT NULL,
 	`width` integer,
 	`height` integer,
+	`variants` text,
+	`placeholder` text,
 	`created_at` integer DEFAULT (unixepoch()) NOT NULL,
 	FOREIGN KEY (`uploader_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE cascade
 );
@@ -60,6 +52,17 @@ CREATE TABLE `posts` (
 );
 --> statement-breakpoint
 CREATE INDEX `posts_author_created_idx` ON `posts` (`author_id`,`created_at`);--> statement-breakpoint
+CREATE INDEX `posts_created_idx` ON `posts` (`created_at`,`id`);--> statement-breakpoint
+CREATE TABLE `profiles` (
+	`user_id` text PRIMARY KEY NOT NULL,
+	`username` text,
+	`bio` text,
+	`avatar_media_id` text,
+	FOREIGN KEY (`user_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`avatar_media_id`) REFERENCES `media`(`id`) ON UPDATE no action ON DELETE set null
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX `profiles_username_unique` ON `profiles` (`username`);--> statement-breakpoint
 CREATE TABLE `account` (
 	`id` text PRIMARY KEY NOT NULL,
 	`account_id` text NOT NULL,
@@ -106,9 +109,7 @@ CREATE TABLE `user` (
 	`ban_reason` text,
 	`ban_expires` integer,
 	`must_change_credentials` integer DEFAULT false,
-	`is_bootstrap` integer DEFAULT false,
-	`bio` text,
-	`avatar_media_id` text
+	`is_bootstrap` integer DEFAULT false
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `user_email_unique` ON `user` (`email`);--> statement-breakpoint
