@@ -24,7 +24,7 @@ export function PageLayout({
       )}
     >
       {header && (
-        <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
+        <header className="sticky top-0 z-40 bg-background/90 backdrop-blur">
           {header}
         </header>
       )}
