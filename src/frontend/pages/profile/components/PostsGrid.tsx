@@ -1,12 +1,10 @@
-import { useEffect } from "react";
-
 import { ImageOff } from "lucide-react";
 import { Link } from "react-router";
 
 import { useAuthorPosts } from "@/frontend/api/posts/query/useAuthorPosts";
 import { Button } from "@/frontend/components/ui/button";
 import { Skeleton } from "@/frontend/components/ui/skeleton";
-import { useInView } from "@/frontend/hooks/useInView";
+import { useInfiniteScroll } from "@/frontend/hooks/useInfiniteScroll";
 
 import { GridImage } from "./GridImage";
 
@@ -18,15 +16,8 @@ export function PostsGrid({
   own: boolean;
 }) {
   const posts = useAuthorPosts(username);
-  const [sentinelRef, sentinelInView] = useInView<HTMLDivElement>();
+  const sentinelRef = useInfiniteScroll(posts);
   const tiles = posts.data?.pages.flatMap(page => page.items) ?? [];
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = posts;
-
-  useEffect(() => {
-    if (sentinelInView && hasNextPage && !isFetchingNextPage) {
-      fetchNextPage();
-    }
-  }, [sentinelInView, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   return (
     <div className="border-t pt-6">

@@ -1,5 +1,3 @@
-import { useEffect } from "react";
-
 import { Link } from "react-router";
 
 import type { CommentView } from "@/backend/modules/comments/model";
@@ -10,21 +8,14 @@ import {
   AvatarImage
 } from "@/frontend/components/ui/avatar";
 import { Button } from "@/frontend/components/ui/button";
-import { useInView } from "@/frontend/hooks/useInView";
+import { useInfiniteScroll } from "@/frontend/hooks/useInfiniteScroll";
 import { mediaUrl } from "@/frontend/lib/media";
 import { formatRelativeTime, initials } from "@/frontend/lib/string";
 
 export function CommentList({ postId }: { postId: string }) {
   const comments = usePostComments(postId);
-  const [sentinelRef, sentinelInView] = useInView<HTMLDivElement>();
+  const sentinelRef = useInfiniteScroll(comments);
   const items = comments.data?.pages.flatMap(page => page.items) ?? [];
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = comments;
-
-  useEffect(() => {
-    if (sentinelInView && hasNextPage && !isFetchingNextPage) {
-      fetchNextPage();
-    }
-  }, [sentinelInView, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   if (comments.isPending) {
     return <p className="text-sm text-muted-foreground">Loading comments…</p>;
