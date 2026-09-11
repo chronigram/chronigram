@@ -5,6 +5,9 @@ import { api } from "@/frontend/api/eden";
 export function authorPostsOptions(username: string) {
   return infiniteQueryOptions({
     queryKey: ["posts", "author", username],
+    // Staggered dual observers on this key, without a staleTime the grid's mount refetches page 1.
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) => {
       const { data, error } = await api.posts.get({
