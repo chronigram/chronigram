@@ -2,6 +2,8 @@ import { Navigate, Outlet, useLocation } from "react-router";
 
 import { useSession } from "@/frontend/api/auth";
 
+import { shouldForceSetup } from "./setup-gate";
+
 export function ProtectedRoute() {
   const { data: session, isPending } = useSession();
   const location = useLocation();
@@ -16,6 +18,10 @@ export function ProtectedRoute() {
 
   if (!session) {
     return <Navigate to="/sign-in" replace state={{ from: location }} />;
+  }
+
+  if (shouldForceSetup(location.pathname, session.user)) {
+    return <Navigate to="/setup" replace />;
   }
 
   return <Outlet />;

@@ -1,6 +1,6 @@
 import { useState, type SubmitEvent } from "react";
 
-import { useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { signIn } from "@/frontend/api/auth";
 import { PageLayout } from "@/frontend/components/layout/PageLayout";
@@ -15,11 +15,15 @@ import { normalizedEmailSchema } from "@/shared/users";
 export function SignInPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
   const from = (location.state as { from?: { pathname: string } })?.from
     ?.pathname;
 
+  const inviteEmail = searchParams.get("email");
+  const justAccepted = searchParams.get("accepted") !== null;
+
   const [email, setEmail] = useState(
-    isDevServer || isDemo ? BOOTSTRAP_ADMIN_EMAIL : ""
+    inviteEmail ?? (isDevServer || isDemo ? BOOTSTRAP_ADMIN_EMAIL : "")
   );
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +64,11 @@ export function SignInPage() {
       </section>
       <Card className="w-full bg-transparent shadow-none">
         <CardContent className="bg-transparent">
+          {justAccepted && (
+            <p className="mb-4 rounded-md border border-primary/30 bg-primary/10 p-3 text-sm">
+              Password set — sign in with the password you just chose.
+            </p>
+          )}
           <form onSubmit={onSubmit} className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
               <Label htmlFor="email">Email</Label>

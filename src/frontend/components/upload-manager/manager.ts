@@ -1,6 +1,7 @@
 import type { MediaView } from "@/backend/modules/media/model";
 import { getSessionUserId } from "@/frontend/api/auth";
 import { api } from "@/frontend/api/eden";
+import { apiErrorMessage } from "@/frontend/lib/api-error";
 import { ErrorCode } from "@/shared/errors";
 import { ACCEPTED_IMAGE_TYPES, MAX_IMAGE_SIZE_BYTES } from "@/shared/media";
 
@@ -43,22 +44,6 @@ async function uploadViaApi(file: File, ownerId: string): Promise<MediaView> {
   });
   if (error) throw error;
   return data;
-}
-
-export function toUploadErrorMessage(err: unknown): string {
-  if (err != null && typeof err === "object") {
-    const envelope = err as {
-      message?: unknown;
-      value?: { message?: unknown; violations?: { message: string }[] };
-    };
-    const violation = envelope.value?.violations?.[0]?.message;
-    if (typeof violation === "string") return violation;
-    for (const message of [envelope.value?.message, envelope.message]) {
-      if (typeof message === "string" && message.length > 0) return message;
-    }
-  }
-  if (err instanceof Error && err.message) return err.message;
-  return "Upload failed";
 }
 
 export function isUploadOwnerMismatch(err: unknown): boolean {
@@ -138,7 +123,7 @@ export function createUploadManager({
         update(item.id, it => ({
           ...it,
           status: "error",
-          error: toUploadErrorMessage(err),
+          error: apiErrorMessage(err, "Upload failed"),
           retryable: !ownerMismatch
         }));
         pump();

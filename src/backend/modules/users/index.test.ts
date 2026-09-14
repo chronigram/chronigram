@@ -52,8 +52,9 @@ describe("user routes", () => {
 
   test("setup persists schema-normalized profile fields", async () => {
     const routeUser = await createRouteUser();
+    // Invited-member shape: credential already self-chosen, profile pending.
     db.update(user)
-      .set({ mustChangeCredentials: true })
+      .set({ mustChangeCredentials: true, hasUserSetCredentials: true })
       .where(eq(user.id, routeUser.id))
       .run();
     const username = `setup_${routeUser.username.slice(5)}`;

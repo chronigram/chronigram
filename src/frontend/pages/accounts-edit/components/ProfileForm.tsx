@@ -27,6 +27,7 @@ import {
 } from "@/frontend/components/ui/field";
 import { Input } from "@/frontend/components/ui/input";
 import { Textarea } from "@/frontend/components/ui/textarea";
+import { apiErrorMessage } from "@/frontend/lib/api-error";
 import { useServerErrors } from "@/frontend/lib/form/useServerErrors";
 import { mediaUrl } from "@/frontend/lib/media";
 import { initials } from "@/frontend/lib/string";
@@ -153,9 +154,7 @@ export function ProfileForm({
                         setAvatarPreviewKey(media.variants?.thumb ?? null);
                       } catch (err) {
                         setUploadError(
-                          err instanceof Error
-                            ? err.message
-                            : "Avatar upload failed"
+                          apiErrorMessage(err, "Avatar upload failed")
                         );
                       }
                     }}

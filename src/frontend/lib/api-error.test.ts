@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 
+import { api } from "@/frontend/api/eden";
+
 import {
+  apiErrorMessage,
   fetchWithNetworkError,
   isNetworkFailure,
   NetworkError,
@@ -42,6 +45,70 @@ test("isNetworkFailure detects the raw and Eden-wrapped forms, nothing else", ()
   expect(isNetworkFailure(new Error("boom"))).toBe(false);
   expect(isNetworkFailure(new TypeError("not from fetch"))).toBe(false);
   expect(isNetworkFailure(null)).toBe(false);
+});
+
+test("apiErrorMessage prefers the response envelope over Eden's wrapper", () => {
+  // Eden sets `message` to String(parsedBody), so a JSON body arrives as
+  // "[object Object]" while the real message sits on `.value`.
+  const eden = Object.assign(new Error("[object Object]"), {
+    status: 409,
+    value: { code: "conflict", message: "Profile setup already completed" }
+  });
+
+  expect(apiErrorMessage(eden, "fallback")).toBe(
+    "Profile setup already completed"
+  );
+});
+
+test("apiErrorMessage surfaces a violation, then a wrapped network error", () => {
+  const violation = Object.assign(new Error("[object Object]"), {
+    status: 422,
+    value: {
+      code: "validation_failed",
+      message: "Request validation failed",
+      violations: [{ field: "email", message: "Invalid email" }]
+    }
+  });
+  expect(apiErrorMessage(violation, "fallback")).toBe("Invalid email");
+
+  const wrapped = Object.assign(new Error(NETWORK_ERROR_MESSAGE), {
+    status: 503,
+    value: new NetworkError(new TypeError("Failed to fetch"))
+  });
+  expect(apiErrorMessage(wrapped, "fallback")).toBe(NETWORK_ERROR_MESSAGE);
+});
+
+test("apiErrorMessage falls back when no usable message is present", () => {
+  expect(apiErrorMessage(undefined, "fallback")).toBe("fallback");
+  expect(apiErrorMessage({}, "fallback")).toBe("fallback");
+  expect(apiErrorMessage(new Error("plain failure"), "fallback")).toBe(
+    "plain failure"
+  );
+});
+
+test("apiErrorMessage unwraps a genuine Eden error envelope", async () => {
+  // Pins the Eden behavior this helper exists for: the rejection is an Error
+  // whose `message` is String(body) — "[object Object]" for JSON — with the
+  // parsed apiError body on `value`.
+  await withFetchStub(
+    async () =>
+      new Response(
+        JSON.stringify({
+          code: "conflict",
+          message: "Profile setup already completed"
+        }),
+        { status: 409, headers: { "content-type": "application/json" } }
+      ),
+    async () => {
+      const { error } = await api.users.get();
+
+      expect(error).toBeInstanceOf(Error);
+      expect((error as unknown as Error).message).toBe("[object Object]");
+      expect(apiErrorMessage(error, "fallback")).toBe(
+        "Profile setup already completed"
+      );
+    }
+  );
 });
 
 type FetchStub = (

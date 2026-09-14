@@ -2,7 +2,7 @@ import { isAPIError } from "better-auth/api";
 import { Elysia, status, type ResolveHandler } from "elysia";
 import { z } from "zod";
 
-import { provisionUser } from "@/backend/modules/users/service";
+import { createInvite } from "@/backend/modules/invites/service";
 import { ErrorCode } from "@/shared/errors";
 import { normalizedEmailSchema } from "@/shared/users";
 
@@ -17,6 +17,10 @@ const AdminCreateUserBodySchema = z
     role: z.union([z.string(), z.array(z.string())]).optional()
   })
   .strict();
+
+export function sessionIsAdmin(session: Session): boolean {
+  return session.user.role?.split(",").includes("admin") ?? false;
+}
 
 // Returns null (not throw) on no/invalid cookie — don't "fix" the try/catch.
 export async function resolveSession(
@@ -58,7 +62,7 @@ export const authPlugin = new Elysia({ name: "auth", prefix: "/auth" })
           apiError(ErrorCode.UNAUTHORIZED, "Authentication required")
         );
       }
-      if (!session.user.role?.split(",").includes("admin")) {
+      if (!sessionIsAdmin(session)) {
         return status(403, apiError(ErrorCode.FORBIDDEN, "Forbidden"));
       }
 
@@ -75,13 +79,15 @@ export const authPlugin = new Elysia({ name: "auth", prefix: "/auth" })
       }
 
       try {
-        return await provisionUser({
-          email: body.email,
-          name: body.name,
-          password: body.password,
-          role: body.role as "admin" | "user" | ("admin" | "user")[],
-          authData: { mustChangeCredentials: true }
-        });
+        return await createInvite(
+          {
+            name: body.name,
+            email: body.email,
+            ...(roles.length > 0 ? { role: roles[0] as "admin" | "user" } : {}),
+            ...(body.password === undefined ? {} : { password: body.password })
+          },
+          request.headers
+        );
       } catch (error) {
         if (!isAPIError(error)) throw error;
         return status(

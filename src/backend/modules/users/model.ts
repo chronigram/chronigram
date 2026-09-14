@@ -11,6 +11,9 @@ export const CurrentUserSchema = z.object({
   emailVerified: z.boolean(),
   role: z.enum(["admin", "user"]),
   mustChangeCredentials: z.boolean(),
+  // True while onboarding is incomplete AND the active credential was chosen
+  // by someone else — setup must replace it before completing.
+  requiresCredentialChange: z.boolean(),
   bio: z.string().nullable(),
   avatarMediaId: z.string().nullable(),
   avatar: MediaSchema.nullable()

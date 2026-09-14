@@ -1,6 +1,7 @@
 import type { FieldValues, Path, UseFormSetError } from "react-hook-form";
 
 import type { ApiError } from "@/backend/lib/responses";
+import { apiErrorMessage } from "@/frontend/lib/api-error";
 
 type EdenServerError = { value?: ApiError };
 
@@ -19,8 +20,7 @@ export function useServerErrors<T extends FieldValues>(
       }
     } else {
       setError("root", {
-        message:
-          err instanceof Error ? err.message : "An unexpected error occurred"
+        message: apiErrorMessage(err, "An unexpected error occurred")
       });
     }
   };

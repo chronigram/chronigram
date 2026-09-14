@@ -32,12 +32,28 @@ export const nullableBioSchema = bioSchema.nullable();
 export const avatarMediaIdSchema = z.string();
 export const nullableAvatarMediaIdSchema = avatarMediaIdSchema.nullable();
 
+export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MAX_LENGTH = 128;
+
+export const PASSWORD_MIN_LENGTH_MESSAGE = `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`;
+export const PASSWORD_MAX_LENGTH_MESSAGE = `Password must be at most ${PASSWORD_MAX_LENGTH} characters.`;
+
+export const newPasswordSchema = z
+  .string()
+  .min(PASSWORD_MIN_LENGTH, PASSWORD_MIN_LENGTH_MESSAGE);
+
+export const setupCredentialSchema = z.object({
+  currentPassword: z.string(),
+  newPassword: newPasswordSchema
+});
+
 export const SetupProfileBodySchema = z
   .object({
     name: nameSchema,
     email: normalizedEmailSchema,
     username: usernameSchema,
-    bio: bioSchema.optional()
+    bio: bioSchema.optional(),
+    credential: setupCredentialSchema.optional()
   })
   .strict();
 
@@ -53,5 +69,6 @@ export const UpdateProfileBodySchema = z
 
 export type SetupProfileBodyInput = z.input<typeof SetupProfileBodySchema>;
 export type SetupProfileBody = z.output<typeof SetupProfileBodySchema>;
+export type SetupCredential = z.output<typeof setupCredentialSchema>;
 export type UpdateProfileBodyInput = z.input<typeof UpdateProfileBodySchema>;
 export type UpdateProfileBody = z.output<typeof UpdateProfileBodySchema>;

@@ -27,8 +27,11 @@ export const usersModule = new Elysia({ prefix: "/users" })
   })
   .post(
     "/setup",
-    ({ session, body, status }) =>
-      status(200, completeProfile(session.user.id, body)),
+    async ({ session, body, request, status }) =>
+      status(
+        200,
+        await completeProfile(session.user.id, body, request.headers)
+      ),
     {
       auth: true,
       body: SetupProfileBodySchema,

@@ -18,14 +18,6 @@ export function HomePage() {
   return (
     <PageLayout className="max-w-md" centered>
       <div className="flex w-full flex-col gap-4">
-        {user?.mustChangeCredentials && (
-          <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm">
-            You&rsquo;re using the default admin credentials.{" "}
-            <Link to="/setup" className="font-medium underline">
-              Change them now.
-            </Link>
-          </div>
-        )}
         <Card className="w-full">
           <CardHeader>
             <CardTitle>Signed in</CardTitle>

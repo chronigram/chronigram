@@ -2,6 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 import { media, profiles, user } from "@/backend/db/schema";
+import { auth } from "@/backend/lib/auth";
 import { db } from "@/backend/lib/db";
 import { AppError } from "@/backend/lib/errors";
 import {
@@ -11,6 +12,7 @@ import {
   insertTestUser,
   isUsernameTaken
 } from "@/backend/tests/helpers";
+import { signIn } from "@/backend/tests/route-harness";
 import { BOOTSTRAP_ADMIN_USERNAME } from "@/shared/bootstrap";
 import { normalizedEmailSchema, normalizeUsername } from "@/shared/users";
 
@@ -25,6 +27,46 @@ import {
 
 const adminId = bootstrapAdminId();
 const adminHandle = "admin";
+
+async function provisionSetupUser(
+  handle: string,
+  password = "temp-pass-123"
+): Promise<{ id: string; email: string }> {
+  const email = normalizedEmailSchema.parse(`${handle}@example.test`);
+  // Idempotent across failed runs (shared file-backed test DB).
+  db.delete(user).where(eq(user.email, email)).run();
+  const created = await provisionUser({
+    email,
+    name: "Setup User",
+    password,
+    authData: { mustChangeCredentials: true }
+  });
+  // Claim the handle so deleteUsersWithUsername can see the row.
+  db.update(profiles)
+    .set({ username: handle })
+    .where(eq(profiles.userId, created.user.id))
+    .run();
+  return { id: created.user.id, email };
+}
+
+async function signInWorks(email: string, password: string): Promise<boolean> {
+  try {
+    await auth.api.signInEmail({ body: { email, password } });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// changePassword resolves the session from headers, like the HTTP route does.
+// The session cookie is signed, so go through a real sign-in for the header.
+async function sessionHeaders(
+  email: string,
+  password: string
+): Promise<Headers> {
+  const cookie = await signIn(email, password);
+  return new Headers({ cookie });
+}
 
 afterAll(() => {
   // Never delete the seeded bootstrap admin row. Only clean up test users that
@@ -290,16 +332,20 @@ test("updateProfile rejects a username already claimed by another user", () => {
   }
 });
 
-test("completeProfile rejects repeated setup after onboarding", () => {
+test("completeProfile rejects repeated setup after onboarding", async () => {
   const id = insertTestUser("john");
   try {
     let thrown: AppError | undefined;
     try {
-      completeProfile(id, {
-        name: "John",
-        email: "john-updated@example.test",
-        username: "johnny"
-      });
+      await completeProfile(
+        id,
+        {
+          name: "John",
+          email: "john-updated@example.test",
+          username: "johnny"
+        },
+        new Headers()
+      );
     } catch (e) {
       thrown = e as AppError;
     }
@@ -388,18 +434,23 @@ test("getUserByUsername expands the avatar through the media read boundary", () 
   }
 });
 
-test("completeProfile rejects a duplicate username", () => {
-  // Claim a handle with one user, then try to take it from another.
+test("completeProfile rejects a duplicate username", async () => {
+  // Claim a handle with one user, then try to take it from another. The
+  // availability check runs before the credential step, so nothing commits.
   const _owner = insertTestUser("janedoe");
   const taker = insertTestUser("jane", { mustChangeCredentials: true });
   try {
     let thrown: AppError | undefined;
     try {
-      completeProfile(taker, {
-        name: "Jane",
-        email: "jane2@example.test",
-        username: "janedoe"
-      });
+      await completeProfile(
+        taker,
+        {
+          name: "Jane",
+          email: "jane2@example.test",
+          username: "janedoe"
+        },
+        new Headers()
+      );
     } catch (e) {
       thrown = e as AppError;
     }
@@ -470,28 +521,211 @@ test("getUserSummaries leaves unknown ids out of the map and nulls missing usern
   }
 });
 
-test("completeProfile updates account and profile atomically", () => {
-  const id = insertTestUser("john", { mustChangeCredentials: true });
+test("completeProfile updates account and profile atomically", async () => {
+  // hasUserSetCredentials = true models an invited member who already chose a
+  // password: setup is profile-only.
+  const id = insertTestUser("john", {
+    mustChangeCredentials: true,
+    hasUserSetCredentials: true
+  });
   try {
     db.update(user).set({ emailVerified: true }).where(eq(user.id, id)).run();
 
-    const updated = completeProfile(id, {
-      name: "John Updated",
-      email: "JOHN-SETUP@EXAMPLE.TEST",
-      username: "  John_Setup  ",
-      bio: "ready"
-    });
+    const updated = await completeProfile(
+      id,
+      {
+        name: "John Updated",
+        email: "JOHN-SETUP@EXAMPLE.TEST",
+        username: "  John_Setup  ",
+        bio: "ready"
+      },
+      new Headers()
+    );
 
     expect(updated).toMatchObject({
       name: "John Updated",
       email: "john-setup@example.test",
       emailVerified: false,
       mustChangeCredentials: false,
+      requiresCredentialChange: false,
       username: "john_setup",
       bio: "ready"
     });
   } finally {
     deleteUsersWithUsername("john");
     deleteUsersWithUsername("john_setup");
+  }
+});
+
+test("completeProfile replaces a temp credential and stays retriable on failure", async () => {
+  const { id, email } = await provisionSetupUser("setupcred");
+  try {
+    // Wrong current password: nothing commits, onboarding stays incomplete.
+    let thrown: AppError | undefined;
+    try {
+      await completeProfile(
+        id,
+        {
+          name: "Setup Cred",
+          email,
+          username: "setupcred",
+          credential: {
+            currentPassword: "wrong-password",
+            newPassword: "chosen-pass-456"
+          }
+        },
+        await sessionHeaders(email, "temp-pass-123")
+      );
+    } catch (e) {
+      thrown = e as AppError;
+    }
+    expect(thrown?.status).toBe(400);
+    expect(thrown?.body.violations?.[0]).toMatchObject({
+      field: "currentPassword"
+    });
+    expect(
+      db.select().from(user).where(eq(user.id, id)).get()?.mustChangeCredentials
+    ).toBe(true);
+    expect(await signInWorks(email, "temp-pass-123")).toBe(true);
+
+    // Retry with the right current password completes the whole flow.
+    const updated = await completeProfile(
+      id,
+      {
+        name: "Setup Cred",
+        email,
+        username: "setupcred",
+        credential: {
+          currentPassword: "temp-pass-123",
+          newPassword: "chosen-pass-456"
+        }
+      },
+      await sessionHeaders(email, "temp-pass-123")
+    );
+
+    expect(updated.mustChangeCredentials).toBe(false);
+    expect(updated.requiresCredentialChange).toBe(false);
+    expect(
+      db.select().from(user).where(eq(user.id, id)).get()?.hasUserSetCredentials
+    ).toBe(true);
+    expect(await signInWorks(email, "temp-pass-123")).toBe(false);
+    expect(await signInWorks(email, "chosen-pass-456")).toBe(true);
+  } finally {
+    deleteUsersWithUsername("setupcred");
+  }
+});
+
+test("completeProfile rejects re-entering the current credential as the new password", async () => {
+  const { id, email } = await provisionSetupUser("setupsame");
+  try {
+    let thrown: AppError | undefined;
+    try {
+      await completeProfile(
+        id,
+        {
+          name: "Setup Same",
+          email,
+          username: "setupsame",
+          credential: {
+            currentPassword: "temp-pass-123",
+            newPassword: "temp-pass-123"
+          }
+        },
+        await sessionHeaders(email, "temp-pass-123")
+      );
+    } catch (e) {
+      thrown = e as AppError;
+    }
+    expect(thrown?.status).toBe(400);
+    expect(thrown?.body.violations?.[0]).toMatchObject({
+      field: "newPassword"
+    });
+    expect(
+      db.select().from(user).where(eq(user.id, id)).get()?.mustChangeCredentials
+    ).toBe(true);
+    expect(await signInWorks(email, "temp-pass-123")).toBe(true);
+  } finally {
+    deleteUsersWithUsername("setupsame");
+  }
+});
+
+test("completeProfile requires the credential section while the credential is not self-chosen", async () => {
+  const { id, email } = await provisionSetupUser("setupmissing");
+  try {
+    let thrown: AppError | undefined;
+    try {
+      await completeProfile(
+        id,
+        { name: "Setup Missing", email, username: "setupmissing" },
+        await sessionHeaders(email, "temp-pass-123")
+      );
+    } catch (e) {
+      thrown = e as AppError;
+    }
+    expect(thrown?.status).toBe(400);
+    expect(thrown?.body.violations?.[0]).toMatchObject({
+      field: "newPassword"
+    });
+  } finally {
+    deleteUsersWithUsername("setupmissing");
+  }
+});
+
+test("completeProfile rejects a credential section once the user chose their own", async () => {
+  const { id, email } = await provisionSetupUser("setupchosen");
+  db.update(user)
+    .set({ hasUserSetCredentials: true })
+    .where(eq(user.id, id))
+    .run();
+  try {
+    let thrown: AppError | undefined;
+    try {
+      await completeProfile(
+        id,
+        {
+          name: "Setup Chosen",
+          email,
+          username: "setupchosen",
+          credential: {
+            currentPassword: "temp-pass-123",
+            newPassword: "another-pass-789"
+          }
+        },
+        await sessionHeaders(email, "temp-pass-123")
+      );
+    } catch (e) {
+      thrown = e as AppError;
+    }
+    expect(thrown?.status).toBe(400);
+    expect(thrown?.body.violations?.[0]).toMatchObject({
+      field: "newPassword"
+    });
+  } finally {
+    deleteUsersWithUsername("setupchosen");
+  }
+});
+
+test("completeProfile lets a member retain a reserved system-owned username", async () => {
+  const { id, email } = await provisionSetupUser("setupkeep");
+  // Reserved handles are only ever seeded onto profiles, never assigned.
+  db.update(profiles)
+    .set({ username: "setup" })
+    .where(eq(profiles.userId, id))
+    .run();
+  // Username retention only; the credential is already self-chosen.
+  db.update(user)
+    .set({ hasUserSetCredentials: true })
+    .where(eq(user.id, id))
+    .run();
+  try {
+    const updated = await completeProfile(
+      id,
+      { name: "Setup Keep", email, username: "  SETUP  " },
+      new Headers()
+    );
+    expect(updated.username).toBe("setup");
+  } finally {
+    deleteUsersWithUsername("setup");
+    deleteUsersWithUsername("setupkeep");
   }
 });

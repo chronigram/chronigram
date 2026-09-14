@@ -1,0 +1,1 @@
+ALTER TABLE `user` ADD `has_user_set_credentials` integer DEFAULT false;

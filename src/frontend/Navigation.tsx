@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes } from "react-router";
 
 import { Layout } from "@/frontend/components/layout/Layout";
+import { acceptInviteRoutes } from "@/frontend/pages/accept-invite";
 import { editRoutes } from "@/frontend/pages/accounts-edit";
 import { createPostRoutes } from "@/frontend/pages/create-post";
 import { homeRoutes } from "@/frontend/pages/home";
@@ -19,6 +20,7 @@ export function Navigation() {
         <Routes>
           {homeRoutes}
           {signInRoutes}
+          {acceptInviteRoutes}
           {setupRoutes}
           {editRoutes}
           {createPostRoutes}

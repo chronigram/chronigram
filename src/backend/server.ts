@@ -14,6 +14,7 @@ import { mapElysiaValidation } from "./lib/map-validation";
 import { apiError } from "./lib/responses";
 import { installSignalHandlers, runShutdownHooks } from "./lib/shutdown";
 import { commentsModule } from "./modules/comments";
+import { invitesModule } from "./modules/invites";
 import { mediaModule, mediaServeModule } from "./modules/media";
 import { postsModule } from "./modules/posts";
 import { usersModule } from "./modules/users";
@@ -24,6 +25,7 @@ const log = getLogger(["app"]);
 const api = new Elysia({ prefix: "/api" })
   .use(authPlugin)
   .use(usersModule)
+  .use(invitesModule)
   .use(mediaModule)
   .use(postsModule)
   .use(commentsModule);

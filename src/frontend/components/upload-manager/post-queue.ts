@@ -1,13 +1,9 @@
 import type { PostView } from "@/backend/modules/posts/model";
 import { api } from "@/frontend/api/eden";
 import { queryClient } from "@/frontend/api/query-client";
+import { apiErrorMessage } from "@/frontend/lib/api-error";
 
-import {
-  toUploadErrorMessage,
-  uploadManager,
-  type UploadItem,
-  type UploadManager
-} from "./manager";
+import { uploadManager, type UploadItem, type UploadManager } from "./manager";
 
 export type PendingPostStatus =
   | "waiting"
@@ -97,7 +93,7 @@ export function createPostQueue({
       err => {
         updatePost(post.id, {
           status: "failed",
-          error: toUploadErrorMessage(err)
+          error: apiErrorMessage(err, "Upload failed")
         });
         if (trackedItems(post).length === 0) dropPost(post.id);
       }

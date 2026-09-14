@@ -2,7 +2,7 @@ import { Home, PlusCircle, Search, Settings } from "lucide-react";
 
 import { matchesPath } from "@/frontend/lib/path";
 
-export const hiddenPaths = ["/sign-in", "/setup", "/p"];
+export const hiddenPaths = ["/sign-in", "/setup", "/p", "/accept-invite"];
 
 export const leadingItems = [
   {

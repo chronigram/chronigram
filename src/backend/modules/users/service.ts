@@ -1,3 +1,4 @@
+import { isAPIError } from "better-auth/api";
 import { SQLiteError } from "bun:sqlite";
 import { and, eq, inArray, ne } from "drizzle-orm";
 
@@ -14,7 +15,10 @@ import {
 import { BOOTSTRAP_ADMIN_USERNAME } from "@/shared/bootstrap";
 import {
   normalizeUsername,
+  PASSWORD_MAX_LENGTH_MESSAGE,
+  PASSWORD_MIN_LENGTH_MESSAGE,
   SetupProfileBodySchema,
+  type SetupCredential,
   type SetupProfileBody,
   UpdateProfileBodySchema,
   type UpdateProfileBody,
@@ -39,6 +43,7 @@ type AccountUpdate = {
   name?: string;
   email?: string;
   mustChangeCredentials?: boolean;
+  hasUserSetCredentials?: boolean;
 };
 type ProfileUpdate = Pick<Profile, "username" | "bio" | "avatarMediaId">;
 
@@ -66,6 +71,7 @@ function toCurrentUser(
   profile: Profile,
   avatar?: MediaView | null
 ): CurrentUser {
+  const mustChangeCredentials = row.mustChangeCredentials ?? false;
   return {
     id: row.id,
     name: row.name,
@@ -73,7 +79,9 @@ function toCurrentUser(
     email: row.email,
     emailVerified: row.emailVerified,
     role: (row.role ?? "user") as "admin" | "user",
-    mustChangeCredentials: row.mustChangeCredentials ?? false,
+    mustChangeCredentials,
+    requiresCredentialChange:
+      mustChangeCredentials && !(row.hasUserSetCredentials ?? false),
     bio: profile.bio,
     avatarMediaId: profile.avatarMediaId,
     avatar: avatar ?? null
@@ -145,6 +153,14 @@ function assertUsernameAvailable(username: string, userId: string): void {
   }
 }
 
+// The bootstrap profile may retain its reserved system-owned username.
+function resolveUsername(current: Profile, submitted: string): string {
+  return current.username !== null &&
+    normalizeUsername(submitted) === current.username
+    ? current.username
+    : validateUsernameForAssignment(submitted);
+}
+
 function prepareProfileUpdate(
   current: Profile,
   userId: string,
@@ -153,12 +169,7 @@ function prepareProfileUpdate(
   const update: Partial<ProfileUpdate> = {};
 
   if (body.username !== undefined) {
-    const normalized = normalizeUsername(body.username);
-    // The bootstrap profile may retain its reserved system-owned username.
-    const username =
-      normalized === current.username
-        ? current.username
-        : validateUsernameForAssignment(body.username);
+    const username = resolveUsername(current, body.username);
     assertUsernameAvailable(username, userId);
     update.username = username;
   }
@@ -194,6 +205,9 @@ function updateAccountRecord(
   if (update.name !== undefined) values.name = update.name;
   if (update.mustChangeCredentials !== undefined) {
     values.mustChangeCredentials = update.mustChangeCredentials;
+  }
+  if (update.hasUserSetCredentials !== undefined) {
+    values.hasUserSetCredentials = update.hasUserSetCredentials;
   }
   if (update.email !== undefined) {
     values.email = update.email;
@@ -315,22 +329,83 @@ export async function provisionUser(
   return created;
 }
 
-// Complete onboarding and clear mustChangeCredentials.
-export function completeProfile(
+// Flip hasUserSetCredentials as soon as the user chooses their own credential,
+// outside any later transaction, so a failed profile write can't strand the
+// retry on "replace a credential that was already replaced".
+export function markCredentialsUserSet(userId: string): void {
+  const updatedRows = db
+    .update(user)
+    .set({ hasUserSetCredentials: true })
+    .where(eq(user.id, userId))
+    .returning({ id: user.id })
+    .all();
+  if (updatedRows.length !== 1) throw notFound("User vanished");
+}
+
+function mapChangePasswordError(error: unknown): never {
+  if (isAPIError(error)) {
+    const code = error.body?.code;
+    switch (code) {
+      case "INVALID_PASSWORD":
+        throw badRequest("Current password is incorrect", [
+          { field: "currentPassword", message: "Current password is incorrect" }
+        ]);
+      case "PASSWORD_TOO_SHORT":
+      case "PASSWORD_TOO_LONG":
+        throw badRequest("Invalid new password", [
+          {
+            field: "newPassword",
+            message:
+              code === "PASSWORD_TOO_SHORT"
+                ? PASSWORD_MIN_LENGTH_MESSAGE
+                : PASSWORD_MAX_LENGTH_MESSAGE
+          }
+        ]);
+      case "CREDENTIAL_ACCOUNT_NOT_FOUND":
+        throw badRequest("No password is set on this account yet", [
+          {
+            field: "currentPassword",
+            message: "No password is set on this account yet"
+          }
+        ]);
+    }
+  }
+  throw error;
+}
+
+// Complete onboarding: replace a not-self-chosen credential (if any), then
+// commit profile + clear mustChangeCredentials in one transaction. The
+// credential step runs first and commits nothing on failure, so setup stays
+// retriable; 409 remains "already completed" only.
+export async function completeProfile(
   userId: string,
-  body: SetupProfileBody
-): CurrentUser {
+  body: SetupProfileBody,
+  headers: Headers
+): Promise<CurrentUser> {
   const parsedBody = SetupProfileBodySchema.parse(body);
-  requireProfile(userId);
+  const currentProfile = requireProfile(userId);
   const currentUser = db.select().from(user).where(eq(user.id, userId)).get();
   if (!currentUser) throw notFound("User vanished");
   if (!currentUser.mustChangeCredentials) {
     throw conflict("Profile setup already completed");
   }
+  const requiresCredentialChange =
+    currentUser.mustChangeCredentials && !currentUser.hasUserSetCredentials;
 
-  const username = validateUsernameForAssignment(parsedBody.username);
+  const username = resolveUsername(currentProfile, parsedBody.username);
   assertEmailAvailable(parsedBody.email, userId);
   assertUsernameAvailable(username, userId);
+
+  if (requiresCredentialChange) {
+    await replaceCredential(userId, parsedBody.credential, headers);
+  } else if (parsedBody.credential !== undefined) {
+    throw badRequest("Credentials are already set", [
+      {
+        field: "newPassword",
+        message: "Your password is already set; nothing to change here"
+      }
+    ]);
+  }
 
   try {
     db.transaction(tx => {
@@ -349,6 +424,44 @@ export function completeProfile(
   }
 
   return fetchUser(userId);
+}
+
+async function replaceCredential(
+  userId: string,
+  credential: SetupCredential | undefined,
+  headers: Headers
+): Promise<void> {
+  if (!credential) {
+    throw badRequest("A new password is required to complete setup", [
+      {
+        field: "newPassword",
+        message: "Choose a password to replace the one you were given"
+      }
+    ]);
+  }
+  // A credential the member didn't choose (bootstrap default, provisioned
+  // temp password) must not survive onboarding by being re-entered.
+  if (credential.newPassword === credential.currentPassword) {
+    throw badRequest("New password must differ from the current password", [
+      {
+        field: "newPassword",
+        message: "New password must differ from the current password"
+      }
+    ]);
+  }
+  try {
+    await auth.api.changePassword({
+      body: {
+        currentPassword: credential.currentPassword,
+        newPassword: credential.newPassword,
+        revokeOtherSessions: false
+      },
+      headers
+    });
+  } catch (error) {
+    mapChangePasswordError(error);
+  }
+  markCredentialsUserSet(userId);
 }
 
 // Update editable account/profile fields without changing onboarding state.

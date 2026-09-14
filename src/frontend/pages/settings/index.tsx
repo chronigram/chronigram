@@ -1,11 +1,17 @@
-import { Route } from "react-router";
+import { Navigate, Route } from "react-router";
 
 import { ProtectedRoute } from "@/frontend/components/auth/ProtectedRoute";
 
+import { AdminOutlet } from "./components/AdminOutlet";
+import { InvitesPage } from "./invites/InvitesPage";
 import { SettingsPage } from "./SettingsPage";
 
 export const settingsRoutes = (
   <Route path="/settings" element={<ProtectedRoute />}>
     <Route index element={<SettingsPage />} />
+    <Route path="admin" element={<AdminOutlet />}>
+      <Route index element={<Navigate to=".." />} />
+      <Route path="invites" element={<InvitesPage />} />
+    </Route>
   </Route>
 );

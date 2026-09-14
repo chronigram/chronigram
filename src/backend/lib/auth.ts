@@ -43,6 +43,15 @@ export const auth = betterAuth({
         type: "boolean",
         required: false,
         defaultValue: false
+      },
+      // Flipped by setup/accept-invite when the member chooses their own
+      // credential. While mustChangeCredentials is true, false means the
+      // password is admin-chosen (bootstrap default or temp) and setup
+      // must replace it.
+      hasUserSetCredentials: {
+        type: "boolean",
+        required: false,
+        defaultValue: false
       }
     }
   },
