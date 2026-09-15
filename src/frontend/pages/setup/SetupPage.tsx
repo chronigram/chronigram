@@ -24,6 +24,7 @@ import {
   FieldLabel
 } from "@/frontend/components/ui/field";
 import { Input } from "@/frontend/components/ui/input";
+import { PasswordInput } from "@/frontend/components/ui/password-input";
 import { Textarea } from "@/frontend/components/ui/textarea";
 import { useServerErrors } from "@/frontend/lib/form/useServerErrors";
 import {
@@ -268,10 +269,9 @@ export function SetupPage() {
                         <FieldLabel htmlFor={field.name}>
                           Current password
                         </FieldLabel>
-                        <Input
+                        <PasswordInput
                           {...field}
                           id={field.name}
-                          type="password"
                           autoComplete="current-password"
                           placeholder="The password you signed in with"
                           aria-invalid={fieldState.invalid}
@@ -290,10 +290,9 @@ export function SetupPage() {
                         <FieldLabel htmlFor={field.name}>
                           New password
                         </FieldLabel>
-                        <Input
+                        <PasswordInput
                           {...field}
                           id={field.name}
-                          type="password"
                           autoComplete="new-password"
                           placeholder="At least 8 characters"
                           aria-invalid={fieldState.invalid}
@@ -312,10 +311,9 @@ export function SetupPage() {
                         <FieldLabel htmlFor={field.name}>
                           Confirm new password
                         </FieldLabel>
-                        <Input
+                        <PasswordInput
                           {...field}
                           id={field.name}
-                          type="password"
                           autoComplete="new-password"
                           aria-invalid={fieldState.invalid}
                         />

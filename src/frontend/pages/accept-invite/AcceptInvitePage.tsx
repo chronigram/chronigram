@@ -13,8 +13,8 @@ import {
   CardHeader,
   CardTitle
 } from "@/frontend/components/ui/card";
-import { Input } from "@/frontend/components/ui/input";
 import { Label } from "@/frontend/components/ui/label";
+import { PasswordInput } from "@/frontend/components/ui/password-input";
 import {
   PASSWORD_MIN_LENGTH,
   PASSWORD_MIN_LENGTH_MESSAGE
@@ -74,9 +74,8 @@ export function AcceptInvitePage() {
             <form onSubmit={onSubmit} className="flex flex-col gap-4">
               <div className="flex flex-col gap-2">
                 <Label htmlFor="password">Password</Label>
-                <Input
+                <PasswordInput
                   id="password"
-                  type="password"
                   value={password}
                   onChange={e => setPassword(e.target.value)}
                   required
@@ -87,9 +86,8 @@ export function AcceptInvitePage() {
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="confirm">Confirm password</Label>
-                <Input
+                <PasswordInput
                   id="confirm"
-                  type="password"
                   value={confirm}
                   onChange={e => setConfirm(e.target.value)}
                   required

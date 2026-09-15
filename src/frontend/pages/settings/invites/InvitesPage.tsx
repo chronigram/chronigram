@@ -17,6 +17,7 @@ import {
 } from "@/frontend/components/ui/card";
 import { Input } from "@/frontend/components/ui/input";
 import { Label } from "@/frontend/components/ui/label";
+import { PasswordInput } from "@/frontend/components/ui/password-input";
 import {
   Select,
   SelectContent,
@@ -196,9 +197,8 @@ export function InvitesPage() {
                 <Label htmlFor="invite-password">
                   Temporary password (optional)
                 </Label>
-                <Input
+                <PasswordInput
                   id="invite-password"
-                  type="password"
                   value={form.password}
                   onChange={e => setForm({ ...form, password: e.target.value })}
                   minLength={PASSWORD_MIN_LENGTH}

@@ -8,6 +8,7 @@ import { Button } from "@/frontend/components/ui/button";
 import { Card, CardContent } from "@/frontend/components/ui/card";
 import { Input } from "@/frontend/components/ui/input";
 import { Label } from "@/frontend/components/ui/label";
+import { PasswordInput } from "@/frontend/components/ui/password-input";
 import { isDemo, isDevServer } from "@/frontend/lib/env";
 import { BOOTSTRAP_ADMIN_EMAIL } from "@/shared/bootstrap";
 import { normalizedEmailSchema } from "@/shared/users";
@@ -83,9 +84,8 @@ export function SignInPage() {
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="password">Password</Label>
-              <Input
+              <PasswordInput
                 id="password"
-                type="password"
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 required
