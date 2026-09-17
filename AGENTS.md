@@ -38,6 +38,13 @@ Bun fullstack monorepo. One Elysia server serves both the API and the built SPA.
 - Prefer `Bun.file` over `node:fs`'s readFile/writeFile
 - Bun.$`ls` instead of execa.
 
+## Reuse before you build
+
+These solved problems keep reappearing as page-local reimplementations. Check them first:
+
+- Frontend error text: use `apiErrorMessage(err, fallback)` from `src/frontend/lib/api-error.ts` (plus `isNetworkFailure`/`fetchWithNetworkError`). Never hand-roll Eden `.value` unwrapping in a page or component.
+- Backend errors: throw `notFound()`/`conflict()`/`forbidden()`/`badRequest()` from `src/backend/lib/errors`; the global `onError` serializes them into the `apiError()` contract. Lists use `paginated()`.
+
 ## Testing
 
 Use `bun test` to run tests.

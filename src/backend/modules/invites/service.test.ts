@@ -14,6 +14,7 @@ import {
   createInvite,
   listPendingInvites,
   reissueInvite,
+  removeInvite,
   verifyInvite
 } from "./service";
 
@@ -407,6 +408,115 @@ test("reissueInvite rejects unknown and completed members", async () => {
     expect(thrown?.status).toBe(409);
   } finally {
     cleanupUser(email);
+  }
+});
+
+test("removeInvite deletes a pending member and their tokens", async () => {
+  const email = freshEmail("remove");
+  const result = await createInvite(
+    { name: "Removed Member", email },
+    await adminHeaders()
+  );
+  try {
+    expect(removeInvite(result.user.id)).toEqual({ userId: result.user.id });
+    expect(
+      db.select().from(user).where(eq(user.id, result.user.id)).get()
+    ).toBeUndefined();
+    expect(tokenRowsFor(result.user.id)).toBe(0);
+    expect(() => verifyInvite(result.invite!.token)).toThrow(AppError);
+  } finally {
+    cleanupUser(email);
+  }
+});
+
+test("removeInvite deletes a temp-password member and cascades their credential", async () => {
+  const email = freshEmail("remove-pw");
+  const result = await createInvite(
+    { name: "Removed Password Member", email, password: "temp-pass-123" },
+    await adminHeaders()
+  );
+  try {
+    removeInvite(result.user.id);
+    expect(
+      db.select().from(user).where(eq(user.id, result.user.id)).get()
+    ).toBeUndefined();
+    expect(
+      db.select().from(account).where(eq(account.userId, result.user.id)).all()
+    ).toHaveLength(0);
+    expect(await signInWorks(email, "temp-pass-123")).toBe(false);
+  } finally {
+    cleanupUser(email);
+  }
+});
+
+test("a removed email can be invited again from scratch", async () => {
+  const email = freshEmail("reinvite");
+  const first = await createInvite(
+    { name: "First Invite", email },
+    await adminHeaders()
+  );
+  removeInvite(first.user.id);
+  const second = await createInvite(
+    { name: "Second Invite", email },
+    await adminHeaders()
+  );
+  try {
+    expect(second.user.id).not.toBe(first.user.id);
+    expect(verifyInvite(second.invite!.token).email).toBe(email);
+  } finally {
+    cleanupUser(email);
+  }
+});
+
+test("removeInvite rejects unknown, completed, and accepted members", async () => {
+  let thrown: AppError | undefined;
+  try {
+    removeInvite("no-such-user");
+  } catch (e) {
+    thrown = e as AppError;
+  }
+  expect(thrown?.status).toBe(404);
+
+  const doneEmail = freshEmail("remove-done");
+  const done = await createInvite(
+    { name: "Removed Done", email: doneEmail },
+    await adminHeaders()
+  );
+  try {
+    db.update(user)
+      .set({ mustChangeCredentials: false })
+      .where(eq(user.id, done.user.id))
+      .run();
+    thrown = undefined;
+    try {
+      removeInvite(done.user.id);
+    } catch (e) {
+      thrown = e as AppError;
+    }
+    expect(thrown?.status).toBe(409);
+  } finally {
+    cleanupUser(doneEmail);
+  }
+
+  const acceptedEmail = freshEmail("remove-accepted");
+  const accepted = await createInvite(
+    { name: "Removed Accepted", email: acceptedEmail },
+    await adminHeaders()
+  );
+  await acceptInvite({
+    token: accepted.invite!.token,
+    newPassword: "chosen-pass-456"
+  });
+  try {
+    thrown = undefined;
+    try {
+      removeInvite(accepted.user.id);
+    } catch (e) {
+      thrown = e as AppError;
+    }
+    expect(thrown?.status).toBe(409);
+  } finally {
+    cleanupUser(acceptedEmail);
   }
 });
 

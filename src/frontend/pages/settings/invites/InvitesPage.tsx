@@ -4,10 +4,21 @@ import { z } from "zod";
 
 import { useCreateInvite } from "@/frontend/api/invites/mutation/useCreateInvite";
 import { useReissueInvite } from "@/frontend/api/invites/mutation/useReissueInvite";
+import { useRemoveInvite } from "@/frontend/api/invites/mutation/useRemoveInvite";
 import { usePendingInvites } from "@/frontend/api/invites/query/usePendingInvites";
 import { PageHeader } from "@/frontend/components/layout/PageHeader";
 import { PageLayout } from "@/frontend/components/layout/PageLayout";
-import { Button } from "@/frontend/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle
+} from "@/frontend/components/ui/alert-dialog";
+import { Button, buttonVariants } from "@/frontend/components/ui/button";
 import {
   Card,
   CardContent,
@@ -25,6 +36,7 @@ import {
   SelectTrigger,
   SelectValue
 } from "@/frontend/components/ui/select";
+import { apiErrorMessage } from "@/frontend/lib/api-error";
 import { inviteLink } from "@/frontend/lib/invite-link";
 import { INVITE_TTL_MS } from "@/shared/invites";
 import {
@@ -61,17 +73,11 @@ const blankForm: InviteFormState = {
 
 type IssuedInvite = { token: string; expiresAt: string };
 
-function inviteErrorMessage(error: unknown): string {
-  const body = (
-    error as {
-      value?: {
-        message?: string;
-        violations?: { field: string; message: string }[];
-      };
-    }
-  )?.value;
-  return body?.violations?.[0]?.message ?? body?.message ?? "Inviting failed.";
-}
+type RemovingMember = {
+  userId: string;
+  name: string;
+  email: string;
+};
 
 export function InvitesPage() {
   const [form, setForm] = useState<InviteFormState>(blankForm);
@@ -82,10 +88,12 @@ export function InvitesPage() {
     mode: "link" | "password";
   } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [removing, setRemoving] = useState<RemovingMember | null>(null);
 
   const pending = usePendingInvites();
   const createInvite = useCreateInvite();
   const reissueInvite = useReissueInvite();
+  const removeInvite = useRemoveInvite();
 
   async function onSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -114,7 +122,7 @@ export function InvitesPage() {
       });
       setForm(blankForm);
     } catch (error) {
-      setFormError(inviteErrorMessage(error));
+      setFormError(apiErrorMessage(error, "Inviting failed."));
     }
   }
 
@@ -125,7 +133,18 @@ export function InvitesPage() {
       setIssued(token);
       setIssuedFor({ name, mode: "link" });
     } catch (error) {
-      setFormError(inviteErrorMessage(error));
+      setFormError(apiErrorMessage(error, "Couldn't send a new link."));
+    }
+  }
+
+  // The dialog closes itself on confirm; errors surface through formError
+  // like onResend, and a failed removal keeps the member listed.
+  async function onRemove() {
+    if (!removing) return;
+    try {
+      await removeInvite.mutateAsync(removing.userId);
+    } catch (error) {
+      setFormError(apiErrorMessage(error, "Removing the invite failed."));
     }
   }
 
@@ -139,7 +158,8 @@ export function InvitesPage() {
     }
   }
 
-  const busy = createInvite.isPending || reissueInvite.isPending;
+  const busy =
+    createInvite.isPending || reissueInvite.isPending || removeInvite.isPending;
 
   return (
     <PageLayout header={<PageHeader title="Invites" />} className="max-w-md">
@@ -286,15 +306,33 @@ export function InvitesPage() {
                               ? `Link expires ${new Date(item.expiresAt).toLocaleString()}`
                               : "No active link"}
                       </p>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => onResend(item.userId, item.name)}
-                      >
-                        {item.mode === "link" ? "New link" : "Send link"}
-                      </Button>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => onResend(item.userId, item.name)}
+                        >
+                          {item.mode === "link" ? "New link" : "Send link"}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="text-destructive hover:text-destructive"
+                          disabled={busy}
+                          onClick={() =>
+                            setRemoving({
+                              userId: item.userId,
+                              name: item.name,
+                              email: item.email
+                            })
+                          }
+                        >
+                          Remove
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -306,6 +344,33 @@ export function InvitesPage() {
             )}
           </CardContent>
         </Card>
+
+        <AlertDialog
+          open={removing !== null}
+          onOpenChange={open => {
+            if (!open) setRemoving(null);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Remove {removing?.name}?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This deletes {removing?.name}&rsquo;s account and invite. They
+                can be invited again later.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                className={buttonVariants({ variant: "destructive" })}
+                disabled={removeInvite.isPending}
+                onClick={onRemove}
+              >
+                {removeInvite.isPending ? "Removing…" : "Remove invite"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </PageLayout>
   );

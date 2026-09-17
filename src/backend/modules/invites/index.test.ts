@@ -182,6 +182,73 @@ describe("invite routes", () => {
     cleanupInvited(email);
   });
 
+  test("removing a pending member requires an admin session", async () => {
+    const anonymous = await routeRequest("/api/invites/no-such-user", {
+      method: "DELETE"
+    });
+    expect(anonymous.status).toBe(401);
+
+    const member = await createRouteUser();
+    const memberDelete = await routeRequest("/api/invites/no-such-user", {
+      method: "DELETE",
+      headers: { cookie: member.cookie }
+    });
+    expect(memberDelete.status).toBe(403);
+  });
+
+  test("admins can remove a pending member and their invite link dies", async () => {
+    const adminCookie = await signIn(
+      BOOTSTRAP_ADMIN.email,
+      BOOTSTRAP_ADMIN.password
+    );
+    const email = `route-remove-${crypto.randomUUID()}@example.test`;
+    invitedEmails.add(email);
+
+    const created = await inviteBody({
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        cookie: adminCookie
+      },
+      body: JSON.stringify({ name: "Route Remove", email })
+    });
+    const { user: invited, invite } = (await created.json()) as {
+      user: { id: string };
+      invite: { token: string };
+    };
+
+    const missing = await routeRequest(`/api/invites/${crypto.randomUUID()}`, {
+      method: "DELETE",
+      headers: { cookie: adminCookie }
+    });
+    expect(missing.status).toBe(404);
+
+    const response = await routeRequest(`/api/invites/${invited.id}`, {
+      method: "DELETE",
+      headers: { cookie: adminCookie }
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ userId: invited.id });
+
+    // Gone from the pending list and from the database…
+    const list = await routeRequest("/api/invites", {
+      headers: { cookie: adminCookie }
+    });
+    const listed = (await list.json()) as { items: { email: string }[] };
+    expect(listed.items.find(item => item.email === email)).toBeUndefined();
+    expect(
+      db.select().from(user).where(eq(user.email, email)).get()
+    ).toBeUndefined();
+
+    // …and the link no longer verifies.
+    const verify = await routeRequest(
+      `/api/invites/verify?token=${invite.token}`
+    );
+    expect(verify.status).toBe(404);
+
+    cleanupInvited(email);
+  });
+
   test("accept enforces the password contract", async () => {
     const adminCookie = await signIn(
       BOOTSTRAP_ADMIN.email,

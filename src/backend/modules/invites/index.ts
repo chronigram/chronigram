@@ -12,6 +12,7 @@ import {
   InvitePreviewSchema,
   InviteTokenSchema,
   PendingInviteListSchema,
+  RemoveInviteResultSchema,
   VerifyInviteQuerySchema
 } from "./model";
 import {
@@ -19,6 +20,7 @@ import {
   createInvite,
   listPendingInvites,
   reissueInvite,
+  removeInvite,
   verifyInvite
 } from "./service";
 
@@ -29,11 +31,12 @@ function requireAdmin(session: Session): void {
 }
 
 // /api/invites — member provisioning:
-//   POST /api/invites                  (admin)  provision or re-invite (dual-mode)
-//   GET  /api/invites                  (admin)  pending members
-//   POST /api/invites/:userId/reissue  (admin)  convert (back) to link mode
-//   GET  /api/invites/verify           (public) peek for the accept page
-//   POST /api/invites/accept           (public) consume token + set password
+//   POST   /api/invites                  (admin)  provision or re-invite (dual-mode)
+//   GET    /api/invites                  (admin)  pending members
+//   POST   /api/invites/:userId/reissue  (admin)  convert (back) to link mode
+//   DELETE /api/invites/:userId          (admin)  remove a pending member
+//   GET    /api/invites/verify           (public) peek for the accept page
+//   POST   /api/invites/accept           (public) consume token + set password
 export const invitesModule = new Elysia({ prefix: "/invites" })
   .use(authMacro)
   .post(
@@ -68,6 +71,17 @@ export const invitesModule = new Elysia({ prefix: "/invites" })
     {
       auth: true,
       response: { 200: InviteTokenSchema }
+    }
+  )
+  .delete(
+    "/:userId",
+    ({ session, params, status }) => {
+      requireAdmin(session);
+      return status(200, removeInvite(params.userId));
+    },
+    {
+      auth: true,
+      response: { 200: RemoveInviteResultSchema }
     }
   )
   .get(

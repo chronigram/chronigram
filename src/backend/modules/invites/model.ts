@@ -77,3 +77,8 @@ export type AcceptInviteBody = z.infer<typeof AcceptInviteBodySchema>;
 export const AcceptInviteResultSchema = z.object({
   email: z.string()
 });
+
+export const RemoveInviteResultSchema = z.object({
+  userId: z.string()
+});
+export type RemoveInviteResult = z.infer<typeof RemoveInviteResultSchema>;

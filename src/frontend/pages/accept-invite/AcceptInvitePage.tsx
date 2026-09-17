@@ -31,6 +31,10 @@ export function AcceptInvitePage() {
   const [confirm, setConfirm] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
 
+  const checking = Boolean(token) && isPending;
+  const invalid =
+    !checking && (!token || Boolean(error) || preview === undefined);
+
   async function onSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     setFormError(null);
@@ -54,18 +58,20 @@ export function AcceptInvitePage() {
   return (
     <PageLayout centered className="max-w-sm">
       <Card className="w-full">
-        <CardHeader>
-          <CardTitle>You&rsquo;re invited</CardTitle>
-          <CardDescription>
-            {preview
-              ? `Set a password for ${preview.email} to finish joining.`
-              : "Set your password to finish joining."}
-          </CardDescription>
-        </CardHeader>
+        {!invalid && (
+          <CardHeader>
+            <CardTitle>You&rsquo;re invited</CardTitle>
+            <CardDescription>
+              {preview
+                ? `Set a password for ${preview.email} to finish joining.`
+                : "Set your password to finish joining."}
+            </CardDescription>
+          </CardHeader>
+        )}
         <CardContent>
-          {isPending && token ? (
+          {checking ? (
             <p className="text-sm text-muted-foreground">Checking invite…</p>
-          ) : !token || error || !preview ? (
+          ) : invalid ? (
             <p role="alert" className="text-sm text-destructive">
               This invite link is invalid, expired, or already used. Ask an
               admin to send you a new one.

@@ -23,7 +23,8 @@ import {
   type CreateInviteResult,
   type InvitePreview,
   type InviteTokenView,
-  type PendingInvite
+  type PendingInvite,
+  type RemoveInviteResult
 } from "./model";
 
 // An invite IS a pre-issued password-reset token: same security object
@@ -177,6 +178,21 @@ function convertToLinkMode(target: UserRow): InviteTokenView {
       .run();
   }
   return mintInviteToken(target.id);
+}
+
+// Cascades clear the rest; tokens carry no FK. Hard delete
+export function removeInvite(userId: string): RemoveInviteResult {
+  const target = db.select().from(user).where(eq(user.id, userId)).get();
+  if (!target) throw notFound("Member not found");
+  if (!target.mustChangeCredentials) {
+    throw conflict("This member already completed setup");
+  }
+  if (target.hasUserSetCredentials ?? false) {
+    throw conflict("This member already set their password");
+  }
+  revokeInviteTokens(target.id);
+  db.delete(user).where(eq(user.id, target.id)).run();
+  return { userId: target.id };
 }
 
 export function listPendingInvites(): Paginated<PendingInvite> {
