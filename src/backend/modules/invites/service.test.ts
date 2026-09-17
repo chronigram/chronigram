@@ -6,6 +6,7 @@ import { auth } from "@/backend/lib/auth";
 import { BOOTSTRAP_ADMIN } from "@/backend/lib/bootstrap";
 import { db } from "@/backend/lib/db";
 import { AppError } from "@/backend/lib/errors";
+import { bootstrapAdminId } from "@/backend/tests/helpers";
 import { signIn } from "@/backend/tests/route-harness";
 import { INVITE_TTL_MS } from "@/shared/invites";
 
@@ -427,6 +428,46 @@ test("removeInvite deletes a pending member and their tokens", async () => {
   } finally {
     cleanupUser(email);
   }
+});
+
+test("removeInvite refuses the bootstrap admin", () => {
+  const id = bootstrapAdminId();
+  let thrown: AppError | undefined;
+  try {
+    removeInvite(id);
+  } catch (e) {
+    thrown = e as AppError;
+  }
+  expect(thrown?.status).toBe(409);
+  expect(
+    db.select({ id: user.id }).from(user).where(eq(user.id, id)).get()
+  ).toBeDefined();
+});
+
+test("reissueInvite refuses the bootstrap admin and keeps their credential", () => {
+  const id = bootstrapAdminId();
+  let thrown: AppError | undefined;
+  try {
+    reissueInvite(id);
+  } catch (e) {
+    thrown = e as AppError;
+  }
+  expect(thrown?.status).toBe(409);
+  expect(
+    db
+      .select({ id: account.id })
+      .from(account)
+      .where(and(eq(account.userId, id), eq(account.providerId, "credential")))
+      .get()
+  ).toBeDefined();
+  expect(tokenRowsFor(id)).toBe(0);
+});
+
+test("listPendingInvites excludes the bootstrap admin", () => {
+  const items = listPendingInvites().items;
+  expect(
+    items.find(invite => invite.userId === bootstrapAdminId())
+  ).toBeUndefined();
 });
 
 test("removeInvite deletes a temp-password member and cascades their credential", async () => {

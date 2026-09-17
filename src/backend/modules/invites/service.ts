@@ -163,6 +163,11 @@ export async function createInvite(
 export function reissueInvite(userId: string): InviteTokenView {
   const target = db.select().from(user).where(eq(user.id, userId)).get();
   if (!target) throw notFound("Member not found");
+  if (target.isBootstrap) {
+    // Link conversion would delete the only credential; an expired token
+    // then strands the account, whose row still blocks the admin123 reseed.
+    throw conflict("The bootstrap admin can't be re-invited");
+  }
   if (!target.mustChangeCredentials) {
     throw conflict("This member already completed setup");
   }
@@ -184,6 +189,9 @@ function convertToLinkMode(target: UserRow): InviteTokenView {
 export function removeInvite(userId: string): RemoveInviteResult {
   const target = db.select().from(user).where(eq(user.id, userId)).get();
   if (!target) throw notFound("Member not found");
+  if (target.isBootstrap) {
+    throw conflict("The bootstrap admin can't be removed");
+  }
   if (!target.mustChangeCredentials) {
     throw conflict("This member already completed setup");
   }
@@ -206,7 +214,9 @@ export function listPendingInvites(): Paginated<PendingInvite> {
         eq(verification.value, user.id)
       )
     )
-    .where(eq(user.mustChangeCredentials, true))
+    .where(
+      and(eq(user.mustChangeCredentials, true), eq(user.isBootstrap, false))
+    )
     .orderBy(asc(user.createdAt))
     .all();
 
