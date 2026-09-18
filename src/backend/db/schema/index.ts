@@ -17,6 +17,8 @@ import {
   text
 } from "drizzle-orm/sqlite-core";
 
+import type { MediaVariant } from "@/shared/media";
+
 // Import `user` as a local binding so domain tables can FK to it; the
 // generated auth.ts also exports it for the rest of the app via the `export *`
 // below.
@@ -133,10 +135,7 @@ export const comments = sqliteTable(
 
 // Generated WebP variant storage keys, keyed by variant name. The original
 // bytes are addressed by media.path; this holds only the derived variants.
-export interface MediaVariants {
-  thumb: string;
-  small: string;
-}
+export type MediaVariants = Record<MediaVariant, string>;
 
 export type Media = typeof media.$inferSelect;
 export type Profile = typeof profiles.$inferSelect;

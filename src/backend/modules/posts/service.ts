@@ -17,7 +17,12 @@ import { getUserSummaries } from "@/backend/modules/users/service";
 import { normalizeUsername } from "@/shared/users";
 
 import { DEFAULT_PAGE_SIZE } from "./constants";
-import type { CreatePostBody, PostDetailView, PostView } from "./model";
+import type {
+  CreatePostBody,
+  PostDetailView,
+  PostView,
+  TimelineItemView
+} from "./model";
 
 function toPostView(post: Post, cover: Media, mediaCount: number): PostView {
   return {
@@ -27,6 +32,27 @@ function toPostView(post: Post, cover: Media, mediaCount: number): PostView {
     mediaCount,
     cover: toMediaView(cover)
   };
+}
+
+function coversByPostId(
+  postIds: string[]
+): Map<string, { cover: Media; count: number }> {
+  const covers = new Map<string, { cover: Media; count: number }>();
+  if (postIds.length === 0) return covers;
+
+  const linked = db
+    .select({ postId: postMedia.postId, media })
+    .from(postMedia)
+    .innerJoin(media, eq(media.id, postMedia.mediaId))
+    .where(inArray(postMedia.postId, postIds))
+    .orderBy(asc(postMedia.postId), asc(postMedia.position))
+    .all();
+  for (const row of linked) {
+    const entry = covers.get(row.postId);
+    if (entry) entry.count += 1;
+    else covers.set(row.postId, { cover: row.media, count: 1 });
+  }
+  return covers;
 }
 
 export function getPost(postId: string): PostDetailView {
@@ -135,32 +161,65 @@ export function listPostsByAuthor(
       .where(eq(posts.authorId, author.userId))
       .get()?.value ?? 0;
 
-  const coverByPost = new Map<string, { cover: Media; count: number }>();
-  if (page.length > 0) {
-    const linked = db
-      .select({ postId: postMedia.postId, media })
-      .from(postMedia)
-      .innerJoin(media, eq(media.id, postMedia.mediaId))
-      .where(
-        inArray(
-          postMedia.postId,
-          page.map(post => post.id)
-        )
-      )
-      .orderBy(asc(postMedia.postId), asc(postMedia.position))
-      .all();
-    for (const row of linked) {
-      const entry = coverByPost.get(row.postId);
-      if (entry) entry.count += 1;
-      else coverByPost.set(row.postId, { cover: row.media, count: 1 });
-    }
-  }
+  const coverByPost = coversByPostId(page.map(post => post.id));
 
   // Posts whose media are gone (cascade) have no cover and can't fill the
   // schema — skip rather than fail the whole grid.
   const items = page.flatMap(post => {
     const entry = coverByPost.get(post.id);
     return entry ? [toPostView(post, entry.cover, entry.count)] : [];
+  });
+
+  return paginated(items, {
+    total,
+    ...(hasMore && page.length > 0
+      ? {
+          nextCursor: encodeKeysetCursor(
+            page[page.length - 1]!.createdAt,
+            page[page.length - 1]!.id
+          )
+        }
+      : {})
+  });
+}
+
+export function listTimeline(
+  opts: { cursor?: string; limit?: number } = {}
+): Paginated<TimelineItemView> {
+  const limit = opts.limit ?? DEFAULT_PAGE_SIZE;
+
+  let keyset;
+  if (opts.cursor) {
+    const cursor = decodeKeysetCursor(opts.cursor);
+    const createdAt = new Date(cursor.c * 1000);
+    keyset = or(
+      lt(posts.createdAt, createdAt),
+      and(eq(posts.createdAt, createdAt), lt(posts.id, cursor.i))
+    );
+  }
+
+  // Fetch limit+1 as a next-page probe.
+  const rows = db
+    .select()
+    .from(posts)
+    .where(keyset)
+    .orderBy(desc(posts.createdAt), desc(posts.id))
+    .limit(limit + 1)
+    .all();
+  const hasMore = rows.length > limit;
+  const page = hasMore ? rows.slice(0, limit) : rows;
+
+  const total = db.select({ value: count() }).from(posts).get()?.value ?? 0;
+
+  const coverByPost = coversByPostId(page.map(post => post.id));
+  const authors = getUserSummaries(page.map(post => post.authorId));
+
+  const items = page.flatMap(post => {
+    const entry = coverByPost.get(post.id);
+    const author = authors.get(post.authorId);
+    return entry && author
+      ? [{ ...toPostView(post, entry.cover, entry.count), author }]
+      : [];
   });
 
   return paginated(items, {

@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { asc, eq } from "drizzle-orm";
 
-import { postMedia, posts, profiles, user } from "@/backend/db/schema";
+import { media, postMedia, posts, profiles, user } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 import { AppError } from "@/backend/lib/errors";
 import {
@@ -12,9 +12,20 @@ import {
 import { CAPTION_MESSAGE } from "@/shared/posts";
 
 import { CreatePostBodySchema } from "./model";
-import { createPost, getPost, listPostsByAuthor } from "./service";
+import {
+  createPost,
+  getPost,
+  listPostsByAuthor,
+  listTimeline
+} from "./service";
 
-const HANDLES = ["postauthor", "postother", "griduser"];
+const HANDLES = [
+  "postauthor",
+  "postother",
+  "griduser",
+  "feeduser",
+  "feedother"
+];
 
 afterAll(() => {
   // User deletes cascade posts, post_media and their uploads.
@@ -288,5 +299,104 @@ test("listPostsByAuthor throws for unknown authors and malformed cursors", () =>
     }
   } finally {
     deleteUsersWithUsername("griduser");
+  }
+});
+
+// Timeline fixtures are dated in 2027: the feed lists every post in the shared
+// test DB, and future-dated rows always sort ahead of anything else present.
+test("listTimeline interleaves all members newest-first with covers, authors and totals", () => {
+  const firstId = insertTestUser("feeduser");
+  const secondId = insertTestUser("feedother");
+  const m1 = insertOwnedMedia(firstId);
+  const m2 = insertOwnedMedia(secondId);
+  const totalBefore = listTimeline({ limit: 1 }).total;
+  const base = new Date("2027-01-01T00:00:00Z").getTime();
+  const oldest = insertDatedPost(firstId, new Date(base), [m2]);
+  const middle = insertDatedPost(secondId, new Date(base + 1000), [m2]);
+  const newest = insertDatedPost(firstId, new Date(base + 2000), [m1, m2]);
+
+  try {
+    const page = listTimeline({ limit: 3 });
+    expect(page.items.map(item => item.id)).toEqual([newest, middle, oldest]);
+    expect(page.total).toBe(totalBefore + 3);
+    expect(page.items[0]).toMatchObject({
+      mediaCount: 2,
+      cover: { id: m1 },
+      author: { id: firstId, username: "feeduser" }
+    });
+    expect(page.items[1]).toMatchObject({
+      mediaCount: 1,
+      cover: { id: m2 },
+      author: { id: secondId, username: "feedother" }
+    });
+  } finally {
+    deleteUsersWithUsername("feeduser");
+    deleteUsersWithUsername("feedother");
+  }
+});
+
+test("listTimeline chains cursor pages until exhausted without repeats", () => {
+  const authorId = insertTestUser("feeduser");
+  const m1 = insertOwnedMedia(authorId);
+  const base = new Date("2027-01-01T00:00:00Z").getTime();
+  const oldest = insertDatedPost(authorId, new Date(base), [m1]);
+  const middle = insertDatedPost(authorId, new Date(base + 1000), [m1]);
+  const newest = insertDatedPost(authorId, new Date(base + 2000), [m1]);
+
+  try {
+    const seen: string[] = [];
+    const firstPage = listTimeline({ limit: 2 });
+    seen.push(...firstPage.items.map(item => item.id));
+    let cursor = firstPage.nextCursor;
+    for (let guard = 0; cursor && guard < 50; guard += 1) {
+      const page = listTimeline({ limit: 2, cursor });
+      seen.push(...page.items.map(item => item.id));
+      cursor = page.nextCursor;
+    }
+    expect(cursor).toBeUndefined();
+    expect(new Set(seen).size).toBe(seen.length);
+    expect(seen).toContain(newest);
+    expect(seen).toContain(middle);
+    expect(seen).toContain(oldest);
+  } finally {
+    deleteUsersWithUsername("feeduser");
+  }
+});
+
+test("listTimeline breaks createdAt ties by id descending", () => {
+  const authorId = insertTestUser("feeduser");
+  const m1 = insertOwnedMedia(authorId);
+  const at = new Date("2027-02-01T00:00:00Z");
+  const a = insertDatedPost(authorId, at, [m1]);
+  const b = insertDatedPost(authorId, at, [m1]);
+  const expected = [a, b].sort((x, y) => (x > y ? -1 : 1));
+
+  try {
+    const mine = listTimeline({ limit: 2 }).items.map(item => item.id);
+    expect(mine).toEqual(expected);
+  } finally {
+    deleteUsersWithUsername("feeduser");
+  }
+});
+
+test("listTimeline skips a post whose media are gone and throws for malformed cursors", () => {
+  const authorId = insertTestUser("feeduser");
+  const m1 = insertOwnedMedia(authorId);
+  const m2 = insertOwnedMedia(authorId);
+  const base = new Date("2027-01-01T00:00:00Z").getTime();
+  const doomed = insertDatedPost(authorId, new Date(base + 1000), [m2]);
+  const survivor = insertDatedPost(authorId, new Date(base), [m1]);
+  db.delete(media).where(eq(media.id, m2)).run();
+
+  try {
+    const page = listTimeline({ limit: 2 });
+    expect(page.items.map(item => item.id)).toEqual([survivor]);
+    expect(page.items.map(item => item.id)).not.toContain(doomed);
+
+    for (const cursor of ["!!!", "not-base64url-json", "e30="]) {
+      expect(expectAppError(() => listTimeline({ cursor })).status).toBe(400);
+    }
+  } finally {
+    deleteUsersWithUsername("feeduser");
   }
 });

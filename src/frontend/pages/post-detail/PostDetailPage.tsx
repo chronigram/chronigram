@@ -14,8 +14,9 @@ import {
 import { Button } from "@/frontend/components/ui/button";
 import { Skeleton } from "@/frontend/components/ui/skeleton";
 import { useInView } from "@/frontend/hooks/useInView";
+import { formatRelativeTime } from "@/frontend/lib/date";
 import { mediaUrl } from "@/frontend/lib/media";
-import { formatRelativeTime, initials } from "@/frontend/lib/string";
+import { initials } from "@/frontend/lib/string";
 
 import { CommentComposer } from "./components/CommentComposer";
 import { CommentList } from "./components/CommentList";

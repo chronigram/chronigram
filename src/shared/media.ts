@@ -11,3 +11,10 @@ export const IMAGE_FILE_MESSAGE =
   "File must be a JPEG, PNG, WebP, or AVIF image up to 25 MB";
 
 export const ACCEPTED_IMAGE_TYPES_ACCEPT = ACCEPTED_IMAGE_TYPES.join(",");
+
+export const MEDIA_VARIANTS = ["thumb", "small"] as const;
+export type MediaVariant = (typeof MEDIA_VARIANTS)[number];
+export const MEDIA_VARIANT_EDGES = {
+  thumb: 300,
+  small: 800
+} as const satisfies Record<MediaVariant, number>;

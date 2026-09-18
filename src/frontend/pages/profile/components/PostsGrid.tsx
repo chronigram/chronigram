@@ -2,11 +2,10 @@ import { ImageOff } from "lucide-react";
 import { Link } from "react-router";
 
 import { useAuthorPosts } from "@/frontend/api/posts/query/useAuthorPosts";
+import { PostCover } from "@/frontend/components/media/PostCover";
 import { Button } from "@/frontend/components/ui/button";
 import { Skeleton } from "@/frontend/components/ui/skeleton";
 import { useInfiniteScroll } from "@/frontend/hooks/useInfiniteScroll";
-
-import { GridImage } from "./GridImage";
 
 export function PostsGrid({
   username,
@@ -46,7 +45,12 @@ export function PostsGrid({
         <>
           <div className="grid grid-cols-3 gap-1 sm:gap-2">
             {tiles.map(post => (
-              <GridImage key={post.id} post={post} />
+              <PostCover
+                key={post.id}
+                post={post}
+                shape="square"
+                variant="thumb"
+              />
             ))}
           </div>
           <div ref={sentinelRef} aria-hidden="true" className="h-px" />

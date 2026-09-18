@@ -9,8 +9,9 @@ import {
 } from "@/frontend/components/ui/avatar";
 import { Button } from "@/frontend/components/ui/button";
 import { useInfiniteScroll } from "@/frontend/hooks/useInfiniteScroll";
+import { formatRelativeTime } from "@/frontend/lib/date";
 import { mediaUrl } from "@/frontend/lib/media";
-import { formatRelativeTime, initials } from "@/frontend/lib/string";
+import { initials } from "@/frontend/lib/string";
 
 export function CommentList({ postId }: { postId: string }) {
   const comments = usePostComments(postId);

@@ -8,14 +8,22 @@ import {
   GetPostParamsSchema,
   ListPostsQuerySchema,
   PostDetailSchema,
-  PostSchema
+  PostSchema,
+  TimelineItemSchema,
+  TimelineQuerySchema
 } from "./model";
-import { createPost, getPost, listPostsByAuthor } from "./service";
+import {
+  createPost,
+  getPost,
+  listPostsByAuthor,
+  listTimeline
+} from "./service";
 
 // /api/posts — the post surface:
-//   POST /api/posts     → link owned uploads into a new post
-//   GET  /api/posts     → cursor-paginated posts by author (profile grid)
-//   GET  /api/posts/:id → full detail (media, author) for /p/:postId
+//   POST /api/posts          → link owned uploads into a new post
+//   GET  /api/posts          → cursor-paginated posts by author (profile grid)
+//   GET  /api/posts/timeline → cursor-paginated all-member feed (home)
+//   GET  /api/posts/:id      → full detail (media, author) for /p/:postId
 export const postsModule = new Elysia({ prefix: "/posts" })
   .use(authMacro)
   .post(
@@ -39,6 +47,15 @@ export const postsModule = new Elysia({ prefix: "/posts" })
       auth: true,
       query: ListPostsQuerySchema,
       response: paginatedSchema(PostSchema)
+    }
+  )
+  .get(
+    "/timeline",
+    ({ query }) => listTimeline({ cursor: query.cursor, limit: query.limit }),
+    {
+      auth: true,
+      query: TimelineQuerySchema,
+      response: paginatedSchema(TimelineItemSchema)
     }
   )
   .get("/:id", ({ params }) => getPost(params.id), {

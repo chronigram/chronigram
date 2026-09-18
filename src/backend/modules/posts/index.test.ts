@@ -217,3 +217,88 @@ describe("GET /api/posts", () => {
     expect(badLimit.status).toBe(422);
   });
 });
+
+describe("GET /api/posts/timeline", () => {
+  test("requires a session", async () => {
+    const response = await routeRequest("/api/posts/timeline");
+    expect(response.status).toBe(401);
+  });
+
+  test("lists every member's posts with author summaries", async () => {
+    const first = await createRouteUser();
+    const second = await createRouteUser();
+    const firstMedia = insertOwnedMedia(first.id);
+    const secondMediaA = insertOwnedMedia(second.id);
+    const secondMediaB = insertOwnedMedia(second.id);
+    const firstPost = createPost(first.id, {
+      caption: "feed one",
+      mediaIds: [firstMedia]
+    });
+    const secondPost = createPost(second.id, {
+      caption: "feed two",
+      mediaIds: [secondMediaA, secondMediaB]
+    });
+
+    const response = await routeRequest("/api/posts/timeline", {
+      headers: { cookie: first.cookie }
+    });
+
+    // A 200 here also proves /timeline isn't captured by the /:id route.
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      items: {
+        id: string;
+        caption: string;
+        author: { username: string };
+      }[];
+      total: number;
+    };
+    const mine = body.items.filter(item =>
+      [firstPost.id, secondPost.id].includes(item.id)
+    );
+    expect(mine).toHaveLength(2);
+    expect(body.total).toBeGreaterThanOrEqual(2);
+    expect(mine.find(item => item.id === firstPost.id)).toMatchObject({
+      caption: "feed one",
+      author: { username: first.username }
+    });
+    expect(mine.find(item => item.id === secondPost.id)).toMatchObject({
+      caption: "feed two",
+      author: { username: second.username }
+    });
+  });
+
+  test("chains cursor pages without repeats until exhausted", async () => {
+    const author = await createRouteUser();
+    const mediaId = insertOwnedMedia(author.id);
+    // Created within the same second, so ordering falls to the id tiebreaker —
+    // assert page chaining, not caption order.
+    const created = [
+      createPost(author.id, { caption: "t1", mediaIds: [mediaId] }),
+      createPost(author.id, { caption: "t2", mediaIds: [mediaId] }),
+      createPost(author.id, { caption: "t3", mediaIds: [mediaId] })
+    ].map(view => view.id);
+
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    let pages = 0;
+    do {
+      const path = `/api/posts/timeline?limit=2${cursor ? `&cursor=${cursor}` : ""}`;
+      const response = await routeRequest(path, {
+        headers: { cookie: author.cookie }
+      });
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as {
+        items: { id: string }[];
+        nextCursor?: string;
+      };
+      seen.push(...body.items.map(item => item.id));
+      cursor = body.nextCursor;
+      pages += 1;
+    } while (cursor && pages < 50);
+
+    expect(cursor).toBeUndefined();
+    expect(new Set(seen).size).toBe(seen.length);
+    for (const id of created) expect(seen).toContain(id);
+  });
+});

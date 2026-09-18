@@ -52,3 +52,11 @@ export const ListPostsQuerySchema = paginationQuery().extend({
   author: z.string().min(1)
 });
 export type ListPostsQuery = z.infer<typeof ListPostsQuerySchema>;
+
+export const TimelineItemSchema = PostSchema.extend({
+  author: UserSummarySchema
+});
+export type TimelineItemView = z.infer<typeof TimelineItemSchema>;
+
+export const TimelineQuerySchema = paginationQuery();
+export type TimelineQuery = z.infer<typeof TimelineQuerySchema>;

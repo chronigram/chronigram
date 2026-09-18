@@ -1,9 +1,11 @@
 import { Settings, UserPlus, Users } from "lucide-react";
 import { Link } from "react-router";
 
+import { signOut } from "@/frontend/api/auth";
 import { useUser } from "@/frontend/api/users/query/useUser";
 import { PageHeader } from "@/frontend/components/layout/PageHeader";
 import { PageLayout } from "@/frontend/components/layout/PageLayout";
+import { Button } from "@/frontend/components/ui/button";
 
 export function SettingsPage() {
   const { data: user } = useUser();
@@ -45,6 +47,13 @@ export function SettingsPage() {
         <p className="text-sm text-muted-foreground">
           App settings are coming soon.
         </p>
+        <Button
+          variant="secondary"
+          className="w-full"
+          onClick={() => signOut()}
+        >
+          Sign out
+        </Button>
       </section>
     </PageLayout>
   );

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { MEDIA_VARIANTS, type MediaVariant } from "@/shared/media";
+
 import {
   ACCEPTED_IMAGE_TYPES,
   IMAGE_FILE_MESSAGE,
@@ -18,10 +20,11 @@ export function extForMime(mime: AcceptedImageType): string {
   return EXT_BY_MIME[mime];
 }
 
-const variantsSchema = z.object({
-  thumb: z.string(),
-  small: z.string()
-});
+const variantsSchema = z.object(
+  Object.fromEntries(
+    MEDIA_VARIANTS.map(v => [v, z.string()] as const)
+  ) as Record<MediaVariant, z.ZodString>
+);
 
 export const MediaSchema = z.object({
   id: z.string(),

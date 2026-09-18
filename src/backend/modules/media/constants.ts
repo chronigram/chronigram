@@ -1,3 +1,5 @@
+import { MEDIA_VARIANT_EDGES, type MediaVariant } from "@/shared/media";
+
 export {
   ACCEPTED_IMAGE_TYPES,
   IMAGE_FILE_MESSAGE,
@@ -11,6 +13,6 @@ export const MEDIA_CACHE_CONTROL = "private, max-age=0, must-revalidate";
 export const MAX_PIXELS = 4096 * 4096;
 
 export const VARIANTS = {
-  thumb: { edge: 300, quality: 80 },
-  small: { edge: 800, quality: 82 }
-} as const;
+  thumb: { edge: MEDIA_VARIANT_EDGES.thumb, quality: 80 },
+  small: { edge: MEDIA_VARIANT_EDGES.small, quality: 82 }
+} as const satisfies Record<MediaVariant, { edge: number; quality: number }>;
