@@ -1,11 +1,19 @@
 import { expect, test } from "bun:test";
 import { and, eq, like } from "drizzle-orm";
 
-import { account, user, verification } from "@/backend/db/schema";
+import {
+  account,
+  posts,
+  profiles,
+  user,
+  verification
+} from "@/backend/db/schema";
 import { auth } from "@/backend/lib/auth";
 import { BOOTSTRAP_ADMIN } from "@/backend/lib/bootstrap";
 import { db } from "@/backend/lib/db";
 import { AppError } from "@/backend/lib/errors";
+import { resetMemberPassword } from "@/backend/modules/members/service";
+import { completeProfile } from "@/backend/modules/users/service";
 import { bootstrapAdminId } from "@/backend/tests/helpers";
 import { signIn } from "@/backend/tests/route-harness";
 import { INVITE_TTL_MS } from "@/shared/invites";
@@ -50,6 +58,22 @@ function tokenRowsFor(userId: string): number {
 
 function freshEmail(tag: string): string {
   return `invite-${tag}-${crypto.randomUUID()}@example.test`;
+}
+
+function freshUsername(prefix: string): string {
+  return `${prefix}${crypto.randomUUID().replaceAll("-", "").slice(0, 10)}`;
+}
+
+// Onboarded = /setup completed: username chosen, credential self-chosen.
+function markOnboarded(userId: string, username: string): void {
+  db.update(profiles)
+    .set({ username })
+    .where(eq(profiles.userId, userId))
+    .run();
+  db.update(user)
+    .set({ mustChangeCredentials: false, hasUserSetCredentials: true })
+    .where(eq(user.id, userId))
+    .run();
 }
 
 test("createInvite in link mode provisions a credential-less member with a token", async () => {
@@ -240,15 +264,12 @@ test("reissue never deletes a credential the member chose themselves", async () 
 
 test("createInvite rejects an onboarded email with a conflict", async () => {
   const email = freshEmail("done");
-  await createInvite(
+  const result = await createInvite(
     { name: "Done Member", email, password: "temp-pass-123" },
     await adminHeaders()
   );
   try {
-    db.update(user)
-      .set({ mustChangeCredentials: false })
-      .where(eq(user.email, email))
-      .run();
+    markOnboarded(result.user.id, freshUsername("done"));
     await expect(
       createInvite({ name: "Done Member", email }, await adminHeaders())
     ).rejects.toMatchObject({ status: 409 });
@@ -396,10 +417,7 @@ test("reissueInvite rejects unknown and completed members", async () => {
   try {
     expect(() => reissueInvite("no-such-user")).toThrow(AppError);
 
-    db.update(user)
-      .set({ mustChangeCredentials: false })
-      .where(eq(user.id, result.user.id))
-      .run();
+    markOnboarded(result.user.id, freshUsername("reissue"));
     let thrown: AppError | undefined;
     try {
       reissueInvite(result.user.id);
@@ -524,10 +542,7 @@ test("removeInvite rejects unknown, completed, and accepted members", async () =
     await adminHeaders()
   );
   try {
-    db.update(user)
-      .set({ mustChangeCredentials: false })
-      .where(eq(user.id, done.user.id))
-      .run();
+    markOnboarded(done.user.id, freshUsername("removedone"));
     thrown = undefined;
     try {
       removeInvite(done.user.id);
@@ -565,3 +580,92 @@ function rowMustChange(userId: string): boolean | null | undefined {
   return db.select().from(user).where(eq(user.id, userId)).get()
     ?.mustChangeCredentials;
 }
+
+// Regression: an admin reset re-arms mustChangeCredentials and clears
+// hasUserSetCredentials, which used to make the onboarded member look like a
+// fresh invitee — listed, password-strippable via reissue, and hard-deletable
+// via removeInvite (cascading away their content).
+test("an admin-reset onboarded member stays off the invite surface", async () => {
+  const email = freshEmail("reset");
+  const username = freshUsername("reset");
+  const invited = await createInvite(
+    { name: "Reset Member", email, password: "temp-pass-123" },
+    await adminHeaders()
+  );
+  const id = invited.user.id;
+
+  // Real onboarding: sign in with the temp password, choose own at /setup.
+  const memberCookie = await signIn(email, "temp-pass-123");
+  await completeProfile(
+    id,
+    {
+      name: "Reset Member",
+      email,
+      username,
+      credential: {
+        currentPassword: "temp-pass-123",
+        newPassword: "own-pass-456"
+      }
+    },
+    new Headers({ cookie: memberCookie })
+  );
+
+  const postId = crypto.randomUUID();
+  db.insert(posts)
+    .values({ id: postId, authorId: id, caption: "must survive" })
+    .run();
+
+  try {
+    await resetMemberPassword(
+      id,
+      { password: "admin-temp-789" },
+      await adminHeaders()
+    );
+
+    // Mid-reset flags look invitee-shaped, but the username says onboarded.
+    const row = db.select().from(user).where(eq(user.id, id)).get();
+    expect(row?.mustChangeCredentials).toBe(true);
+    expect(row?.hasUserSetCredentials).toBe(false);
+
+    expect(
+      listPendingInvites().items.find(invite => invite.userId === id)
+    ).toBeUndefined();
+
+    let thrown: AppError | undefined;
+    try {
+      reissueInvite(id);
+    } catch (e) {
+      thrown = e as AppError;
+    }
+    expect(thrown?.status).toBe(409);
+
+    thrown = undefined;
+    try {
+      removeInvite(id);
+    } catch (e) {
+      thrown = e as AppError;
+    }
+    expect(thrown?.status).toBe(409);
+
+    // Nothing was destroyed: member, credential, and content all survive.
+    expect(db.select().from(user).where(eq(user.id, id)).get()).toBeDefined();
+    expect(
+      db
+        .select({ id: account.id })
+        .from(account)
+        .where(
+          and(eq(account.userId, id), eq(account.providerId, "credential"))
+        )
+        .all()
+    ).toHaveLength(1);
+    expect(
+      db.select({ id: posts.id }).from(posts).where(eq(posts.id, postId)).all()
+    ).toHaveLength(1);
+
+    await expect(
+      createInvite({ name: "Reset Member", email }, await adminHeaders())
+    ).rejects.toMatchObject({ status: 409 });
+  } finally {
+    cleanupUser(email);
+  }
+});

@@ -7,6 +7,7 @@ import { ErrorCode } from "@/shared/errors";
 import { normalizedEmailSchema } from "@/shared/users";
 
 import { auth, type Session } from "./auth";
+import { forbidden } from "./errors";
 import { apiError } from "./responses";
 
 const AdminCreateUserBodySchema = z
@@ -20,6 +21,12 @@ const AdminCreateUserBodySchema = z
 
 export function sessionIsAdmin(session: Session): boolean {
   return session.user.role?.split(",").includes("admin") ?? false;
+}
+
+export function requireAdmin(session: Session): void {
+  if (!sessionIsAdmin(session)) {
+    throw forbidden("Admin role required");
+  }
 }
 
 // Returns null (not throw) on no/invalid cookie — don't "fix" the try/catch.
@@ -39,7 +46,7 @@ export async function resolveSession(
 
 // `.mount` over `.all`: Elysia consumes the body to build context, so Better
 // Auth's later request.json() would throw "Body already used".
-// sign-up must register before .mount so the router shadows it with 403.
+// sign-up and the /admin/* catch-all must register before .mount
 export const authPlugin = new Elysia({ name: "auth", prefix: "/auth" })
   .all("/sign-up/*", ({ status }) =>
     status(
@@ -97,6 +104,19 @@ export const authPlugin = new Elysia({ name: "auth", prefix: "/auth" })
       }
     },
     { body: AdminCreateUserBodySchema }
+  )
+  // Every other Better Auth admin endpoint (set-role, ban-user, remove-user,
+  // impersonate-user, …) bypasses the members module's guards — including the
+  // bootstrap admin's immortality — so close the whole surface. Unconditional
+  // 403, like the sign-up shadow: no session resolution for a dead surface.
+  .all("/admin/*", ({ status }) =>
+    status(
+      403,
+      apiError(
+        ErrorCode.FORBIDDEN,
+        "This surface is closed. Manage members via /api/members and /api/invites."
+      )
+    )
   )
   .mount(auth.handler);
 

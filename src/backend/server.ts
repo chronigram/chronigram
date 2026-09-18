@@ -16,6 +16,7 @@ import { installSignalHandlers, runShutdownHooks } from "./lib/shutdown";
 import { commentsModule } from "./modules/comments";
 import { invitesModule } from "./modules/invites";
 import { mediaModule, mediaServeModule } from "./modules/media";
+import { membersModule } from "./modules/members";
 import { postsModule } from "./modules/posts";
 import { usersModule } from "./modules/users";
 import index from "../../public/index.html";
@@ -26,6 +27,7 @@ const api = new Elysia({ prefix: "/api" })
   .use(authPlugin)
   .use(usersModule)
   .use(invitesModule)
+  .use(membersModule)
   .use(mediaModule)
   .use(postsModule)
   .use(commentsModule);

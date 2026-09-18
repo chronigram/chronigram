@@ -1,4 +1,4 @@
-import { Settings, UserPlus } from "lucide-react";
+import { Settings, UserPlus, Users } from "lucide-react";
 import { Link } from "react-router";
 
 import { useUser } from "@/frontend/api/users/query/useUser";
@@ -14,6 +14,20 @@ export function SettingsPage() {
         <div className="flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
           <Settings aria-hidden="true" className="size-6" />
         </div>
+        {user?.role === "admin" && (
+          <Link
+            to="admin/members"
+            className="flex w-full items-center gap-3 rounded-lg border p-4 text-left transition-colors hover:bg-muted/50"
+          >
+            <Users aria-hidden="true" className="size-5 text-primary" />
+            <span>
+              <span className="block text-sm font-medium">Members</span>
+              <span className="block text-xs text-muted-foreground">
+                Manage roles and reset passwords
+              </span>
+            </span>
+          </Link>
+        )}
         {user?.role === "admin" && (
           <Link
             to="admin/invites"

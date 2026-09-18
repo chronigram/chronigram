@@ -329,6 +329,10 @@ export async function provisionUser(
   return created;
 }
 
+export function isOnboarded(username: string | null): boolean {
+  return username !== null;
+}
+
 // Flip hasUserSetCredentials as soon as the user chooses their own credential,
 // outside any later transaction, so a failed profile write can't strand the
 // retry on "replace a credential that was already replaced".

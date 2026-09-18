@@ -35,14 +35,10 @@ export type InviteTokenView = z.infer<typeof InviteTokenSchema>;
 
 export const CreateInviteResultSchema = z.object({
   user: InvitedUserSchema,
-  // Present iff link mode.
   invite: InviteTokenSchema.optional()
 });
 export type CreateInviteResult = z.infer<typeof CreateInviteResultSchema>;
 
-// Pending = mustChangeCredentials && !hasUserSetCredentials. Mode says how the
-// admin chose to onboard them; a link-mode row without expiresAt means the
-// token is gone (expired and cleaned up) and only a reissue will help.
 export const PendingInviteSchema = z.object({
   userId: z.string(),
   name: z.string(),

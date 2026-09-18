@@ -1,13 +1,14 @@
 import { isAPIError } from "better-auth/api";
-import { and, asc, eq, like } from "drizzle-orm";
+import { and, asc, eq, isNull, like } from "drizzle-orm";
 
-import { account, user, verification } from "@/backend/db/schema";
+import { account, profiles, user, verification } from "@/backend/db/schema";
 import { auth } from "@/backend/lib/auth";
 import { db } from "@/backend/lib/db";
 import { badRequest, conflict, notFound } from "@/backend/lib/errors";
 import type { Paginated } from "@/backend/lib/responses";
 import { paginated } from "@/backend/lib/responses";
 import {
+  isOnboarded,
   markCredentialsUserSet,
   provisionUser
 } from "@/backend/modules/users/service";
@@ -42,9 +43,6 @@ function toInvitedUser(row: Pick<UserRow, "id" | "name" | "email">) {
   return { id: row.id, name: row.name, email: row.email };
 }
 
-// A pending member never signed in, so their profile is admin-authored: the
-// submitted name/role are authoritative on re-invite (and this is the only
-// role editor). Omitted role keeps the stored one.
 function applyProfile(target: UserRow, input: CreateInviteBody): UserRow {
   const changes = {
     name: input.name,
@@ -54,7 +52,7 @@ function applyProfile(target: UserRow, input: CreateInviteBody): UserRow {
   return { ...target, ...changes };
 }
 
-function revokeInviteTokens(userId: string): void {
+export function revokeInviteTokens(userId: string): void {
   db.delete(verification)
     .where(
       and(
@@ -63,6 +61,19 @@ function revokeInviteTokens(userId: string): void {
       )
     )
     .run();
+}
+
+function fetchUserWithUsername(
+  userId: string
+): { user: UserRow; username: string | null } | null {
+  return (
+    db
+      .select({ user, username: profiles.username })
+      .from(user)
+      .leftJoin(profiles, eq(profiles.userId, user.id))
+      .where(eq(user.id, userId))
+      .get() ?? null
+  );
 }
 
 function mintInviteToken(userId: string): InviteTokenView {
@@ -110,36 +121,37 @@ function hasCredentialAccount(userId: string): boolean {
   return row !== undefined;
 }
 
-// Provision or re-invite. A pending email (mustChangeCredentials, credential
-// not yet self-chosen) is re-invited — name/role are re-applied and mode
-// switches per the password field; an onboarded email is a 409.
 export async function createInvite(
   input: CreateInviteBody,
   headers: Headers
 ): Promise<CreateInviteResult> {
   const existing = db
-    .select()
+    .select({ user, username: profiles.username })
     .from(user)
+    .leftJoin(profiles, eq(profiles.userId, user.id))
     .where(eq(user.email, input.email))
     .get();
 
   if (existing) {
-    if (!existing.mustChangeCredentials) {
+    if (
+      !existing.user.mustChangeCredentials ||
+      isOnboarded(existing.username)
+    ) {
       throw conflict("Email in use", [
         { field: "email", message: "A member with this email already exists" }
       ]);
     }
 
-    const reinvited = applyProfile(existing, input);
+    const reinvited = applyProfile(existing.user, input);
 
     if (input.password === undefined) {
-      const invite = convertToLinkMode(existing);
+      const invite = convertToLinkMode(existing.user);
       return { user: toInvitedUser(reinvited), invite };
     }
 
-    revokeInviteTokens(existing.id);
+    revokeInviteTokens(existing.user.id);
     await auth.api.setUserPassword({
-      body: { userId: existing.id, newPassword: input.password },
+      body: { userId: existing.user.id, newPassword: input.password },
       headers
     });
     return { user: toInvitedUser(reinvited) };
@@ -161,14 +173,15 @@ export async function createInvite(
 }
 
 export function reissueInvite(userId: string): InviteTokenView {
-  const target = db.select().from(user).where(eq(user.id, userId)).get();
-  if (!target) throw notFound("Member not found");
+  const found = fetchUserWithUsername(userId);
+  if (!found) throw notFound("Member not found");
+  const target = found.user;
   if (target.isBootstrap) {
     // Link conversion would delete the only credential; an expired token
     // then strands the account, whose row still blocks the admin123 reseed.
     throw conflict("The bootstrap admin can't be re-invited");
   }
-  if (!target.mustChangeCredentials) {
+  if (isOnboarded(found.username) || !target.mustChangeCredentials) {
     throw conflict("This member already completed setup");
   }
   return convertToLinkMode(target);
@@ -187,12 +200,13 @@ function convertToLinkMode(target: UserRow): InviteTokenView {
 
 // Cascades clear the rest; tokens carry no FK. Hard delete
 export function removeInvite(userId: string): RemoveInviteResult {
-  const target = db.select().from(user).where(eq(user.id, userId)).get();
-  if (!target) throw notFound("Member not found");
+  const found = fetchUserWithUsername(userId);
+  if (!found) throw notFound("Member not found");
+  const target = found.user;
   if (target.isBootstrap) {
     throw conflict("The bootstrap admin can't be removed");
   }
-  if (!target.mustChangeCredentials) {
+  if (isOnboarded(found.username) || !target.mustChangeCredentials) {
     throw conflict("This member already completed setup");
   }
   if (target.hasUserSetCredentials ?? false) {
@@ -214,8 +228,13 @@ export function listPendingInvites(): Paginated<PendingInvite> {
         eq(verification.value, user.id)
       )
     )
+    .leftJoin(profiles, eq(profiles.userId, user.id))
     .where(
-      and(eq(user.mustChangeCredentials, true), eq(user.isBootstrap, false))
+      and(
+        eq(user.mustChangeCredentials, true),
+        eq(user.isBootstrap, false),
+        isNull(profiles.username)
+      )
     )
     .orderBy(asc(user.createdAt))
     .all();

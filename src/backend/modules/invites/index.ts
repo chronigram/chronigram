@@ -1,8 +1,6 @@
 import { Elysia } from "elysia";
 
-import type { Session } from "@/backend/lib/auth";
-import { authMacro, sessionIsAdmin } from "@/backend/lib/auth-plugin";
-import { forbidden } from "@/backend/lib/errors";
+import { authMacro, requireAdmin } from "@/backend/lib/auth-plugin";
 
 import {
   AcceptInviteBodySchema,
@@ -23,12 +21,6 @@ import {
   removeInvite,
   verifyInvite
 } from "./service";
-
-function requireAdmin(session: Session): void {
-  if (!sessionIsAdmin(session)) {
-    throw forbidden("Admin role required");
-  }
-}
 
 // /api/invites — member provisioning:
 //   POST   /api/invites                  (admin)  provision or re-invite (dual-mode)
