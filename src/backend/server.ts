@@ -18,6 +18,7 @@ import { invitesModule } from "./modules/invites";
 import { mediaModule, mediaServeModule } from "./modules/media";
 import { membersModule } from "./modules/members";
 import { postsModule } from "./modules/posts";
+import { searchModule } from "./modules/search";
 import { usersModule } from "./modules/users";
 import index from "../../public/index.html";
 
@@ -30,7 +31,8 @@ const api = new Elysia({ prefix: "/api" })
   .use(membersModule)
   .use(mediaModule)
   .use(postsModule)
-  .use(commentsModule);
+  .use(commentsModule)
+  .use(searchModule);
 
 export const app = new Elysia()
   // context: true propagates a requestId onto every log record for the request.
