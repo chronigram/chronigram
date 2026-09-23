@@ -18,6 +18,7 @@ import { normalizedEmailSchema, normalizeUsername } from "@/shared/users";
 
 import {
   completeProfile,
+  getCurrentUser,
   getUserSummaries,
   getUserByUsername,
   provisionUser,
@@ -727,5 +728,17 @@ test("completeProfile lets a member retain a reserved system-owned username", as
   } finally {
     deleteUsersWithUsername("setup");
     deleteUsersWithUsername("setupkeep");
+  }
+});
+
+test("getCurrentUser normalizes comma-separated roles such as 'user,admin' to 'admin'", async () => {
+  const { id } = await provisionSetupUser("multiroleuser");
+  db.update(user).set({ role: "user,admin" }).where(eq(user.id, id)).run();
+
+  try {
+    const current = getCurrentUser(id);
+    expect(current.role).toBe("admin");
+  } finally {
+    deleteUsersWithUsername("multiroleuser");
   }
 });

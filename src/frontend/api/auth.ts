@@ -3,6 +3,7 @@ import { createAuthClient } from "better-auth/react";
 
 import type { auth } from "@/backend/lib/auth";
 import { apiBaseURL } from "@/frontend/lib/env";
+import { normalizeUserRole } from "@/shared/users";
 
 const baseURL = apiBaseURL;
 
@@ -12,6 +13,10 @@ export const authClient = createAuthClient({
 });
 
 export const { useSession, signIn, signOut, changePassword } = authClient;
+
+export function userIsAdmin(user?: { role?: string | null } | null): boolean {
+  return normalizeUserRole(user?.role) === "admin";
+}
 
 type SessionAtomValue = {
   data: { user: { id: string } } | null;

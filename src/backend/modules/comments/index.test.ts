@@ -1,5 +1,8 @@
 import { afterAll, describe, expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 
+import { user } from "@/backend/db/schema";
+import { db } from "@/backend/lib/db";
 import { insertOwnedMedia } from "@/backend/tests/helpers";
 import {
   cleanupRouteUsers,
@@ -71,6 +74,35 @@ describe("POST /api/comments", () => {
     });
     expect(response.status).toBe(404);
   });
+
+  test("creates a reply and returns the threaded shape", async () => {
+    const author = await createRouteUser();
+    const mediaId = insertOwnedMedia(author.id);
+    const post = createPost(author.id, { caption: "", mediaIds: [mediaId] });
+
+    const root = createComment(author.id, { postId: post.id, body: "root" });
+
+    const response = await routeRequest("/api/comments", {
+      method: "POST",
+      headers: { cookie: author.cookie, "content-type": "application/json" },
+      body: JSON.stringify({
+        postId: post.id,
+        parentId: root.id,
+        body: "my reply"
+      })
+    });
+
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({
+      body: "my reply",
+      parentId: root.id,
+      replyToId: null,
+      deletedAt: null,
+      replyCount: 0,
+      replies: [],
+      author: { username: author.username }
+    });
+  });
 });
 
 describe("GET /api/comments", () => {
@@ -128,5 +160,77 @@ describe("GET /api/comments", () => {
       { headers: { cookie: author.cookie } }
     );
     expect(badLimit.status).toBe(422);
+  });
+});
+
+describe("DELETE /api/comments/:commentId", () => {
+  test("requires a session", async () => {
+    const response = await routeRequest("/api/comments/some-id", {
+      method: "DELETE"
+    });
+    expect(response.status).toBe(401);
+  });
+
+  test("returns 404 for an unknown comment", async () => {
+    const user = await createRouteUser();
+    const response = await routeRequest("/api/comments/non-existent-id", {
+      method: "DELETE",
+      headers: { cookie: user.cookie }
+    });
+    expect(response.status).toBe(404);
+  });
+
+  test("returns 403 for a non-author non-admin member", async () => {
+    const author = await createRouteUser();
+    const otherUser = await createRouteUser();
+    const mediaId = insertOwnedMedia(author.id);
+    const post = createPost(author.id, { caption: "", mediaIds: [mediaId] });
+    const comment = createComment(author.id, {
+      postId: post.id,
+      body: "hello"
+    });
+
+    const response = await routeRequest(`/api/comments/${comment.id}`, {
+      method: "DELETE",
+      headers: { cookie: otherUser.cookie }
+    });
+    expect(response.status).toBe(403);
+  });
+
+  test("author can delete their comment (200)", async () => {
+    const author = await createRouteUser();
+    const mediaId = insertOwnedMedia(author.id);
+    const post = createPost(author.id, { caption: "", mediaIds: [mediaId] });
+    const comment = createComment(author.id, {
+      postId: post.id,
+      body: "delete me"
+    });
+
+    const response = await routeRequest(`/api/comments/${comment.id}`, {
+      method: "DELETE",
+      headers: { cookie: author.cookie }
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ commentId: comment.id });
+  });
+
+  test("admin can delete another member's comment (200)", async () => {
+    const author = await createRouteUser();
+    const admin = await createRouteUser();
+    db.update(user).set({ role: "admin" }).where(eq(user.id, admin.id)).run();
+
+    const mediaId = insertOwnedMedia(author.id);
+    const post = createPost(author.id, { caption: "", mediaIds: [mediaId] });
+    const comment = createComment(author.id, {
+      postId: post.id,
+      body: "admin delete"
+    });
+
+    const response = await routeRequest(`/api/comments/${comment.id}`, {
+      method: "DELETE",
+      headers: { cookie: admin.cookie }
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ commentId: comment.id });
   });
 });

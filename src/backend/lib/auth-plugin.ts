@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { createInvite } from "@/backend/modules/invites/service";
 import { ErrorCode } from "@/shared/errors";
-import { normalizedEmailSchema } from "@/shared/users";
+import { normalizedEmailSchema, normalizeUserRole } from "@/shared/users";
 
 import { auth, type Session } from "./auth";
 import { forbidden } from "./errors";
@@ -20,7 +20,7 @@ const AdminCreateUserBodySchema = z
   .strict();
 
 export function sessionIsAdmin(session: Session): boolean {
-  return session.user.role?.split(",").includes("admin") ?? false;
+  return normalizeUserRole(session.user.role) === "admin";
 }
 
 export function requireAdmin(session: Session): void {

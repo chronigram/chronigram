@@ -15,6 +15,7 @@ import {
 import { BOOTSTRAP_ADMIN_USERNAME } from "@/shared/bootstrap";
 import {
   normalizeUsername,
+  normalizeUserRole,
   PASSWORD_MAX_LENGTH_MESSAGE,
   PASSWORD_MIN_LENGTH_MESSAGE,
   SetupProfileBodySchema,
@@ -78,7 +79,7 @@ function toCurrentUser(
     username: profile.username,
     email: row.email,
     emailVerified: row.emailVerified,
-    role: (row.role ?? "user") as "admin" | "user",
+    role: normalizeUserRole(row.role),
     mustChangeCredentials,
     requiresCredentialChange:
       mustChangeCredentials && !(row.hasUserSetCredentials ?? false),

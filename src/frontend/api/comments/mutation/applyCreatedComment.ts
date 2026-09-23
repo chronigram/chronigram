@@ -17,6 +17,28 @@ export function prependComment(
   };
 }
 
+export function prependReply(
+  data: InfiniteData<Paginated<CommentView>>,
+  reply: CommentView
+): { data: InfiniteData<Paginated<CommentView>>; found: boolean } {
+  let found = false;
+  const pages = data.pages.map(page => ({
+    ...page,
+    items: page.items.map(root => {
+      if (root.id === reply.parentId) {
+        found = true;
+        return {
+          ...root,
+          replyCount: root.replyCount + 1,
+          replies: [reply, ...root.replies]
+        };
+      }
+      return root;
+    })
+  }));
+  return { data: { ...data, pages }, found };
+}
+
 export function applyCreatedComment(
   qc: QueryClient,
   queryKey: readonly ["comments", "post", string],
@@ -24,9 +46,19 @@ export function applyCreatedComment(
 ): void {
   const existing =
     qc.getQueryData<InfiniteData<Paginated<CommentView>>>(queryKey);
-  if (existing) {
+  if (!existing) {
+    qc.invalidateQueries({ queryKey });
+    return;
+  }
+
+  if (comment.parentId === null) {
     qc.setQueryData(queryKey, prependComment(existing, comment));
   } else {
-    qc.invalidateQueries({ queryKey });
+    const { data, found } = prependReply(existing, comment);
+    if (found) {
+      qc.setQueryData(queryKey, data);
+    } else {
+      qc.invalidateQueries({ queryKey });
+    }
   }
 }

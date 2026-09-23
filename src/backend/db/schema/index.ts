@@ -14,7 +14,8 @@ import {
   integer,
   primaryKey,
   sqliteTable,
-  text
+  text,
+  type AnySQLiteColumn
 } from "drizzle-orm/sqlite-core";
 
 import type { MediaVariant } from "@/shared/media";
@@ -125,12 +126,25 @@ export const comments = sqliteTable(
     authorId: text("author_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    parentId: text("parent_id").references((): AnySQLiteColumn => comments.id, {
+      onDelete: "cascade"
+    }),
+    replyToId: text("reply_to_id").references(
+      (): AnySQLiteColumn => comments.id,
+      {
+        onDelete: "set null"
+      }
+    ),
     body: text("body").notNull(),
+    deletedAt: integer("deleted_at", { mode: "timestamp" }),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
       .default(sql`(unixepoch())`)
   },
-  t => [index("comments_post_created_idx").on(t.postId, t.createdAt)]
+  t => [
+    index("comments_post_created_idx").on(t.postId, t.createdAt),
+    index("comments_parent_idx").on(t.parentId, t.createdAt)
+  ]
 );
 
 // Generated WebP variant storage keys, keyed by variant name. The original

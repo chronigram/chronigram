@@ -18,7 +18,10 @@ import { formatRelativeTime } from "@/frontend/lib/date";
 import { mediaUrl } from "@/frontend/lib/media";
 import { initials } from "@/frontend/lib/string";
 
-import { CommentComposer } from "./components/CommentComposer";
+import {
+  CommentComposer,
+  type ReplyTarget
+} from "./components/CommentComposer";
 import { CommentList } from "./components/CommentList";
 import { MediaCarousel } from "./components/MediaCarousel";
 import { PostedCommentsAck } from "./components/PostedCommentsAck";
@@ -27,6 +30,8 @@ export function PostDetailPage() {
   const { postId = "" } = useParams();
   const { data: post, isPending, error, refetch } = usePostDetail(postId);
 
+  const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
+  const [scrollToReplyId, setScrollToReplyId] = useState<string | null>(null);
   const [unacked, setUnacked] = useState<CommentView[]>([]);
   const [topSentinelRef, topInView] = useInView<HTMLDivElement>();
   const topEl = useRef<HTMLDivElement | null>(null);
@@ -40,9 +45,22 @@ export function PostDetailPage() {
   );
 
   function handlePosted(comment: CommentView) {
+    if (comment.parentId) {
+      setScrollToReplyId(comment.id);
+      return;
+    }
     if (topInView) return;
     setUnacked(prev => [...prev, comment]);
   }
+
+  useEffect(() => {
+    if (!scrollToReplyId) return;
+    const el = document.querySelector(`[data-comment-id="${scrollToReplyId}"]`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      setScrollToReplyId(null);
+    }
+  }, [scrollToReplyId]);
 
   useEffect(() => {
     if (topInView) {
@@ -131,12 +149,17 @@ export function PostDetailPage() {
 
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 scrollbar-none [&::-webkit-scrollbar]:hidden">
             <div ref={setTopSentinel} aria-hidden="true" className="h-px" />
-            <CommentList postId={post.id} />
+            <CommentList postId={post.id} onReply={setReplyTarget} />
           </div>
 
           <div className="px-4 py-3">
             <PostedCommentsAck comments={unacked} onViewAtTop={viewAtTop} />
-            <CommentComposer postId={post.id} onPosted={handlePosted} />
+            <CommentComposer
+              postId={post.id}
+              replyTarget={replyTarget}
+              onClearReply={() => setReplyTarget(null)}
+              onPosted={handlePosted}
+            />
           </div>
         </div>
       </article>

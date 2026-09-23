@@ -72,3 +72,9 @@ export type SetupProfileBody = z.output<typeof SetupProfileBodySchema>;
 export type SetupCredential = z.output<typeof setupCredentialSchema>;
 export type UpdateProfileBodyInput = z.input<typeof UpdateProfileBodySchema>;
 export type UpdateProfileBody = z.output<typeof UpdateProfileBodySchema>;
+
+export type UserRole = "admin" | "user";
+
+export function normalizeUserRole(role?: string | null): UserRole {
+  return role?.split(",").includes("admin") ? "admin" : "user";
+}

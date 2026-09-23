@@ -10,6 +10,7 @@ import { paginated } from "@/backend/lib/responses";
 import { revokeInviteTokens } from "@/backend/modules/invites/service";
 import { isOnboarded } from "@/backend/modules/users/service";
 import {
+  normalizeUserRole,
   PASSWORD_MAX_LENGTH_MESSAGE,
   PASSWORD_MIN_LENGTH_MESSAGE
 } from "@/shared/users";
@@ -26,7 +27,7 @@ type UserRow = typeof user.$inferSelect;
 type MemberRow = { user: UserRow; username: string | null };
 
 function memberRole(row: Pick<UserRow, "role">): MemberRole {
-  return row.role?.split(",").includes("admin") ? "admin" : "user";
+  return normalizeUserRole(row.role);
 }
 
 function memberStatus(
@@ -75,7 +76,7 @@ function countOtherAdmins(excludeUserId: string): number {
   return rows.filter(
     row =>
       row.id !== excludeUserId &&
-      row.role?.split(",").includes("admin") &&
+      normalizeUserRole(row.role) === "admin" &&
       memberStatus(row, row.username) !== "pending"
   ).length;
 }

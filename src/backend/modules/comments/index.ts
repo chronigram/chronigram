@@ -1,18 +1,20 @@
 import { Elysia } from "elysia";
 
-import { authMacro } from "@/backend/lib/auth-plugin";
+import { authMacro, sessionIsAdmin } from "@/backend/lib/auth-plugin";
 import { paginatedSchema } from "@/backend/lib/responses";
 
 import {
   CommentSchema,
   CreateCommentBodySchema,
+  DeleteCommentResultSchema,
   ListCommentsQuerySchema
 } from "./model";
-import { createComment, listComments } from "./service";
+import { createComment, deleteComment, listComments } from "./service";
 
 // /api/comments — the comment surface:
-//   POST /api/comments  → comment on a post
-//   GET  /api/comments  → cursor-paginated comments for a post
+//   POST   /api/comments             → comment on a post
+//   GET    /api/comments             → cursor-paginated comments for a post
+//   DELETE /api/comments/:commentId  → delete a comment or reply
 export const commentsModule = new Elysia({ prefix: "/comments" })
   .use(authMacro)
   .post(
@@ -36,5 +38,20 @@ export const commentsModule = new Elysia({ prefix: "/comments" })
       auth: true,
       query: ListCommentsQuerySchema,
       response: paginatedSchema(CommentSchema)
+    }
+  )
+  .delete(
+    "/:commentId",
+    ({ session, params, status }) =>
+      status(
+        200,
+        deleteComment(
+          { id: session.user.id, isAdmin: sessionIsAdmin(session) },
+          params.commentId
+        )
+      ),
+    {
+      auth: true,
+      response: { 200: DeleteCommentResultSchema }
     }
   );
