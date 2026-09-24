@@ -1,2 +1,2 @@
-bunx tsc -b --noEmit
+bun run typecheck
 bun lint-staged

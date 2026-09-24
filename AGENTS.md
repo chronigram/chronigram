@@ -13,8 +13,9 @@ Bun fullstack monorepo. One Elysia server serves both the API and the built SPA.
 │   └── modules/<feature>/     # index.ts routes · service.ts logic · model.ts schemas
 ├── frontend/
 │   ├── frontend.tsx           # React root (QueryClientProvider)
-│   ├── pages/<feature>/       # page + its <Route> fragment (incl. guard)
-│   ├── api/                   # Eden Treaty client + TanStack Query hooks
+│   ├── pages/<feature>/       # page + its <Route> fragment (incl. guard) · components/ · hooks/
+│   ├── api/                   # Eden Treaty client + TanStack Query data hooks
+│   ├── hooks/                 # hooks shared across pages
 │   └── components/ui/         # shadcn/ui primitives
 └── shared/                    # contracts shared by backend and frontend
 ```
@@ -25,6 +26,9 @@ Bun fullstack monorepo. One Elysia server serves both the API and the built SPA.
 - Infer Zod types from their canonical schemas with `z.infer`, or with explicit `z.input` and `z.output` when transforms change the type. Do not maintain parallel handwritten request or response types.
 - Frontend talks to the backend through Eden Treaty, typed from the backend's exported `App`.
 - Each `pages/<feature>/index.tsx` owns its route **and** its guard (e.g. `ProtectedRoute`, `AuthenticationRoute`); `Navigation.tsx` only aggregates the fragments. To add a page: create `pages/<feature>/`, export a `<feature>Routes` fragment, and spread it into `<Routes>` in `Navigation.tsx`.
+- Frontend hooks are layered by scope: data hooks (TanStack Query over Eden) live in `src/frontend/api/<domain>/query|mutation/`, hooks shared across pages in `src/frontend/hooks/`, and page-local interaction hooks in `src/frontend/pages/<feature>/hooks/`.
+- Extract a page-local hook when a page or component accumulates non-UI orchestration — multi-step interaction state, effects, cache choreography. Markup, early returns, and colocated skeletons stay in the component. Don't wrap for wrapping's sake: an api-layer data hook whose results feed only rendering is called directly in the component; fold queries into the page-local hook only when their results feed logic (sentinel wiring, derivations, mutations sharing the same id) and return a view model.
+- Hook extractions are behavior-identical moves: the hook is called unconditionally before any early return, hook order is preserved, and pure helpers worth testing are exported next to their hook. Reference implementations: `usePostDetailActions` and `useCommentList` in `src/frontend/pages/post-detail/hooks/`.
 - Errors funnel through one global `onError` into the `apiError()` contract; lists use `paginated()`.
 - Entry point: `bun --hot src/backend/server.ts` (dev), `NODE_ENV=production bun src/backend/server.ts` (prod).
 
