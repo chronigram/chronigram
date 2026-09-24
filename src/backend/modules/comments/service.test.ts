@@ -10,7 +10,12 @@ import {
   insertTestUser
 } from "@/backend/tests/helpers";
 
-import { createComment, deleteComment, listComments } from "./service";
+import {
+  createComment,
+  deleteComment,
+  listComments,
+  listReplies
+} from "./service";
 import { createPost } from "../posts/service";
 
 const HANDLES = [
@@ -67,7 +72,6 @@ test("createComment stores the body with the resolved author", () => {
     expect(view.replyToId).toBeNull();
     expect(view.deletedAt).toBeNull();
     expect(view.replyCount).toBe(0);
-    expect(view.replies).toEqual([]);
     expect(typeof view.createdAt).toBe("string");
   } finally {
     deleteUsersWithUsername("commentauthor");
@@ -190,44 +194,24 @@ test("listComments pages newest-first with totals, authors, and replies", () => 
   const base = new Date("2026-01-01T00:00:00Z").getTime();
 
   const rootOld = insertDatedComment(post.id, authorId, new Date(base));
-  const replyOld1 = insertDatedComment(
-    post.id,
-    readerId,
-    new Date(base + 1000),
-    rootOld
-  );
-  const replyOld2 = insertDatedComment(
-    post.id,
-    authorId,
-    new Date(base + 2000),
-    rootOld
-  );
+  insertDatedComment(post.id, readerId, new Date(base + 1000), rootOld);
+  insertDatedComment(post.id, authorId, new Date(base + 2000), rootOld);
 
   const rootNew = insertDatedComment(post.id, readerId, new Date(base + 10000));
-  const replyNew1 = insertDatedComment(
-    post.id,
-    readerId,
-    new Date(base + 11000),
-    rootNew
-  );
+  insertDatedComment(post.id, readerId, new Date(base + 11000), rootNew);
 
   try {
     const list = listComments(post.id);
     expect(list.total).toBe(2); // Roots only
     expect(list.items.map(item => item.id)).toEqual([rootNew, rootOld]);
 
-    // Check replies on rootNew
+    // Check replyCount on rootNew
     const itemNew = list.items[0]!;
     expect(itemNew.replyCount).toBe(1);
-    expect(itemNew.replies.map(r => r.id)).toEqual([replyNew1]);
-    expect(itemNew.replies[0]!.author.id).toBe(readerId);
 
-    // Check replies on rootOld (newest-first)
+    // Check replyCount on rootOld
     const itemOld = list.items[1]!;
     expect(itemOld.replyCount).toBe(2);
-    expect(itemOld.replies.map(r => r.id)).toEqual([replyOld2, replyOld1]);
-    expect(itemOld.replies[0]!.author.id).toBe(authorId);
-    expect(itemOld.replies[1]!.author.id).toBe(readerId);
   } finally {
     deleteUsersWithUsername("commentauthor");
     deleteUsersWithUsername("commentreader");
@@ -242,12 +226,7 @@ test("listComments cursors page roots, never stranding replies", () => {
   const base = new Date("2026-01-01T00:00:00Z").getTime();
 
   const oldestRoot = insertDatedComment(post.id, readerId, new Date(base));
-  const replyOldest = insertDatedComment(
-    post.id,
-    authorId,
-    new Date(base + 100),
-    oldestRoot
-  );
+  insertDatedComment(post.id, authorId, new Date(base + 100), oldestRoot);
   const middleRoot = insertDatedComment(
     post.id,
     authorId,
@@ -272,7 +251,6 @@ test("listComments cursors page roots, never stranding replies", () => {
       cursor: firstPage.nextCursor
     });
     expect(secondPage.items.map(item => item.id)).toEqual([oldestRoot]);
-    expect(secondPage.items[0]!.replies.map(r => r.id)).toEqual([replyOldest]);
     expect(secondPage.total).toBe(3);
     expect(secondPage.nextCursor).toBeUndefined();
   } finally {
@@ -291,7 +269,7 @@ test("listComments lists tombstoned root with deletedAt and replies intact", () 
       postId: post.id,
       body: "initial root"
     });
-    const reply = createComment(authorId, {
+    createComment(authorId, {
       postId: post.id,
       parentId: root.id,
       body: "a reply"
@@ -306,8 +284,6 @@ test("listComments lists tombstoned root with deletedAt and replies intact", () 
     expect(list.items[0]!.body).toBe("");
     expect(list.items[0]!.deletedAt).not.toBeNull();
     expect(list.items[0]!.replyCount).toBe(1);
-    expect(list.items[0]!.replies[0]!.id).toBe(reply.id);
-    expect(list.items[0]!.replies[0]!.body).toBe("a reply");
   } finally {
     deleteUsersWithUsername("commentauthor");
   }
@@ -512,5 +488,90 @@ test("tombstone GC: fresh reply keeps tombstoned thread alive", () => {
   } finally {
     deleteUsersWithUsername("commentauthor");
     deleteUsersWithUsername("commentreader");
+  }
+});
+
+test("listReplies pages a thread oldest->newest with total, authors, and forward cursor chaining", () => {
+  const authorId = insertTestUser("commentauthor");
+  const readerId = insertTestUser("commentreader");
+  const mediaId = insertOwnedMedia(authorId);
+  const post = createPost(authorId, { caption: "", mediaIds: [mediaId] });
+  const base = new Date("2026-01-01T00:00:00Z").getTime();
+
+  const root = insertDatedComment(post.id, authorId, new Date(base));
+  const replyIds: string[] = [];
+  for (let i = 1; i <= 5; i++) {
+    const user = i % 2 === 0 ? readerId : authorId;
+    replyIds.push(
+      insertDatedComment(post.id, user, new Date(base + i * 1000), root)
+    );
+  }
+
+  try {
+    // Page 1: limit 2
+    const page1 = listReplies(root, { limit: 2 });
+    expect(page1.total).toBe(5);
+    expect(page1.items.map(r => r.id)).toEqual(replyIds.slice(0, 2));
+    expect(page1.items[0]!.author.id).toBe(authorId);
+    expect(page1.items[1]!.author.id).toBe(readerId);
+    expect(page1.nextCursor).toBeDefined();
+
+    // Page 2: limit 2
+    const page2 = listReplies(root, { limit: 2, cursor: page1.nextCursor });
+    expect(page2.total).toBe(5);
+    expect(page2.items.map(r => r.id)).toEqual(replyIds.slice(2, 4));
+    expect(page2.nextCursor).toBeDefined();
+
+    // Page 3: limit 2
+    const page3 = listReplies(root, { limit: 2, cursor: page2.nextCursor });
+    expect(page3.total).toBe(5);
+    expect(page3.items.map(r => r.id)).toEqual(replyIds.slice(4, 5));
+    expect(page3.nextCursor).toBeUndefined();
+
+    // All collected items match replyIds with no overlap/stranded replies
+    const collected = [
+      ...page1.items.map(r => r.id),
+      ...page2.items.map(r => r.id),
+      ...page3.items.map(r => r.id)
+    ];
+    expect(collected).toEqual(replyIds);
+  } finally {
+    deleteUsersWithUsername("commentauthor");
+    deleteUsersWithUsername("commentreader");
+  }
+});
+
+test("listReplies: unknown parent -> 404; reply id as parent -> 400; replies listable under a tombstoned root", () => {
+  const authorId = insertTestUser("commentauthor");
+  const mediaId = insertOwnedMedia(authorId);
+  const post = createPost(authorId, { caption: "", mediaIds: [mediaId] });
+
+  try {
+    // Unknown parent: 404
+    expect(expectAppError(() => listReplies("unknown-parent-id")).status).toBe(
+      404
+    );
+
+    const root = createComment(authorId, { postId: post.id, body: "root" });
+    const reply = createComment(authorId, {
+      postId: post.id,
+      parentId: root.id,
+      body: "reply"
+    });
+
+    // Reply id as parent: 400
+    expect(expectAppError(() => listReplies(reply.id)).status).toBe(400);
+
+    // Tombstone root
+    deleteComment({ id: authorId, isAdmin: false }, root.id);
+
+    // Replies listable under tombstoned root
+    const list = listReplies(root.id);
+    expect(list.total).toBe(1);
+    expect(list.items).toHaveLength(1);
+    expect(list.items[0]!.id).toBe(reply.id);
+    expect(list.items[0]!.body).toBe("reply");
+  } finally {
+    deleteUsersWithUsername("commentauthor");
   }
 });

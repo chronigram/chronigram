@@ -21,7 +21,7 @@ export function CommentRow({
   currentUserId?: string;
   isAdmin: boolean;
   onReply: (target: { commentId: string; username: string }) => void;
-  onDelete: (commentId: string) => void;
+  onDelete: (target: { id: string; parentId: string | null }) => void;
 }) {
   const { author } = comment;
   const canDelete = currentUserId === author.id || isAdmin;
@@ -64,7 +64,7 @@ export function CommentRow({
             <button
               type="button"
               className="font-medium text-destructive/80 hover:text-destructive hover:underline"
-              onClick={() => onDelete(comment.id)}
+              onClick={() => onDelete({ id: comment.id, parentId: null })}
             >
               Delete
             </button>

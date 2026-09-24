@@ -1,8 +1,10 @@
 import {
   and,
+  asc,
   count,
   desc,
   eq,
+  gt,
   inArray,
   isNull,
   lt,
@@ -31,6 +33,15 @@ import type {
   ReplyView
 } from "./model";
 
+function keysetAfter(cursor: string) {
+  const { c, i } = decodeKeysetCursor(cursor);
+  const createdAt = new Date(c * 1000);
+  return or(
+    gt(comments.createdAt, createdAt),
+    and(eq(comments.createdAt, createdAt), gt(comments.id, i))
+  )!;
+}
+
 function requirePost(postId: string): void {
   const row = db
     .select({ id: posts.id })
@@ -55,12 +66,11 @@ function toReplyView(row: Comment, author: UserSummary): ReplyView {
 function toCommentView(
   row: Comment,
   author: UserSummary,
-  repliesInfo: { replyCount: number; replies: ReplyView[] }
+  replyCount: number
 ): CommentView {
   return {
     ...toReplyView(row, author),
-    replyCount: repliesInfo.replyCount,
-    replies: repliesInfo.replies
+    replyCount
   };
 }
 
@@ -106,7 +116,7 @@ export function createComment(
 
   const author = getUserSummaries([authorId]).get(authorId);
   if (!author) throw notFound("User not found");
-  return toCommentView(inserted, author, { replyCount: 0, replies: [] });
+  return toCommentView(inserted, author, 0);
 }
 
 export function listComments(
@@ -150,44 +160,83 @@ export function listComments(
   }
 
   const rootIds = page.map(r => r.id);
-  const replyRows = db
-    .select()
+  const countRows = db
+    .select({ parentId: comments.parentId, value: count() })
     .from(comments)
     .where(inArray(comments.parentId, rootIds))
-    .orderBy(desc(comments.createdAt), desc(comments.id))
+    .groupBy(comments.parentId)
     .all();
+  const replyCountByRoot = new Map<string, number>(
+    countRows.flatMap(r => (r.parentId ? [[r.parentId, r.value]] : []))
+  );
 
-  const repliesByParent = new Map<string, Comment[]>();
-  for (const reply of replyRows) {
-    if (!reply.parentId) continue;
-    const list = repliesByParent.get(reply.parentId);
-    if (list) {
-      list.push(reply);
-    } else {
-      repliesByParent.set(reply.parentId, [reply]);
-    }
-  }
-
-  const allAuthorIds = [
-    ...page.map(row => row.authorId),
-    ...replyRows.map(row => row.authorId)
-  ];
-  const authorById = getUserSummaries(allAuthorIds);
+  const authorById = getUserSummaries(page.map(row => row.authorId));
 
   const items = page.flatMap(row => {
     const author = authorById.get(row.authorId);
     if (!author) return [];
-    const rootReplies = repliesByParent.get(row.id) ?? [];
-    const replies: ReplyView[] = rootReplies.flatMap(reply => {
-      const replyAuthor = authorById.get(reply.authorId);
-      return replyAuthor ? [toReplyView(reply, replyAuthor)] : [];
-    });
-    return [
-      toCommentView(row, author, {
-        replyCount: rootReplies.length,
-        replies
-      })
-    ];
+    return [toCommentView(row, author, replyCountByRoot.get(row.id) ?? 0)];
+  });
+
+  return paginated(items, {
+    total,
+    ...(hasMore && page.length > 0
+      ? {
+          nextCursor: encodeKeysetCursor(
+            page[page.length - 1]!.createdAt,
+            page[page.length - 1]!.id
+          )
+        }
+      : {})
+  });
+}
+
+export function listReplies(
+  parentId: string,
+  opts: { cursor?: string; limit?: number } = {}
+): Paginated<ReplyView> {
+  const limit = opts.limit ?? DEFAULT_PAGE_SIZE;
+
+  const parent = db
+    .select({ id: comments.id, parentId: comments.parentId })
+    .from(comments)
+    .where(eq(comments.id, parentId))
+    .get();
+  if (!parent) throw notFound("Comment not found");
+  if (parent.parentId !== null) {
+    throw badRequest("Parent comment is a reply");
+  }
+
+  const conditions = [eq(comments.parentId, parentId)];
+  if (opts.cursor) {
+    conditions.push(keysetAfter(opts.cursor));
+  }
+
+  const rows = db
+    .select()
+    .from(comments)
+    .where(and(...conditions))
+    .orderBy(asc(comments.createdAt), asc(comments.id))
+    .limit(limit + 1)
+    .all();
+  const hasMore = rows.length > limit;
+  const page = hasMore ? rows.slice(0, limit) : rows;
+
+  const total =
+    db
+      .select({ value: count() })
+      .from(comments)
+      .where(eq(comments.parentId, parentId))
+      .get()?.value ?? 0;
+
+  if (page.length === 0) {
+    return paginated([], { total });
+  }
+
+  const authorById = getUserSummaries(page.map(r => r.authorId));
+  const items = page.flatMap(row => {
+    const author = authorById.get(row.authorId);
+    return author ? [toReplyView(row, author)] : [];
   });
 
   return paginated(items, {

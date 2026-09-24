@@ -1,7 +1,8 @@
 import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 
 import type { Paginated } from "@/backend/lib/responses";
-import type { CommentView } from "@/backend/modules/comments/model";
+import type { CommentView, ReplyView } from "@/backend/modules/comments/model";
+import { repliesKey } from "@/frontend/api/comments/query/useThreadReplies";
 
 export function prependComment(
   data: InfiniteData<Paginated<CommentView>>,
@@ -17,9 +18,9 @@ export function prependComment(
   };
 }
 
-export function prependReply(
+export function bumpReplyCount(
   data: InfiniteData<Paginated<CommentView>>,
-  reply: CommentView
+  reply: ReplyView
 ): { data: InfiniteData<Paginated<CommentView>>; found: boolean } {
   let found = false;
   const pages = data.pages.map(page => ({
@@ -29,14 +30,32 @@ export function prependReply(
         found = true;
         return {
           ...root,
-          replyCount: root.replyCount + 1,
-          replies: [reply, ...root.replies]
+          replyCount: root.replyCount + 1
         };
       }
       return root;
     })
   }));
   return { data: { ...data, pages }, found };
+}
+
+export function appendThreadReply(
+  data: InfiniteData<Paginated<ReplyView>>,
+  reply: ReplyView,
+  complete: boolean
+): InfiniteData<Paginated<ReplyView>> {
+  const lastPageIndex = data.pages.length - 1;
+  return {
+    ...data,
+    pages: data.pages.map((page, index) => ({
+      ...page,
+      total: page.total + 1,
+      items:
+        complete && index === lastPageIndex
+          ? [...page.items, reply]
+          : page.items
+    }))
+  };
 }
 
 export function applyCreatedComment(
@@ -48,17 +67,29 @@ export function applyCreatedComment(
     qc.getQueryData<InfiniteData<Paginated<CommentView>>>(queryKey);
   if (!existing) {
     qc.invalidateQueries({ queryKey });
-    return;
-  }
-
-  if (comment.parentId === null) {
+  } else if (comment.parentId === null) {
     qc.setQueryData(queryKey, prependComment(existing, comment));
   } else {
-    const { data, found } = prependReply(existing, comment);
+    const { data, found } = bumpReplyCount(existing, comment);
     if (found) {
       qc.setQueryData(queryKey, data);
     } else {
       qc.invalidateQueries({ queryKey });
+    }
+  }
+
+  if (comment.parentId !== null) {
+    const threadKey = repliesKey(comment.parentId);
+    const threadData =
+      qc.getQueryData<InfiniteData<Paginated<ReplyView>>>(threadKey);
+    if (threadData && threadData.pages.length > 0) {
+      const lastPage = threadData.pages[threadData.pages.length - 1];
+      const complete =
+        lastPage !== undefined && lastPage.nextCursor === undefined;
+      qc.setQueryData(
+        threadKey,
+        appendThreadReply(threadData, comment, complete)
+      );
     }
   }
 }

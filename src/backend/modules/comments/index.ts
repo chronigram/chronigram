@@ -7,13 +7,21 @@ import {
   CommentSchema,
   CreateCommentBodySchema,
   DeleteCommentResultSchema,
-  ListCommentsQuerySchema
+  ListCommentsQuerySchema,
+  ListRepliesQuerySchema,
+  ReplySchema
 } from "./model";
-import { createComment, deleteComment, listComments } from "./service";
+import {
+  createComment,
+  deleteComment,
+  listComments,
+  listReplies
+} from "./service";
 
 // /api/comments — the comment surface:
 //   POST   /api/comments             → comment on a post
 //   GET    /api/comments             → cursor-paginated comments for a post
+//   GET    /api/comments/replies     → cursor-paginated replies for a thread
 //   DELETE /api/comments/:commentId  → delete a comment or reply
 export const commentsModule = new Elysia({ prefix: "/comments" })
   .use(authMacro)
@@ -40,6 +48,20 @@ export const commentsModule = new Elysia({ prefix: "/comments" })
       response: paginatedSchema(CommentSchema)
     }
   )
+  .get(
+    "/replies",
+    ({ query }) =>
+      listReplies(query.parent, {
+        cursor: query.cursor,
+        limit: query.limit
+      }),
+    {
+      auth: true,
+      query: ListRepliesQuerySchema,
+      response: paginatedSchema(ReplySchema)
+    }
+  )
+
   .delete(
     "/:commentId",
     ({ session, params, status }) =>

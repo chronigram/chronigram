@@ -99,7 +99,6 @@ describe("POST /api/comments", () => {
       replyToId: null,
       deletedAt: null,
       replyCount: 0,
-      replies: [],
       author: { username: author.username }
     });
   });
@@ -124,7 +123,12 @@ describe("GET /api/comments", () => {
 
     expect(response.status).toBe(200);
     const body = (await response.json()) as {
-      items: { id: string; body: string; author: { username: string } }[];
+      items: {
+        id: string;
+        body: string;
+        replyCount: number;
+        author: { username: string };
+      }[];
       total: number;
       nextCursor?: string;
     };
@@ -136,6 +140,8 @@ describe("GET /api/comments", () => {
     expect(
       body.items.every(item => item.author.username === author.username)
     ).toBe(true);
+    expect(body.items.every(item => item.replyCount === 0)).toBe(true);
+    expect("replies" in body.items[0]!).toBe(false);
     expect(body.nextCursor).toBeUndefined();
   });
 
@@ -157,6 +163,98 @@ describe("GET /api/comments", () => {
 
     const badLimit = await routeRequest(
       `/api/comments?post=${post.id}&limit=51`,
+      { headers: { cookie: author.cookie } }
+    );
+    expect(badLimit.status).toBe(422);
+  });
+});
+
+describe("GET /api/comments/replies", () => {
+  test("requires a session", async () => {
+    const response = await routeRequest("/api/comments/replies?parent=p1");
+    expect(response.status).toBe(401);
+  });
+
+  test("lists a thread's replies with the paginated contract and author usernames", async () => {
+    const author = await createRouteUser();
+    const mediaId = insertOwnedMedia(author.id);
+    const post = createPost(author.id, { caption: "", mediaIds: [mediaId] });
+    const root = createComment(author.id, { postId: post.id, body: "root" });
+    createComment(author.id, {
+      postId: post.id,
+      parentId: root.id,
+      body: "first reply"
+    });
+    createComment(author.id, {
+      postId: post.id,
+      parentId: root.id,
+      body: "second reply"
+    });
+
+    const response = await routeRequest(
+      `/api/comments/replies?parent=${root.id}`,
+      { headers: { cookie: author.cookie } }
+    );
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      items: { id: string; body: string; author: { username: string } }[];
+      total: number;
+      nextCursor?: string;
+    };
+    expect(body.total).toBe(2);
+    expect(body.items).toHaveLength(2);
+    expect(new Set(body.items.map(item => item.body))).toEqual(
+      new Set(["first reply", "second reply"])
+    );
+
+    expect(
+      body.items.every(item => item.author.username === author.username)
+    ).toBe(true);
+    expect(body.nextCursor).toBeUndefined();
+  });
+
+  test("returns 404 for unknown parent, 400 for reply as parent, 400 for bad cursor, and 422 for missing parent or limit=51", async () => {
+    const author = await createRouteUser();
+    const mediaId = insertOwnedMedia(author.id);
+    const post = createPost(author.id, { caption: "", mediaIds: [mediaId] });
+    const root = createComment(author.id, { postId: post.id, body: "root" });
+    const reply = createComment(author.id, {
+      postId: post.id,
+      parentId: root.id,
+      body: "reply"
+    });
+
+    // 404 unknown parent
+    const unknown = await routeRequest(
+      "/api/comments/replies?parent=no-such-parent",
+      { headers: { cookie: author.cookie } }
+    );
+    expect(unknown.status).toBe(404);
+
+    // 400 reply as parent
+    const replyAsParent = await routeRequest(
+      `/api/comments/replies?parent=${reply.id}`,
+      { headers: { cookie: author.cookie } }
+    );
+    expect(replyAsParent.status).toBe(400);
+
+    // 400 bad cursor
+    const badCursor = await routeRequest(
+      `/api/comments/replies?parent=${root.id}&cursor=%%%`,
+      { headers: { cookie: author.cookie } }
+    );
+    expect(badCursor.status).toBe(400);
+
+    // 422 missing parent
+    const missingParent = await routeRequest("/api/comments/replies", {
+      headers: { cookie: author.cookie }
+    });
+    expect(missingParent.status).toBe(422);
+
+    // 422 limit=51
+    const badLimit = await routeRequest(
+      `/api/comments/replies?parent=${root.id}&limit=51`,
       { headers: { cookie: author.cookie } }
     );
     expect(badLimit.status).toBe(422);

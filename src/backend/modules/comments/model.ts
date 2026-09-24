@@ -16,8 +16,7 @@ export const ReplySchema = z.object({
 export type ReplyView = z.infer<typeof ReplySchema>;
 
 export const CommentSchema = ReplySchema.extend({
-  replyCount: z.number(),
-  replies: z.array(ReplySchema)
+  replyCount: z.number()
 });
 export type CommentView = z.infer<typeof CommentSchema>;
 
@@ -34,6 +33,11 @@ export const ListCommentsQuerySchema = paginationQuery().extend({
   post: z.string().min(1)
 });
 export type ListCommentsQuery = z.infer<typeof ListCommentsQuerySchema>;
+
+export const ListRepliesQuerySchema = paginationQuery().extend({
+  parent: z.string().min(1)
+});
+export type ListRepliesQuery = z.infer<typeof ListRepliesQuerySchema>;
 
 export const DeleteCommentResultSchema = z.object({
   commentId: z.string()

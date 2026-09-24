@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import type { CommentView, ReplyView } from "@/backend/modules/comments/model";
+import type { ReplyView } from "@/backend/modules/comments/model";
 import {
   Avatar,
   AvatarFallback,
@@ -12,18 +12,18 @@ import { initials } from "@/frontend/lib/string";
 
 export function ReplyRow({
   reply,
-  root,
+  replies,
   currentUserId,
   isAdmin,
   onReply,
   onDelete
 }: {
   reply: ReplyView;
-  root: CommentView;
+  replies: ReplyView[];
   currentUserId?: string;
   isAdmin: boolean;
   onReply: (target: { commentId: string; username: string }) => void;
-  onDelete: (commentId: string) => void;
+  onDelete: (target: { id: string; parentId: string | null }) => void;
 }) {
   const { author } = reply;
   const canDelete = currentUserId === author.id || isAdmin;
@@ -31,9 +31,7 @@ export function ReplyRow({
 
   let replyToUsername: string | null = null;
   if (reply.replyToId) {
-    const targetAuthor = root.replies.find(
-      r => r.id === reply.replyToId
-    )?.author;
+    const targetAuthor = replies.find(r => r.id === reply.replyToId)?.author;
     if (targetAuthor) {
       replyToUsername = targetAuthor.username ?? targetAuthor.name;
     }
@@ -81,7 +79,9 @@ export function ReplyRow({
             <button
               type="button"
               className="font-medium text-destructive/80 hover:text-destructive hover:underline"
-              onClick={() => onDelete(reply.id)}
+              onClick={() =>
+                onDelete({ id: reply.id, parentId: reply.parentId })
+              }
             >
               Delete
             </button>

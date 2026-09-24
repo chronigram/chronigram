@@ -1,8 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-
 import { Link, useParams } from "react-router";
 
-import type { CommentView } from "@/backend/modules/comments/model";
 import { usePostDetail } from "@/frontend/api/posts/query/usePostDetail";
 import { PageHeader } from "@/frontend/components/layout/PageHeader";
 import { PageLayout } from "@/frontend/components/layout/PageLayout";
@@ -13,65 +10,28 @@ import {
 } from "@/frontend/components/ui/avatar";
 import { Button } from "@/frontend/components/ui/button";
 import { Skeleton } from "@/frontend/components/ui/skeleton";
-import { useInView } from "@/frontend/hooks/useInView";
 import { formatRelativeTime } from "@/frontend/lib/date";
 import { mediaUrl } from "@/frontend/lib/media";
 import { initials } from "@/frontend/lib/string";
 
-import {
-  CommentComposer,
-  type ReplyTarget
-} from "./components/CommentComposer";
+import { CommentComposer } from "./components/CommentComposer";
 import { CommentList } from "./components/CommentList";
 import { MediaCarousel } from "./components/MediaCarousel";
 import { PostedCommentsAck } from "./components/PostedCommentsAck";
+import { usePostDetailActions } from "./hooks/usePostDetailActions";
 
 export function PostDetailPage() {
   const { postId = "" } = useParams();
   const { data: post, isPending, error, refetch } = usePostDetail(postId);
-
-  const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
-  const [scrollToReplyId, setScrollToReplyId] = useState<string | null>(null);
-  const [unacked, setUnacked] = useState<CommentView[]>([]);
-  const [topSentinelRef, topInView] = useInView<HTMLDivElement>();
-  const topEl = useRef<HTMLDivElement | null>(null);
-
-  const setTopSentinel = useCallback(
-    (node: HTMLDivElement | null) => {
-      topEl.current = node;
-      topSentinelRef(node);
-    },
-    [topSentinelRef]
-  );
-
-  function handlePosted(comment: CommentView) {
-    if (comment.parentId) {
-      setScrollToReplyId(comment.id);
-      return;
-    }
-    if (topInView) return;
-    setUnacked(prev => [...prev, comment]);
-  }
-
-  useEffect(() => {
-    if (!scrollToReplyId) return;
-    const el = document.querySelector(`[data-comment-id="${scrollToReplyId}"]`);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      setScrollToReplyId(null);
-    }
-  }, [scrollToReplyId]);
-
-  useEffect(() => {
-    if (topInView) {
-      setUnacked(prev => (prev.length > 0 ? [] : prev));
-    }
-  }, [topInView]);
-
-  function viewAtTop() {
-    setUnacked([]);
-    topEl.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
+  const {
+    replyTarget,
+    onReply,
+    clearReplyTarget,
+    unacked,
+    handlePosted,
+    handleViewAck,
+    setTopSentinel
+  } = usePostDetailActions();
 
   if (isPending) {
     return (
@@ -149,15 +109,15 @@ export function PostDetailPage() {
 
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 scrollbar-none [&::-webkit-scrollbar]:hidden">
             <div ref={setTopSentinel} aria-hidden="true" className="h-px" />
-            <CommentList postId={post.id} onReply={setReplyTarget} />
+            <CommentList postId={post.id} onReply={onReply} />
           </div>
 
           <div className="px-4 py-3">
-            <PostedCommentsAck comments={unacked} onViewAtTop={viewAtTop} />
+            <PostedCommentsAck comments={unacked} onView={handleViewAck} />
             <CommentComposer
               postId={post.id}
               replyTarget={replyTarget}
-              onClearReply={() => setReplyTarget(null)}
+              onClearReply={clearReplyTarget}
               onPosted={handlePosted}
             />
           </div>
