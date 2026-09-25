@@ -29,7 +29,7 @@ export function CreatePostPage() {
   } = useCreatePostDraft();
 
   return (
-    <PageLayout className="max-w-md">
+    <PageLayout>
       <Card className="w-full">
         <CardHeader>
           <CardTitle>New post</CardTitle>

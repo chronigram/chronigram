@@ -162,7 +162,7 @@ export function InvitesPage() {
     createInvite.isPending || reissueInvite.isPending || removeInvite.isPending;
 
   return (
-    <PageLayout header={<PageHeader title="Invites" />} className="max-w-md">
+    <PageLayout header={<PageHeader title="Invites" />}>
       <div className="flex w-full flex-col gap-4">
         <Card className="w-full">
           <CardHeader>

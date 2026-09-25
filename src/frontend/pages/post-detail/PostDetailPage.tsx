@@ -35,7 +35,10 @@ export function PostDetailPage() {
 
   if (isPending) {
     return (
-      <PageLayout header={<PageHeader title="Post" showBackButton />}>
+      <PageLayout
+        header={<PageHeader title="Post" showBackButton />}
+        className="max-w-5xl"
+      >
         <PostDetailSkeleton />
       </PageLayout>
     );
@@ -43,7 +46,10 @@ export function PostDetailPage() {
 
   if (error) {
     return (
-      <PageLayout header={<PageHeader title="Post" showBackButton />}>
+      <PageLayout
+        header={<PageHeader title="Post" showBackButton />}
+        className="max-w-5xl"
+      >
         <div className="flex w-full flex-col items-center gap-3 py-16 text-center">
           <p className="text-lg font-medium">Couldn&rsquo;t load this post</p>
           <Button variant="secondary" size="sm" onClick={() => refetch()}>
@@ -56,7 +62,10 @@ export function PostDetailPage() {
 
   if (!post) {
     return (
-      <PageLayout header={<PageHeader title="Post" showBackButton />}>
+      <PageLayout
+        header={<PageHeader title="Post" showBackButton />}
+        className="max-w-5xl"
+      >
         <div className="flex w-full flex-col items-center gap-3 py-16 text-center">
           <p className="text-lg font-medium">Post not found</p>
           <p className="text-sm text-muted-foreground">
@@ -68,7 +77,10 @@ export function PostDetailPage() {
   }
 
   return (
-    <PageLayout header={<PageHeader title="Post" showBackButton />}>
+    <PageLayout
+      header={<PageHeader title="Post" showBackButton />}
+      className="max-w-5xl"
+    >
       <article className="grid w-full overflow-hidden rounded-xl border bg-card md:h-[calc(100svh-201px)] md:grid-cols-[minmax(0,1fr)_400px] md:grid-rows-[minmax(0,1fr)]">
         <MediaCarousel key={post.id} media={post.media} />
 

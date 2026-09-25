@@ -28,7 +28,7 @@ export function ProfilePage() {
 
   if (isLoading) {
     return (
-      <PageLayout>
+      <PageLayout className="max-w-5xl">
         <ProfileSkeleton />
       </PageLayout>
     );
@@ -36,7 +36,7 @@ export function ProfilePage() {
 
   if (error || !profile) {
     return (
-      <PageLayout>
+      <PageLayout className="max-w-5xl">
         <div className="flex w-full flex-col items-center gap-2 py-16 text-center">
           <p className="text-lg font-medium">User not found</p>
           <p className="text-sm text-muted-foreground">
@@ -52,7 +52,7 @@ export function ProfilePage() {
   }
 
   return (
-    <PageLayout>
+    <PageLayout className="max-w-5xl">
       <div className="flex w-full flex-col gap-8">
         <section className="flex flex-col gap-6 sm:flex-row sm:items-center">
           <Avatar size="lg" className="size-20 sm:size-24">

@@ -20,7 +20,7 @@ export function EditProfilePage() {
   if (isLoading || !user) return null;
 
   return (
-    <PageLayout className="max-w-md">
+    <PageLayout>
       <ProfileForm
         key={user.id}
         user={user}

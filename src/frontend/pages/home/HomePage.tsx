@@ -27,7 +27,7 @@ export function HomePage() {
   const viewportHeight = useViewportHeight();
 
   return (
-    <PageLayout header={<PageHeader title="Chronigram" />} className="max-w-lg">
+    <PageLayout header={<PageHeader title="Chronigram" />}>
       {timeline.isPending ? (
         <TimelineSkeleton />
       ) : timeline.isError ? (

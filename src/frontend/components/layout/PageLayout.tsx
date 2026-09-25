@@ -18,7 +18,7 @@ export function PageLayout({
   return (
     <div
       className={cn(
-        "mx-auto flex w-full max-w-5xl flex-1 flex-col",
+        "mx-auto flex w-full max-w-lg flex-1 flex-col",
         centered && "justify-center",
         className
       )}

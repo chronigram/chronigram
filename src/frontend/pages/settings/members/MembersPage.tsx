@@ -102,7 +102,7 @@ export function MembersPage() {
   }
 
   return (
-    <PageLayout header={<PageHeader title="Members" />} className="max-w-md">
+    <PageLayout header={<PageHeader title="Members" />}>
       <div className="flex w-full flex-col gap-4">
         {issuedReset && (
           <Card className="w-full">

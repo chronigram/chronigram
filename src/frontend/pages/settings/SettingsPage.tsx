@@ -11,7 +11,7 @@ export function SettingsPage() {
   const { data: user } = useUser();
 
   return (
-    <PageLayout header={<PageHeader title="Settings" />} className="max-w-md">
+    <PageLayout header={<PageHeader title="Settings" />}>
       <section className="flex w-full flex-col items-center gap-6 text-center">
         <div className="flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
           <Settings aria-hidden="true" className="size-6" />

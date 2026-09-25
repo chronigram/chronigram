@@ -29,7 +29,6 @@ export function SearchPage() {
           <SearchBar onChange={setSearchQ} placeholder="Search people…" />
         </div>
       }
-      className="max-w-md"
     >
       {isPending ? (
         <SearchSkeleton />
