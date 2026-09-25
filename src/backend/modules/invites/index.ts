@@ -67,9 +67,9 @@ export const invitesModule = new Elysia({ prefix: "/invites" })
   )
   .delete(
     "/:userId",
-    ({ session, params, status }) => {
+    async ({ session, params, status }) => {
       requireAdmin(session);
-      return status(200, removeInvite(params.userId));
+      return status(200, await removeInvite(params.userId));
     },
     {
       auth: true,

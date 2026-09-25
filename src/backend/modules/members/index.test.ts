@@ -58,7 +58,7 @@ async function listMembers(cookie: string): Promise<MemberListBody> {
 }
 
 describe("member routes", () => {
-  test("listing, role changes, and resets require an admin session", async () => {
+  test("listing, role changes, resets, and removals require an admin session", async () => {
     const anonymousList = await routeRequest("/api/members");
     expect(anonymousList.status).toBe(401);
     const anonymousPatch = await routeRequest("/api/members/no-such-user", {
@@ -76,6 +76,10 @@ describe("member routes", () => {
       }
     );
     expect(anonymousReset.status).toBe(401);
+    const anonymousDelete = await routeRequest("/api/members/no-such-user", {
+      method: "DELETE"
+    });
+    expect(anonymousDelete.status).toBe(401);
 
     const member = await createRouteUser();
     const memberList = await routeRequest("/api/members", {
@@ -97,6 +101,11 @@ describe("member routes", () => {
       }
     );
     expect(memberReset.status).toBe(403);
+    const memberDelete = await routeRequest("/api/members/no-such-user", {
+      method: "DELETE",
+      headers: { cookie: member.cookie }
+    });
+    expect(memberDelete.status).toBe(403);
   });
 
   test("lists the whole directory with statuses, oldest first", async () => {

@@ -1,5 +1,6 @@
 import { fromTypes, openapi } from "@elysia/openapi";
 import { elysiaLogger } from "@logtape/elysia";
+import { isAPIError as isBetterAuthAPIError } from "better-auth/api";
 import { Elysia, type ValidationError } from "elysia";
 import { z } from "zod";
 
@@ -16,6 +17,7 @@ import { installSignalHandlers, runShutdownHooks } from "./lib/shutdown";
 import { commentsModule } from "./modules/comments";
 import { invitesModule } from "./modules/invites";
 import { mediaModule, mediaServeModule } from "./modules/media";
+import { startMediaCleanupWorker } from "./modules/media/cleanup";
 import { membersModule } from "./modules/members";
 import { postsModule } from "./modules/posts";
 import { searchModule } from "./modules/search";
@@ -56,6 +58,10 @@ export const app = new Elysia()
       return status(error.status, { ...error.body, traceId });
     }
 
+    if (isBetterAuthAPIError(error)) {
+      return status(error.statusCode, error.body ?? { message: error.message });
+    }
+
     if (code === "NOT_FOUND") {
       return status(404, apiError(ErrorCode.NOT_FOUND, "Not found"));
     }
@@ -85,6 +91,8 @@ async function main(): Promise<void> {
   await loggerConfigured;
   runMigrations();
   await seedBootstrapAdmin();
+  // Deletion → hook → jobs table → worker: start in-process background worker
+  startMediaCleanupWorker();
 
   const port = Number(process.env.PORT ?? 3000);
   const server = Bun.serve({

@@ -1,0 +1,385 @@
+import { eq, sql } from "drizzle-orm";
+import path from "node:path";
+
+import { media, mediaCleanupJobs } from "@/backend/db/schema";
+import { db } from "@/backend/lib/db";
+import { getLogger } from "@/backend/lib/logger";
+import { registerShutdown } from "@/backend/lib/shutdown";
+import { storage, type Storage } from "@/backend/lib/storage/storage";
+
+import {
+  CLEANUP_BATCH_SIZE,
+  CLEANUP_ENQUEUE_DELAY_MS,
+  CLEANUP_INITIAL_RETRY_DELAY_MS,
+  CLEANUP_LEASE_DURATION_MS,
+  CLEANUP_MAX_BACKOFF_MS,
+  CLEANUP_POLL_INTERVAL_MS,
+  CLEANUP_PRUNE_BATCH_SIZE,
+  CLEANUP_RETENTION_MS
+} from "./constants";
+import type { MediaCleanupCandidate, MediaCleanupResult } from "./model";
+
+const cleanupLog = getLogger(["app", "media", "cleanup"]);
+
+function validateStorageKey(key: unknown): string {
+  if (typeof key !== "string" || key.trim() === "") {
+    throw new Error("Invalid storage key: empty or not a string");
+  }
+  if (key.includes("..") || path.isAbsolute(key) || key.startsWith("/")) {
+    throw new Error(`Invalid storage key: "${key}"`);
+  }
+  return key;
+}
+
+// Deletion → hook → jobs table → worker:
+// Record cleanup candidates in mediaCleanupJobs before user deletion cascades owned media rows.
+export function enqueueOwnedMediaCleanup(
+  ownerId: string,
+  options?: { enqueueDelayMs?: number }
+): MediaCleanupCandidate[] {
+  const rows = db
+    .select()
+    .from(media)
+    .where(eq(media.uploaderId, ownerId))
+    .all();
+
+  const now = new Date();
+  const notBefore = new Date(
+    now.getTime() + (options?.enqueueDelayMs ?? CLEANUP_ENQUEUE_DELAY_MS)
+  );
+
+  const candidates: MediaCleanupCandidate[] = [];
+
+  db.transaction(tx => {
+    for (const row of rows) {
+      const keys = new Set<string>();
+      keys.add(validateStorageKey(row.path));
+
+      if (row.variants) {
+        for (const variantKey of Object.values(row.variants)) {
+          if (variantKey != null) {
+            keys.add(validateStorageKey(variantKey));
+          }
+        }
+      }
+
+      if (keys.size === 0) {
+        throw new Error(`Media ${row.id} has no valid storage keys`);
+      }
+
+      const objectKeys = Array.from(keys);
+      candidates.push({ mediaId: row.id, objectKeys });
+
+      tx.insert(mediaCleanupJobs)
+        .values({
+          id: crypto.randomUUID(),
+          mediaId: row.id,
+          objectKeys,
+          state: "pending",
+          attempts: 0,
+          notBefore,
+          leaseUntil: null,
+          lastError: null,
+          createdAt: now,
+          updatedAt: now,
+          completedAt: null
+        })
+        .onConflictDoUpdate({
+          target: mediaCleanupJobs.mediaId,
+          set: {
+            objectKeys: sql`excluded.object_keys`,
+            state: "pending",
+            attempts: 0,
+            notBefore: sql`excluded.not_before`,
+            leaseUntil: null,
+            lastError: null,
+            updatedAt: sql`excluded.updated_at`,
+            completedAt: null
+          }
+        })
+        .run();
+    }
+  });
+
+  cleanupLog.info("cleanup enqueued before account deletion", {
+    ownerId,
+    jobCount: candidates.length
+  });
+
+  return candidates;
+}
+
+export async function processMediaCleanupBatch(options?: {
+  limit?: number;
+  storage?: Storage;
+  now?: Date;
+}): Promise<MediaCleanupResult> {
+  const limit = options?.limit ?? CLEANUP_BATCH_SIZE;
+  const mediaStorage = options?.storage ?? storage;
+  const currentTime = options?.now ?? new Date();
+  const nowSec = Math.floor(currentTime.getTime() / 1000);
+  const leaseUntilSec = Math.floor(
+    (currentTime.getTime() + CLEANUP_LEASE_DURATION_MS) / 1000
+  );
+
+  // Claim eligible jobs in a short SQLite transaction.
+  const { reclaimed, claimedRows } = db.transaction(tx => {
+    // 1. Reclaim expired processing leases back to pending.
+    const expiredRows = tx.all<{ id: string; media_id: string }>(sql`
+      UPDATE media_cleanup_jobs
+      SET state = 'pending',
+          lease_until = NULL,
+          updated_at = ${nowSec}
+      WHERE state = 'processing' AND lease_until <= ${nowSec}
+      RETURNING id, media_id;
+    `);
+
+    // 2. Claim pending jobs up to limit.
+    const claimed = tx.all<{
+      id: string;
+      media_id: string;
+      object_keys: string;
+      state: string;
+      attempts: number;
+      not_before: number;
+      lease_until: number | null;
+      last_error: string | null;
+      created_at: number;
+      updated_at: number;
+      completed_at: number | null;
+    }>(sql`
+      UPDATE media_cleanup_jobs
+      SET state = 'processing',
+          lease_until = ${leaseUntilSec},
+          updated_at = ${nowSec}
+      WHERE id IN (
+        SELECT id FROM media_cleanup_jobs
+        WHERE state = 'pending' AND not_before <= ${nowSec}
+        ORDER BY not_before ASC
+        LIMIT ${limit}
+      )
+      RETURNING *;
+    `);
+
+    return { reclaimed: expiredRows, claimedRows: claimed };
+  });
+
+  for (const r of reclaimed) {
+    cleanupLog.warn("processing lease reclaimed after a crash", {
+      jobId: r.id,
+      mediaId: r.media_id
+    });
+  }
+
+  let completed = 0;
+  let retried = 0;
+  let cancelled = 0;
+
+  for (const job of claimedRows) {
+    // Check if the media row still exists in the database.
+    const existingMedia = db
+      .select({ id: media.id })
+      .from(media)
+      .where(eq(media.id, job.media_id))
+      .get();
+
+    if (existingMedia) {
+      db.update(mediaCleanupJobs)
+        .set({
+          state: "cancelled",
+          leaseUntil: null,
+          updatedAt: new Date()
+        })
+        .where(eq(mediaCleanupJobs.id, job.id))
+        .run();
+
+      cleanupLog.warn("job cancelled because media row still exists", {
+        jobId: job.id,
+        mediaId: job.media_id
+      });
+      cancelled++;
+      continue;
+    }
+
+    let keys: string[] = [];
+    let failedKey: string | null = null;
+    let deletionError: unknown = null;
+
+    // Malformed keys deliberately ride the retry pipeline: there is no
+    // terminal "failed" state, and retries can't fix corruption — they keep
+    // the job visible (lastError, drain's non-zero exit) instead of silently
+    // completing or getting pruned. Empty strings are rejected to mirror
+    // validateStorageKey at enqueue: [""] must never target a storage root.
+    try {
+      const parsed =
+        typeof job.object_keys === "string"
+          ? JSON.parse(job.object_keys)
+          : job.object_keys;
+      if (
+        Array.isArray(parsed) &&
+        parsed.length > 0 &&
+        parsed.every(k => typeof k === "string" && k.length > 0)
+      ) {
+        keys = parsed;
+      } else {
+        deletionError = new Error(
+          `Malformed object_keys: expected non-empty string[], got ${JSON.stringify(parsed)}`
+        );
+      }
+    } catch (err) {
+      deletionError = err;
+    }
+
+    if (!deletionError) {
+      for (const key of keys) {
+        try {
+          await mediaStorage.delete(key);
+        } catch (err) {
+          failedKey = key;
+          deletionError = err;
+          break;
+        }
+      }
+    }
+
+    const jobNow = new Date();
+
+    if (!deletionError) {
+      db.update(mediaCleanupJobs)
+        .set({
+          state: "completed",
+          leaseUntil: null,
+          lastError: null,
+          completedAt: jobNow,
+          updatedAt: jobNow
+        })
+        .where(eq(mediaCleanupJobs.id, job.id))
+        .run();
+      completed++;
+    } else {
+      const nextAttempts = job.attempts + 1;
+      const baseBackoff = Math.min(
+        CLEANUP_INITIAL_RETRY_DELAY_MS * Math.pow(2, nextAttempts - 1),
+        CLEANUP_MAX_BACKOFF_MS
+      );
+      const jitter = Math.random() * 0.2 * baseBackoff;
+      const backoffMs = Math.min(
+        Math.round(baseBackoff + jitter),
+        CLEANUP_MAX_BACKOFF_MS
+      );
+      const notBefore = new Date(jobNow.getTime() + backoffMs);
+      const errorMsg = String(
+        deletionError instanceof Error ? deletionError.message : deletionError
+      ).slice(0, 1000);
+
+      db.update(mediaCleanupJobs)
+        .set({
+          state: "pending",
+          attempts: nextAttempts,
+          notBefore,
+          leaseUntil: null,
+          lastError: errorMsg,
+          updatedAt: jobNow
+        })
+        .where(eq(mediaCleanupJobs.id, job.id))
+        .run();
+
+      cleanupLog.warn("retry scheduled", {
+        jobId: job.id,
+        mediaId: job.media_id,
+        attempt: nextAttempts,
+        failedKey,
+        backoffMs,
+        err: deletionError
+      });
+      retried++;
+    }
+  }
+
+  if (claimedRows.length > 0) {
+    cleanupLog.info("processed cleanup batch", {
+      processed: claimedRows.length,
+      completed,
+      retried,
+      cancelled
+    });
+  }
+
+  return {
+    processed: claimedRows.length,
+    completed,
+    retried,
+    cancelled
+  };
+}
+
+export function pruneMediaCleanupJobs(options?: {
+  retentionMs?: number;
+  limit?: number;
+  now?: Date;
+}): number {
+  const retentionMs = options?.retentionMs ?? CLEANUP_RETENTION_MS;
+  const limit = options?.limit ?? CLEANUP_PRUNE_BATCH_SIZE;
+  const currentTime = options?.now ?? new Date();
+  const cutoffSec = Math.floor((currentTime.getTime() - retentionMs) / 1000);
+
+  const pruned = db.all<{ id: string }>(sql`
+    DELETE FROM media_cleanup_jobs
+    WHERE id IN (
+      SELECT id FROM media_cleanup_jobs
+      WHERE (state = 'completed' AND COALESCE(completed_at, updated_at) <= ${cutoffSec})
+         OR (state = 'cancelled' AND updated_at <= ${cutoffSec})
+      LIMIT ${limit}
+    )
+    RETURNING id;
+  `);
+
+  return pruned.length;
+}
+
+// Deletion → hook → jobs table → worker:
+// In-process worker claiming and processing eligible mediaCleanupJobs on a timer.
+export function startMediaCleanupWorker(options?: {
+  pollIntervalMs?: number;
+  batchSize?: number;
+  storage?: Storage;
+}): () => void {
+  const pollIntervalMs = options?.pollIntervalMs ?? CLEANUP_POLL_INTERVAL_MS;
+  const batchSize = options?.batchSize ?? CLEANUP_BATCH_SIZE;
+  const workerStorage = options?.storage ?? storage;
+
+  cleanupLog.info("media cleanup worker started", {
+    pollIntervalMs,
+    batchSize
+  });
+
+  // Run one batch immediately at startup.
+  processMediaCleanupBatch({ limit: batchSize, storage: workerStorage })
+    .then(() => pruneMediaCleanupJobs())
+    .catch(err => cleanupLog.error("initial cleanup batch error", { err }));
+
+  const timer = setInterval(async () => {
+    try {
+      await processMediaCleanupBatch({
+        limit: batchSize,
+        storage: workerStorage
+      });
+      pruneMediaCleanupJobs();
+    } catch (err) {
+      cleanupLog.error("cleanup worker batch error", { err });
+    }
+  }, pollIntervalMs);
+
+  if (timer.unref) timer.unref();
+
+  const stop = () => {
+    clearInterval(timer);
+    cleanupLog.info("media cleanup worker stopped");
+  };
+
+  const unregister = registerShutdown("media-cleanup-worker", stop);
+  return () => {
+    stop();
+    unregister();
+  };
+}

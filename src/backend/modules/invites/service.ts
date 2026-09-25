@@ -198,8 +198,10 @@ function convertToLinkMode(target: UserRow): InviteTokenView {
   return mintInviteToken(target.id);
 }
 
-// Cascades clear the rest; tokens carry no FK. Hard delete
-export function removeInvite(userId: string): RemoveInviteResult {
+// Cascades clear the rest; tokens carry no FK. Hard delete via Better Auth so lifecycle hooks run.
+export async function removeInvite(
+  userId: string
+): Promise<RemoveInviteResult> {
   const found = fetchUserWithUsername(userId);
   if (!found) throw notFound("Member not found");
   const target = found.user;
@@ -213,7 +215,8 @@ export function removeInvite(userId: string): RemoveInviteResult {
     throw conflict("This member already set their password");
   }
   revokeInviteTokens(target.id);
-  db.delete(user).where(eq(user.id, target.id)).run();
+  const ctx = await auth.$context;
+  await ctx.internalAdapter.deleteUser(target.id);
   return { userId: target.id };
 }
 

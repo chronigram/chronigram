@@ -1,4 +1,4 @@
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 
 import { media, type Media, type MediaVariants } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
@@ -136,6 +136,13 @@ export function toMediaView(row: Media): MediaView {
 export function getMediaView(mediaId: string): MediaView | null {
   const row = db.select().from(media).where(eq(media.id, mediaId)).get();
   return row ? toMediaView(row) : null;
+}
+
+export function getMediaViews(mediaIds: string[]): Map<string, MediaView> {
+  const unique = [...new Set(mediaIds)];
+  if (unique.length === 0) return new Map();
+  const rows = db.select().from(media).where(inArray(media.id, unique)).all();
+  return new Map(rows.map(row => [row.id, toMediaView(row)]));
 }
 
 export function findOwnedMediaView(

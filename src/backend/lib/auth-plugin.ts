@@ -1,4 +1,3 @@
-import { isAPIError } from "better-auth/api";
 import { Elysia, status, type ResolveHandler } from "elysia";
 import { z } from "zod";
 
@@ -85,30 +84,21 @@ export const authPlugin = new Elysia({ name: "auth", prefix: "/auth" })
         );
       }
 
-      try {
-        return await createInvite(
-          {
-            name: body.name,
-            email: body.email,
-            ...(roles.length > 0 ? { role: roles[0] as "admin" | "user" } : {}),
-            ...(body.password === undefined ? {} : { password: body.password })
-          },
-          request.headers
-        );
-      } catch (error) {
-        if (!isAPIError(error)) throw error;
-        return status(
-          error.statusCode,
-          error.body ?? { message: error.message }
-        );
-      }
+      return await createInvite(
+        {
+          name: body.name,
+          email: body.email,
+          ...(roles.length > 0 ? { role: roles[0] as "admin" | "user" } : {}),
+          ...(body.password === undefined ? {} : { password: body.password })
+        },
+        request.headers
+      );
     },
     { body: AdminCreateUserBodySchema }
   )
-  // Every other Better Auth admin endpoint (set-role, ban-user, remove-user,
-  // impersonate-user, …) bypasses the members module's guards — including the
-  // bootstrap admin's immortality — so close the whole surface. Unconditional
-  // 403, like the sign-up shadow: no session resolution for a dead surface.
+  // Every other Better Auth admin endpoint (set-role, ban-user, remove-user, …)
+  // bypasses the members module's guards — including the bootstrap admin's
+  // immortality — so the surface is closed: unconditional 403, no session resolution.
   .all("/admin/*", ({ status }) =>
     status(
       403,

@@ -60,3 +60,15 @@ export const UploadBodySchema = z
   })
   .strict();
 export type UploadBody = z.infer<typeof UploadBodySchema>;
+
+export type MediaCleanupCandidate = {
+  mediaId: string;
+  objectKeys: string[];
+};
+
+export type MediaCleanupResult = {
+  processed: number;
+  completed: number;
+  retried: number;
+  cancelled: number;
+};

@@ -22,6 +22,13 @@
       "when": 1790158819491,
       "tag": "0002_nested_comments_and_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1790331339316,
+      "tag": "0003_media_cleanup_jobs",
+      "breakpoints": true
     }
   ]
 }

@@ -42,3 +42,8 @@ export const ResetMemberPasswordBodySchema = z
 export type ResetMemberPasswordBody = z.infer<
   typeof ResetMemberPasswordBodySchema
 >;
+
+export const RemoveMemberResultSchema = z.object({
+  userId: z.string()
+});
+export type RemoveMemberResult = z.infer<typeof RemoveMemberResultSchema>;

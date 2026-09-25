@@ -4,7 +4,12 @@ import { asc, eq } from "drizzle-orm";
 import { profiles, user } from "@/backend/db/schema";
 import { auth } from "@/backend/lib/auth";
 import { db } from "@/backend/lib/db";
-import { badRequest, conflict, notFound } from "@/backend/lib/errors";
+import {
+  badRequest,
+  conflict,
+  forbidden,
+  notFound
+} from "@/backend/lib/errors";
 import type { Paginated } from "@/backend/lib/responses";
 import { paginated } from "@/backend/lib/responses";
 import { revokeInviteTokens } from "@/backend/modules/invites/service";
@@ -19,6 +24,7 @@ import type {
   Member,
   MemberRole,
   MemberStatus,
+  RemoveMemberResult,
   ResetMemberPasswordBody,
   UpdateMemberBody
 } from "./model";
@@ -164,4 +170,28 @@ export async function resetMemberPassword(
     .run();
 
   return toMember(fetchMemberRow(userId));
+}
+
+// Deletion → hook → jobs table → worker:
+// Calls Better Auth removeUser to guarantee the databaseHooks.user.delete.before
+// cleanup-enqueue hook fires and enqueues media cleanup jobs before SQLite cascade deletes.
+export async function removeMember(
+  userId: string,
+  actorId: string,
+  headers: Headers
+): Promise<RemoveMemberResult> {
+  const target = fetchMemberRow(userId);
+  if (target.user.isBootstrap) {
+    throw forbidden("The bootstrap admin cannot be removed");
+  }
+  if (userId === actorId) {
+    throw badRequest("You cannot remove yourself");
+  }
+
+  await auth.api.removeUser({
+    body: { userId },
+    headers
+  });
+
+  return { userId };
 }

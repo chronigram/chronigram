@@ -16,6 +16,7 @@
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "typecheck": "tsc -b",
+    "media:cleanup": "bun src/backend/modules/media/drain.ts",
     "prepare": "husky"
   },
   "dependencies": {

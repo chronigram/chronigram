@@ -15,6 +15,7 @@ import {
   primaryKey,
   sqliteTable,
   text,
+  uniqueIndex,
   type AnySQLiteColumn
 } from "drizzle-orm/sqlite-core";
 
@@ -47,6 +48,46 @@ export const media = sqliteTable("media", {
     .notNull()
     .default(sql`(unixepoch())`)
 });
+
+// Durable asynchronous cleanup queue for media objects.
+// Survives deletion of user and media rows (no foreign keys).
+export const mediaCleanupJobs = sqliteTable(
+  "media_cleanup_jobs",
+  {
+    id: text("id").primaryKey(),
+    mediaId: text("media_id").notNull(),
+    objectKeys: text("object_keys", { mode: "json" })
+      .$type<string[]>()
+      .notNull(),
+    state: text("state")
+      .notNull()
+      .default("pending")
+      .$type<MediaCleanupJobState>(),
+    attempts: integer("attempts").notNull().default(0),
+    notBefore: integer("not_before", { mode: "timestamp" }).notNull(),
+    leaseUntil: integer("lease_until", { mode: "timestamp" }),
+    lastError: text("last_error"),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    updatedAt: integer("updated_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    completedAt: integer("completed_at", { mode: "timestamp" })
+  },
+  t => [
+    uniqueIndex("media_cleanup_jobs_media_id_unique").on(t.mediaId),
+    index("media_cleanup_jobs_state_not_before_idx").on(t.state, t.notBefore)
+  ]
+);
+
+export type MediaCleanupJobState =
+  | "pending"
+  | "processing"
+  | "completed"
+  | "cancelled";
+
+export type MediaCleanupJob = typeof mediaCleanupJobs.$inferSelect;
 
 export const profiles = sqliteTable("profiles", {
   userId: text("user_id")

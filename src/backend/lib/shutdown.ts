@@ -15,23 +15,40 @@ const hooks: ShutdownHook[] = [];
 export function registerShutdown(
   name: string,
   fn: () => Promise<void> | void
-): void {
+): () => void {
   if (hooks.some(h => h.name === name)) {
     // console directly: registration may run before loggers are ready
     console.warn(`[shutdown] duplicate shutdown hook "${name}" registered`);
-    return;
+    return () => {};
   }
   hooks.push({ name, fn });
+  return () => {
+    const index = hooks.findIndex(h => h.name === name);
+    if (index !== -1) {
+      hooks.splice(index, 1);
+    }
+  };
 }
 
 export async function runShutdownHooks(log: Logger): Promise<void> {
-  for (const { name, fn } of hooks) {
+  // Snapshot hooks before iterating so self-unregistering hooks do not skip subsequent hooks during shutdown.
+  for (const { name, fn } of [...hooks]) {
     try {
       await fn();
     } catch (err) {
       log.error("shutdown hook failed", { hook: name, err });
     }
   }
+}
+
+// For testing only: isolates test hooks from background hooks (e.g. sqlite).
+export function clearShutdownHooksForTesting(): () => void {
+  const saved = [...hooks];
+  hooks.length = 0;
+  return () => {
+    hooks.length = 0;
+    hooks.push(...saved);
+  };
 }
 
 interface SignalHandlerOptions {

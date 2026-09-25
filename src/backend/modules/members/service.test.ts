@@ -4,8 +4,12 @@ import { eq } from "drizzle-orm";
 import { user } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 import { AppError } from "@/backend/lib/errors";
-import { updateMemberRole } from "@/backend/modules/members/service";
+import {
+  removeMember,
+  updateMemberRole
+} from "@/backend/modules/members/service";
 import { provisionUser } from "@/backend/modules/users/service";
+import { bootstrapAdminId } from "@/backend/tests/helpers";
 import {
   cleanupRouteUsers,
   trackRouteUser
@@ -165,5 +169,56 @@ describe("member service", () => {
     }
     expect(caught).toBeInstanceOf(AppError);
     expect((caught as AppError).status).toBe(404);
+  });
+
+  describe("removeMember", () => {
+    test("unknown member throws 404", async () => {
+      let caught: unknown;
+      try {
+        await removeMember(
+          crypto.randomUUID(),
+          crypto.randomUUID(),
+          new Headers()
+        );
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(AppError);
+      expect((caught as AppError).status).toBe(404);
+    });
+
+    test("bootstrap admin removal throws 403", async () => {
+      let caught: unknown;
+      try {
+        await removeMember(
+          bootstrapAdminId(),
+          crypto.randomUUID(),
+          new Headers()
+        );
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(AppError);
+      expect((caught as AppError).status).toBe(403);
+    });
+
+    test("self-removal throws 400", async () => {
+      const created = await provisionUser({
+        email: uniqueEmail("svc-self-remove"),
+        name: "Service Self Remove",
+        password: "service-pass-123",
+        role: "admin"
+      });
+      trackRouteUser(created.user.id);
+
+      let caught: unknown;
+      try {
+        await removeMember(created.user.id, created.user.id, new Headers());
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(AppError);
+      expect((caught as AppError).status).toBe(400);
+    });
   });
 });

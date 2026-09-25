@@ -3,6 +3,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin } from "better-auth/plugins";
 
 import * as schema from "@/backend/db/schema";
+import { enqueueOwnedMediaCleanup } from "@/backend/modules/media/cleanup";
 
 import { db } from "./db";
 
@@ -56,6 +57,17 @@ export const auth = betterAuth({
     }
   },
   plugins: [admin()],
+  databaseHooks: {
+    user: {
+      delete: {
+        before: async user => {
+          // Deletion → hook → jobs table → worker:
+          // Capture cleanup metadata before Better Auth deletion cascades owned media rows.
+          enqueueOwnedMediaCleanup(user.id);
+        }
+      }
+    }
+  },
   trustedOrigins: (
     process.env.TRUSTED_ORIGINS?.split(",").map(s => s.trim()) ?? [
       "http://localhost:3000"

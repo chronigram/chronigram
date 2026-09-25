@@ -437,7 +437,9 @@ test("removeInvite deletes a pending member and their tokens", async () => {
     await adminHeaders()
   );
   try {
-    expect(removeInvite(result.user.id)).toEqual({ userId: result.user.id });
+    expect(await removeInvite(result.user.id)).toEqual({
+      userId: result.user.id
+    });
     expect(
       db.select().from(user).where(eq(user.id, result.user.id)).get()
     ).toBeUndefined();
@@ -448,11 +450,11 @@ test("removeInvite deletes a pending member and their tokens", async () => {
   }
 });
 
-test("removeInvite refuses the bootstrap admin", () => {
+test("removeInvite refuses the bootstrap admin", async () => {
   const id = bootstrapAdminId();
   let thrown: AppError | undefined;
   try {
-    removeInvite(id);
+    await removeInvite(id);
   } catch (e) {
     thrown = e as AppError;
   }
@@ -495,7 +497,7 @@ test("removeInvite deletes a temp-password member and cascades their credential"
     await adminHeaders()
   );
   try {
-    removeInvite(result.user.id);
+    await removeInvite(result.user.id);
     expect(
       db.select().from(user).where(eq(user.id, result.user.id)).get()
     ).toBeUndefined();
@@ -514,7 +516,7 @@ test("a removed email can be invited again from scratch", async () => {
     { name: "First Invite", email },
     await adminHeaders()
   );
-  removeInvite(first.user.id);
+  await removeInvite(first.user.id);
   const second = await createInvite(
     { name: "Second Invite", email },
     await adminHeaders()
@@ -530,7 +532,7 @@ test("a removed email can be invited again from scratch", async () => {
 test("removeInvite rejects unknown, completed, and accepted members", async () => {
   let thrown: AppError | undefined;
   try {
-    removeInvite("no-such-user");
+    await removeInvite("no-such-user");
   } catch (e) {
     thrown = e as AppError;
   }
@@ -545,7 +547,7 @@ test("removeInvite rejects unknown, completed, and accepted members", async () =
     markOnboarded(done.user.id, freshUsername("removedone"));
     thrown = undefined;
     try {
-      removeInvite(done.user.id);
+      await removeInvite(done.user.id);
     } catch (e) {
       thrown = e as AppError;
     }
@@ -566,7 +568,7 @@ test("removeInvite rejects unknown, completed, and accepted members", async () =
   try {
     thrown = undefined;
     try {
-      removeInvite(accepted.user.id);
+      await removeInvite(accepted.user.id);
     } catch (e) {
       thrown = e as AppError;
     }
@@ -641,7 +643,7 @@ test("an admin-reset onboarded member stays off the invite surface", async () =>
 
     thrown = undefined;
     try {
-      removeInvite(id);
+      await removeInvite(id);
     } catch (e) {
       thrown = e as AppError;
     }
