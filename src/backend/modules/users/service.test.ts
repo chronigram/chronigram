@@ -1,7 +1,14 @@
 import { afterAll, expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 
-import { media, profiles, user } from "@/backend/db/schema";
+import {
+  media,
+  mediaCleanupJobs,
+  postMedia,
+  posts,
+  profiles,
+  user
+} from "@/backend/db/schema";
 import { auth } from "@/backend/lib/auth";
 import { db } from "@/backend/lib/db";
 import { AppError } from "@/backend/lib/errors";
@@ -407,6 +414,295 @@ test("updateProfile rejects an avatar not owned by the user through the boundary
     db.delete(media).where(eq(media.id, mediaId)).run();
     deleteUsersWithUsername("janedoe");
     deleteUsersWithUsername("jane");
+  }
+});
+
+test("updateProfile retiring replaced avatar deletes old row and enqueues cleanup job", () => {
+  const id = insertTestUser("avatarreplace");
+  const oldMediaId = crypto.randomUUID();
+  const origKey = `ab/${oldMediaId}.png`;
+  const thumbKey = `ab/${oldMediaId}-thumb.webp`;
+  const smallKey = `ab/${oldMediaId}-small.webp`;
+
+  db.insert(media)
+    .values({
+      id: oldMediaId,
+      uploaderId: id,
+      path: origKey,
+      mimeType: "image/png",
+      sizeBytes: 100,
+      variants: { thumb: thumbKey, small: smallKey }
+    })
+    .run();
+
+  const newMediaId = insertOwnedMedia(id);
+
+  try {
+    updateProfile(id, { avatarMediaId: oldMediaId });
+
+    const updated = updateProfile(id, { avatarMediaId: newMediaId });
+    expect(updated.avatarMediaId).toBe(newMediaId);
+
+    const profileRow = db
+      .select({ avatarMediaId: profiles.avatarMediaId })
+      .from(profiles)
+      .where(eq(profiles.userId, id))
+      .get();
+    expect(profileRow?.avatarMediaId).toBe(newMediaId);
+
+    const oldRow = db
+      .select()
+      .from(media)
+      .where(eq(media.id, oldMediaId))
+      .get();
+    expect(oldRow).toBeUndefined();
+
+    const newRow = db
+      .select()
+      .from(media)
+      .where(eq(media.id, newMediaId))
+      .get();
+    expect(newRow).toBeDefined();
+
+    const job = db
+      .select()
+      .from(mediaCleanupJobs)
+      .where(eq(mediaCleanupJobs.mediaId, oldMediaId))
+      .get();
+    expect(job).toBeDefined();
+    expect(job?.state).toBe("pending");
+    expect(job?.objectKeys).toEqual([origKey, thumbKey, smallKey]);
+  } finally {
+    db.delete(mediaCleanupJobs)
+      .where(eq(mediaCleanupJobs.mediaId, oldMediaId))
+      .run();
+    db.delete(media)
+      .where(inArray(media.id, [oldMediaId, newMediaId]))
+      .run();
+    deleteUsersWithUsername("avatarreplace");
+  }
+});
+
+test("updateProfile removing avatar to null deletes old row and enqueues cleanup job", () => {
+  const id = insertTestUser("avatarremove");
+  const oldMediaId = crypto.randomUUID();
+  const origKey = `ab/${oldMediaId}.png`;
+  const thumbKey = `ab/${oldMediaId}-thumb.webp`;
+  const smallKey = `ab/${oldMediaId}-small.webp`;
+
+  db.insert(media)
+    .values({
+      id: oldMediaId,
+      uploaderId: id,
+      path: origKey,
+      mimeType: "image/png",
+      sizeBytes: 100,
+      variants: { thumb: thumbKey, small: smallKey }
+    })
+    .run();
+
+  try {
+    updateProfile(id, { avatarMediaId: oldMediaId });
+
+    const updated = updateProfile(id, { avatarMediaId: null });
+    expect(updated.avatarMediaId).toBeNull();
+
+    const profileRow = db
+      .select({ avatarMediaId: profiles.avatarMediaId })
+      .from(profiles)
+      .where(eq(profiles.userId, id))
+      .get();
+    expect(profileRow?.avatarMediaId).toBeNull();
+
+    const oldRow = db
+      .select()
+      .from(media)
+      .where(eq(media.id, oldMediaId))
+      .get();
+    expect(oldRow).toBeUndefined();
+
+    const job = db
+      .select()
+      .from(mediaCleanupJobs)
+      .where(eq(mediaCleanupJobs.mediaId, oldMediaId))
+      .get();
+    expect(job).toBeDefined();
+    expect(job?.state).toBe("pending");
+    expect(job?.objectKeys).toEqual([origKey, thumbKey, smallKey]);
+  } finally {
+    db.delete(mediaCleanupJobs)
+      .where(eq(mediaCleanupJobs.mediaId, oldMediaId))
+      .run();
+    db.delete(media).where(eq(media.id, oldMediaId)).run();
+    deleteUsersWithUsername("avatarremove");
+  }
+});
+
+test("updateProfile with same avatarMediaId retires nothing", () => {
+  const id = insertTestUser("avatarsame");
+  const mediaId = insertOwnedMedia(id);
+
+  try {
+    updateProfile(id, { avatarMediaId: mediaId });
+
+    const updated = updateProfile(id, { avatarMediaId: mediaId });
+    expect(updated.avatarMediaId).toBe(mediaId);
+
+    const mediaRow = db.select().from(media).where(eq(media.id, mediaId)).get();
+    expect(mediaRow).toBeDefined();
+
+    const job = db
+      .select()
+      .from(mediaCleanupJobs)
+      .where(eq(mediaCleanupJobs.mediaId, mediaId))
+      .get();
+    expect(job).toBeUndefined();
+  } finally {
+    db.delete(mediaCleanupJobs)
+      .where(eq(mediaCleanupJobs.mediaId, mediaId))
+      .run();
+    db.delete(media).where(eq(media.id, mediaId)).run();
+    deleteUsersWithUsername("avatarsame");
+  }
+});
+
+test("updateProfile with absent avatarMediaId retires nothing", () => {
+  const id = insertTestUser("avatarabsent");
+  const mediaId = insertOwnedMedia(id);
+
+  try {
+    updateProfile(id, { avatarMediaId: mediaId });
+
+    const updated = updateProfile(id, { bio: "brand new bio" });
+    expect(updated.avatarMediaId).toBe(mediaId);
+    expect(updated.bio).toBe("brand new bio");
+
+    const mediaRow = db.select().from(media).where(eq(media.id, mediaId)).get();
+    expect(mediaRow).toBeDefined();
+
+    const job = db
+      .select()
+      .from(mediaCleanupJobs)
+      .where(eq(mediaCleanupJobs.mediaId, mediaId))
+      .get();
+    expect(job).toBeUndefined();
+  } finally {
+    db.delete(mediaCleanupJobs)
+      .where(eq(mediaCleanupJobs.mediaId, mediaId))
+      .run();
+    db.delete(media).where(eq(media.id, mediaId)).run();
+    deleteUsersWithUsername("avatarabsent");
+  }
+});
+
+test("updateProfile keeps old avatar when still referenced by postMedia", () => {
+  const id = insertTestUser("avatarpost");
+  const oldMediaId = insertOwnedMedia(id);
+  const newMediaId = insertOwnedMedia(id);
+  const postId = crypto.randomUUID();
+
+  try {
+    updateProfile(id, { avatarMediaId: oldMediaId });
+
+    db.insert(posts)
+      .values({
+        id: postId,
+        authorId: id,
+        caption: "Post referencing old avatar"
+      })
+      .run();
+    db.insert(postMedia)
+      .values({
+        postId,
+        mediaId: oldMediaId,
+        position: 0
+      })
+      .run();
+
+    const updated = updateProfile(id, { avatarMediaId: newMediaId });
+    expect(updated.avatarMediaId).toBe(newMediaId);
+
+    // Old media row is kept because postMedia references it
+    const oldMediaRow = db
+      .select()
+      .from(media)
+      .where(eq(media.id, oldMediaId))
+      .get();
+    expect(oldMediaRow).toBeDefined();
+
+    const job = db
+      .select()
+      .from(mediaCleanupJobs)
+      .where(eq(mediaCleanupJobs.mediaId, oldMediaId))
+      .get();
+    expect(job).toBeUndefined();
+  } finally {
+    db.delete(postMedia).where(eq(postMedia.postId, postId)).run();
+    db.delete(posts).where(eq(posts.id, postId)).run();
+    db.delete(mediaCleanupJobs)
+      .where(eq(mediaCleanupJobs.mediaId, oldMediaId))
+      .run();
+    db.delete(media)
+      .where(inArray(media.id, [oldMediaId, newMediaId]))
+      .run();
+    deleteUsersWithUsername("avatarpost");
+  }
+});
+
+test("failed PATCH (username conflict) rolls back retirement completely: row present, profile unchanged, no job", () => {
+  const _owner = insertTestUser("avatarcf1");
+  const taker = insertTestUser("avatarcf2");
+  const oldMediaId = insertOwnedMedia(taker);
+  const newMediaId = insertOwnedMedia(taker);
+
+  try {
+    updateProfile(taker, { avatarMediaId: oldMediaId });
+
+    let thrown: AppError | undefined;
+    try {
+      updateProfile(taker, {
+        username: "avatarcf1",
+        avatarMediaId: newMediaId
+      });
+    } catch (e) {
+      thrown = e as AppError;
+    }
+    expect(thrown?.status).toBe(409);
+    expect(thrown?.body.violations?.[0]).toMatchObject({
+      field: "username",
+      message: "Username already taken"
+    });
+
+    const oldMediaRow = db
+      .select()
+      .from(media)
+      .where(eq(media.id, oldMediaId))
+      .get();
+    expect(oldMediaRow).toBeDefined();
+
+    const profile = db
+      .select()
+      .from(profiles)
+      .where(eq(profiles.userId, taker))
+      .get();
+    expect(profile?.avatarMediaId).toBe(oldMediaId);
+    expect(profile?.username).toBe("avatarcf2");
+
+    const job = db
+      .select()
+      .from(mediaCleanupJobs)
+      .where(eq(mediaCleanupJobs.mediaId, oldMediaId))
+      .get();
+    expect(job).toBeUndefined();
+  } finally {
+    db.delete(mediaCleanupJobs)
+      .where(eq(mediaCleanupJobs.mediaId, oldMediaId))
+      .run();
+    db.delete(media)
+      .where(inArray(media.id, [oldMediaId, newMediaId]))
+      .run();
+    deleteUsersWithUsername("avatarcf1");
+    deleteUsersWithUsername("avatarcf2");
   }
 });
 

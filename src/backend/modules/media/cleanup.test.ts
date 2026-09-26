@@ -14,6 +14,7 @@ import { BOOTSTRAP_ADMIN } from "@/backend/lib/bootstrap";
 import { db } from "@/backend/lib/db";
 import { LocalStorage } from "@/backend/lib/storage/local";
 import type { Storage, StorageObject } from "@/backend/lib/storage/storage";
+import { updateProfile } from "@/backend/modules/users/service";
 import {
   bootstrapAdminId,
   insertOwnedMedia,
@@ -32,6 +33,7 @@ import {
   enqueueOwnedMediaCleanup,
   processMediaCleanupBatch,
   pruneMediaCleanupJobs,
+  retireUnreferencedMedia,
   startMediaCleanupWorker
 } from "./cleanup";
 
@@ -1019,5 +1021,171 @@ describe("Account Deletion & Media Cleanup Integration", () => {
       .get();
     expect(job!.state).toBe("completed");
     expect(await memStorage.exists(key)).toBe(false);
+  });
+
+  test("retireUnreferencedMedia returns null if media row does not exist", () => {
+    const result = db.transaction(tx => {
+      return retireUnreferencedMedia(tx, "non-existent-media-id");
+    });
+    expect(result).toBeNull();
+  });
+
+  test("retireUnreferencedMedia returns null if referenced by postMedia", () => {
+    const userA = insertTestUser(uniqueUsername());
+    trackRouteUser(userA);
+    const mediaId = insertOwnedMedia(userA);
+    const postId = crypto.randomUUID();
+
+    db.insert(posts)
+      .values({ id: postId, authorId: userA, caption: "Post" })
+      .run();
+    db.insert(postMedia).values({ postId, mediaId, position: 0 }).run();
+
+    try {
+      const result = db.transaction(tx => {
+        return retireUnreferencedMedia(tx, mediaId);
+      });
+      expect(result).toBeNull();
+
+      const row = db.select().from(media).where(eq(media.id, mediaId)).get();
+      expect(row).toBeDefined();
+    } finally {
+      db.delete(postMedia).where(eq(postMedia.postId, postId)).run();
+      db.delete(posts).where(eq(posts.id, postId)).run();
+      db.delete(media).where(eq(media.id, mediaId)).run();
+    }
+  });
+
+  test("retireUnreferencedMedia returns null if referenced by another profile", () => {
+    const userA = insertTestUser(uniqueUsername());
+    const userB = insertTestUser(uniqueUsername());
+    trackRouteUser(userA);
+    trackRouteUser(userB);
+    const mediaId = insertOwnedMedia(userA);
+
+    db.update(profiles)
+      .set({ avatarMediaId: mediaId })
+      .where(eq(profiles.userId, userB))
+      .run();
+
+    try {
+      const result = db.transaction(tx => {
+        return retireUnreferencedMedia(tx, mediaId);
+      });
+      expect(result).toBeNull();
+
+      const row = db.select().from(media).where(eq(media.id, mediaId)).get();
+      expect(row).toBeDefined();
+    } finally {
+      db.update(profiles)
+        .set({ avatarMediaId: null })
+        .where(eq(profiles.userId, userB))
+        .run();
+      db.delete(media).where(eq(media.id, mediaId)).run();
+    }
+  });
+
+  test("retireUnreferencedMedia rolls back media deletion and job upsert on transaction error", () => {
+    const userA = insertTestUser(uniqueUsername());
+    trackRouteUser(userA);
+    const mediaId = insertOwnedMedia(userA);
+
+    try {
+      expect(() => {
+        db.transaction(tx => {
+          retireUnreferencedMedia(tx, mediaId);
+          throw new Error("simulated transaction abort");
+        });
+      }).toThrow("simulated transaction abort");
+
+      const row = db.select().from(media).where(eq(media.id, mediaId)).get();
+      expect(row).toBeDefined();
+
+      const job = db
+        .select()
+        .from(mediaCleanupJobs)
+        .where(eq(mediaCleanupJobs.mediaId, mediaId))
+        .get();
+      expect(job).toBeUndefined();
+    } finally {
+      db.delete(media).where(eq(media.id, mediaId)).run();
+    }
+  });
+
+  test("end-to-end: updateProfile replaces avatar and processMediaCleanupBatch deletes original and variants from storage", async () => {
+    const targetUser = await createRouteUser();
+    const oldMediaId = crypto.randomUUID();
+    const newMediaId = insertOwnedMedia(targetUser.id);
+
+    const origKey = `ab/${oldMediaId}.png`;
+    const thumbKey = `ab/${oldMediaId}-thumb.webp`;
+    const smallKey = `ab/${oldMediaId}-small.webp`;
+
+    const memStorage = new MemoryStorage();
+    await memStorage.put(origKey, new Blob(["original"]), "image/png");
+    await memStorage.put(thumbKey, new Blob(["thumb"]), "image/webp");
+    await memStorage.put(smallKey, new Blob(["small"]), "image/webp");
+
+    db.insert(media)
+      .values({
+        id: oldMediaId,
+        uploaderId: targetUser.id,
+        path: origKey,
+        mimeType: "image/png",
+        sizeBytes: 100,
+        variants: { thumb: thumbKey, small: smallKey }
+      })
+      .run();
+
+    updateProfile(targetUser.id, { avatarMediaId: oldMediaId });
+
+    // Replace avatar
+    const updated = updateProfile(targetUser.id, {
+      avatarMediaId: newMediaId
+    });
+    expect(updated.avatarMediaId).toBe(newMediaId);
+
+    // Old media row is deleted from DB
+    const oldRow = db
+      .select()
+      .from(media)
+      .where(eq(media.id, oldMediaId))
+      .get();
+    expect(oldRow).toBeUndefined();
+
+    // Job is pending
+    const jobBefore = db
+      .select()
+      .from(mediaCleanupJobs)
+      .where(eq(mediaCleanupJobs.mediaId, oldMediaId))
+      .get();
+    expect(jobBefore?.state).toBe("pending");
+    expect(jobBefore?.objectKeys).toEqual([origKey, thumbKey, smallKey]);
+
+    // Objects still exist before delay
+    expect(await memStorage.exists(origKey)).toBe(true);
+    expect(await memStorage.exists(thumbKey)).toBe(true);
+    expect(await memStorage.exists(smallKey)).toBe(true);
+
+    // Run past the delay
+    const pastDelay = new Date(Date.now() + 120_000);
+    const result = await processMediaCleanupBatch({
+      storage: memStorage,
+      now: pastDelay
+    });
+    expect(result.completed).toBe(1);
+
+    // Objects are deleted from storage
+    expect(await memStorage.exists(origKey)).toBe(false);
+    expect(await memStorage.exists(thumbKey)).toBe(false);
+    expect(await memStorage.exists(smallKey)).toBe(false);
+
+    // Job is marked completed
+    const jobAfter = db
+      .select()
+      .from(mediaCleanupJobs)
+      .where(eq(mediaCleanupJobs.mediaId, oldMediaId))
+      .get();
+    expect(jobAfter?.state).toBe("completed");
   });
 });

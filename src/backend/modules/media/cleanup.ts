@@ -1,7 +1,12 @@
 import { eq, sql } from "drizzle-orm";
 import path from "node:path";
 
-import { media, mediaCleanupJobs } from "@/backend/db/schema";
+import {
+  media,
+  mediaCleanupJobs,
+  postMedia,
+  profiles
+} from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 import { getLogger } from "@/backend/lib/logger";
 import { registerShutdown } from "@/backend/lib/shutdown";
@@ -19,6 +24,8 @@ import {
 } from "./constants";
 import type { MediaCleanupCandidate, MediaCleanupResult } from "./model";
 
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
 const cleanupLog = getLogger(["app", "media", "cleanup"]);
 
 function validateStorageKey(key: unknown): string {
@@ -29,6 +36,66 @@ function validateStorageKey(key: unknown): string {
     throw new Error(`Invalid storage key: "${key}"`);
   }
   return key;
+}
+
+function extractMediaKeys(row: {
+  id: string;
+  path: string;
+  variants: Record<string, string | null> | null;
+}): string[] {
+  const keys = new Set<string>();
+  keys.add(validateStorageKey(row.path));
+
+  if (row.variants) {
+    for (const variantKey of Object.values(row.variants)) {
+      if (variantKey != null) {
+        keys.add(validateStorageKey(variantKey));
+      }
+    }
+  }
+
+  if (keys.size === 0) {
+    throw new Error(`Media ${row.id} has no valid storage keys`);
+  }
+
+  return Array.from(keys);
+}
+
+function upsertCleanupJob(
+  tx: Transaction,
+  mediaId: string,
+  objectKeys: string[],
+  notBefore: Date,
+  now: Date
+): void {
+  tx.insert(mediaCleanupJobs)
+    .values({
+      id: crypto.randomUUID(),
+      mediaId,
+      objectKeys,
+      state: "pending",
+      attempts: 0,
+      notBefore,
+      leaseUntil: null,
+      lastError: null,
+      createdAt: now,
+      updatedAt: now,
+      completedAt: null
+    })
+    .onConflictDoUpdate({
+      target: mediaCleanupJobs.mediaId,
+      set: {
+        objectKeys: sql`excluded.object_keys`,
+        state: "pending",
+        attempts: 0,
+        notBefore: sql`excluded.not_before`,
+        leaseUntil: null,
+        lastError: null,
+        updatedAt: sql`excluded.updated_at`,
+        completedAt: null
+      }
+    })
+    .run();
 }
 
 // Deletion → hook → jobs table → worker:
@@ -52,52 +119,9 @@ export function enqueueOwnedMediaCleanup(
 
   db.transaction(tx => {
     for (const row of rows) {
-      const keys = new Set<string>();
-      keys.add(validateStorageKey(row.path));
-
-      if (row.variants) {
-        for (const variantKey of Object.values(row.variants)) {
-          if (variantKey != null) {
-            keys.add(validateStorageKey(variantKey));
-          }
-        }
-      }
-
-      if (keys.size === 0) {
-        throw new Error(`Media ${row.id} has no valid storage keys`);
-      }
-
-      const objectKeys = Array.from(keys);
+      const objectKeys = extractMediaKeys(row);
       candidates.push({ mediaId: row.id, objectKeys });
-
-      tx.insert(mediaCleanupJobs)
-        .values({
-          id: crypto.randomUUID(),
-          mediaId: row.id,
-          objectKeys,
-          state: "pending",
-          attempts: 0,
-          notBefore,
-          leaseUntil: null,
-          lastError: null,
-          createdAt: now,
-          updatedAt: now,
-          completedAt: null
-        })
-        .onConflictDoUpdate({
-          target: mediaCleanupJobs.mediaId,
-          set: {
-            objectKeys: sql`excluded.object_keys`,
-            state: "pending",
-            attempts: 0,
-            notBefore: sql`excluded.not_before`,
-            leaseUntil: null,
-            lastError: null,
-            updatedAt: sql`excluded.updated_at`,
-            completedAt: null
-          }
-        })
-        .run();
+      upsertCleanupJob(tx, row.id, objectKeys, notBefore, now);
     }
   });
 
@@ -107,6 +131,56 @@ export function enqueueOwnedMediaCleanup(
   });
 
   return candidates;
+}
+
+// Avatar replace/remove → jobs table → worker:
+// Record cleanup candidate in mediaCleanupJobs and delete unreferenced media row.
+export function retireUnreferencedMedia(
+  tx: Transaction,
+  mediaId: string,
+  options?: { enqueueDelayMs?: number }
+): MediaCleanupCandidate | null {
+  const mediaRow = tx.select().from(media).where(eq(media.id, mediaId)).get();
+
+  if (!mediaRow) {
+    return null;
+  }
+
+  const postRef = tx
+    .select({ mediaId: postMedia.mediaId })
+    .from(postMedia)
+    .where(eq(postMedia.mediaId, mediaId))
+    .get();
+
+  if (postRef) {
+    return null;
+  }
+
+  const profileRef = tx
+    .select({ userId: profiles.userId })
+    .from(profiles)
+    .where(eq(profiles.avatarMediaId, mediaId))
+    .get();
+
+  if (profileRef) {
+    return null;
+  }
+
+  const objectKeys = extractMediaKeys(mediaRow);
+  const now = new Date();
+  const notBefore = new Date(
+    now.getTime() + (options?.enqueueDelayMs ?? CLEANUP_ENQUEUE_DELAY_MS)
+  );
+
+  upsertCleanupJob(tx, mediaRow.id, objectKeys, notBefore, now);
+
+  tx.delete(media).where(eq(media.id, mediaId)).run();
+
+  cleanupLog.info("avatar media retired and cleanup enqueued", {
+    mediaId
+  });
+
+  return { mediaId: mediaRow.id, objectKeys };
 }
 
 export async function processMediaCleanupBatch(options?: {

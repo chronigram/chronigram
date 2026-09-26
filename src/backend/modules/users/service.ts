@@ -6,6 +6,7 @@ import { profiles, user, type Profile } from "@/backend/db/schema";
 import { auth } from "@/backend/lib/auth";
 import { db } from "@/backend/lib/db";
 import { AppError, badRequest, conflict, notFound } from "@/backend/lib/errors";
+import { retireUnreferencedMedia } from "@/backend/modules/media/cleanup";
 import type { MediaView } from "@/backend/modules/media/model";
 import {
   findOwnedMediaView,
@@ -495,6 +496,12 @@ export function updateProfile(
     parsedBody
   );
 
+  const previousAvatarMediaId =
+    parsedBody.avatarMediaId !== undefined &&
+    parsedBody.avatarMediaId !== currentProfile.avatarMediaId
+      ? currentProfile.avatarMediaId
+      : null;
+
   if (
     Object.keys(accountUpdate).length === 0 &&
     Object.keys(profileUpdate).length === 0
@@ -503,9 +510,13 @@ export function updateProfile(
   }
 
   try {
+    // PATCH /api/users → media/cleanup.ts enqueue → jobs table → media/cleanup.ts worker:
     db.transaction(tx => {
       updateAccountRecord(tx, userId, currentUser, accountUpdate);
       updateProfileRecord(tx, userId, profileUpdate);
+      if (previousAvatarMediaId) {
+        retireUnreferencedMedia(tx, previousAvatarMediaId);
+      }
     });
   } catch (error) {
     translateUniqueConstraint(error);
