@@ -55,6 +55,13 @@ These solved problems keep reappearing as page-local reimplementations. Check th
 - Durable `mediaCleanupJobs` queue: account deletion triggers `databaseHooks.user.delete.before` in `src/backend/lib/auth.ts`, which calls `enqueueOwnedMediaCleanup` in `src/backend/modules/media/cleanup.ts` to record cleanup candidates in `mediaCleanupJobs`. An in-process worker (`startMediaCleanupWorker` in `src/backend/modules/media/cleanup.ts`) claims and processes jobs on an internal timer, deleting storage objects asynchronously and retrying failures with backoff. The full chain deletion → hook → `media/cleanup.ts` enqueue → jobs table → `media/cleanup.ts` worker is greppable at every hop.
 - Durable queue placement: kept inside the owning feature module (`src/backend/modules/media/cleanup.ts`), not a generic `workers/` or `lib/queue/`. Near-term workloads either share this queue (story GC is a second producer calling cleanup via an expiry sweep timer) or do not need durability (host monitoring is a plain timer without retry). Revisit trigger for extracting a generic runner to `lib/queue/`: when a genuinely durable second workload appears that must survive restarts and retry with backoff (email sending, webhook delivery, transcoding).
 
+## Database safety
+
+- `bun test` points the app at `./data/test/chronigram.test.db` via its preload; ad-hoc `bun -e` / script files get no override and fall back to the dev database (`./data/chronigram.db`). Ad-hoc scripts must set `DATABASE_URL` (use the test path for scratch work).
+- Intentional changes to the dev database are allowed: set `DATABASE_URL=./data/chronigram.db` explicitly and keep the change as narrow as possible.
+- Never run `db:push` against the dev database (`drizzle.config.ts` defaults to it). Schema changes flow through `db:generate` plus boot-time `runMigrations()`.
+- `db.ts` applies a default path, not a guard: opening `bun:sqlite` directly (`new Database(...)`) skips even that. The same rules apply by convention.
+
 ## Testing
 
 Use `bun test` to run tests.
