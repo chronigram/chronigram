@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 
+import { cn } from "cn";
 import {
   ChevronDown,
   ChevronUp,
@@ -12,7 +13,6 @@ import {
 
 import { useSession } from "@/frontend/api/auth";
 import { Button } from "@/frontend/components/ui/button";
-import { cn } from "@/frontend/lib/utils";
 
 import { uploadManager, type UploadItem } from "./manager";
 import { postQueue, type PendingPost } from "./post-queue";

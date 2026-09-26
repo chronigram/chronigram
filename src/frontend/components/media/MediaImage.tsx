@@ -1,7 +1,8 @@
 import { useState } from "react";
 
+import { cn } from "cn";
+
 import { mediaUrl } from "@/frontend/lib/media";
-import { cn } from "@/frontend/lib/utils";
 import { MEDIA_VARIANTS, MEDIA_VARIANT_EDGES } from "@/shared/media";
 
 import { variantWidthPx } from "./dimensions";

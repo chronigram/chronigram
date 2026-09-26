@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 
+import { cn } from "cn";
 import { ArrowLeft } from "lucide-react";
 import { type To, useNavigate } from "react-router";
 
 import { Button } from "@/frontend/components/ui/button";
-import { cn } from "@/frontend/lib/utils";
 
 import { executeBackNavigation } from "./back-navigation";
 

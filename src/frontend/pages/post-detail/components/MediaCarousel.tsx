@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
 
+import { cn } from "cn";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import type { MediaView } from "@/backend/modules/media/model";
 import { Button } from "@/frontend/components/ui/button";
 import { mediaUrl } from "@/frontend/lib/media";
-import { cn } from "@/frontend/lib/utils";
 
 export function MediaCarousel({ media }: { media: MediaView[] }) {
   const [active, setActive] = useState(0);

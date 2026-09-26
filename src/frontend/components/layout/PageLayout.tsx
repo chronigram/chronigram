@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { cn } from "@/frontend/lib/utils";
+import { cn } from "cn";
 
 export type PageLayoutProps = {
   children: ReactNode;

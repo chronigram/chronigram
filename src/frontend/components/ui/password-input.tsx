@@ -1,10 +1,10 @@
 import * as React from "react";
 
+import { cn } from "cn";
 import { EyeIcon, EyeOffIcon } from "lucide-react";
 
 import { Button } from "@/frontend/components/ui/button";
 import { Input } from "@/frontend/components/ui/input";
-import { cn } from "@/frontend/lib/utils";
 
 function PasswordInput({
   className,

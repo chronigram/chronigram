@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import { useDebounce } from "@uidotdev/usehooks";
+import { cn } from "cn";
 import { Search, X } from "lucide-react";
 
 import { Button } from "@/frontend/components/ui/button";
 import { Input } from "@/frontend/components/ui/input";
-import { cn } from "@/frontend/lib/utils";
 
 import { DEFAULT_DEBOUNCE_MS, MIN_SEARCH_QUERY_LENGTH } from "./constants";
 import { searchableQuery } from "./search";

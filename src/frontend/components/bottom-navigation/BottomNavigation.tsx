@@ -1,10 +1,10 @@
+import { cn } from "cn";
 import { UserRound } from "lucide-react";
 import { Link, useLocation } from "react-router";
 
 import { useSession } from "@/frontend/api/auth";
 import { useUser } from "@/frontend/api/users/query/useUser";
 import { matchesPath } from "@/frontend/lib/path";
-import { cn } from "@/frontend/lib/utils";
 
 import { hiddenPaths, leadingItems, settingsItem } from "./constants";
 

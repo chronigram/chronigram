@@ -1,7 +1,6 @@
+import { cn } from "cn";
 import { Images } from "lucide-react";
 import { Link } from "react-router";
-
-import { cn } from "@/frontend/lib/utils";
 
 import { SIZES_BY_SHAPE } from "./constants";
 import { MediaImage } from "./MediaImage";
