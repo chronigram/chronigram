@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 
 import type { Member } from "@/backend/modules/members/model";
+import { useRemoveMember } from "@/frontend/api/members/mutation/useRemoveMember";
 import { useResetMemberPassword } from "@/frontend/api/members/mutation/useResetMemberPassword";
 import { useUpdateMember } from "@/frontend/api/members/mutation/useUpdateMember";
 import { useMembers } from "@/frontend/api/members/query/useMembers";
@@ -39,9 +40,15 @@ import {
 } from "@/frontend/components/ui/select";
 import { apiErrorMessage } from "@/frontend/lib/api-error";
 import { generatePassword } from "@/frontend/lib/password";
+import { isOwnProfile } from "@/frontend/lib/user";
 import { newPasswordSchema } from "@/shared/users";
 
 type ResettingMember = {
+  userId: string;
+  name: string;
+};
+
+type RemovingMember = {
   userId: string;
   name: string;
 };
@@ -57,13 +64,18 @@ export function MembersPage() {
   const [resetPassword, setResetPassword] = useState("");
   const [issuedReset, setIssuedReset] = useState<IssuedReset | null>(null);
   const [copied, setCopied] = useState(false);
+  const [removing, setRemoving] = useState<RemovingMember | null>(null);
 
   const { data: me } = useUser();
   const members = useMembers();
   const updateMember = useUpdateMember();
   const resetMemberPassword = useResetMemberPassword();
+  const removeMember = useRemoveMember();
 
-  const busy = updateMember.isPending || resetMemberPassword.isPending;
+  const busy =
+    updateMember.isPending ||
+    resetMemberPassword.isPending ||
+    removeMember.isPending;
   const passwordValid = newPasswordSchema.safeParse(resetPassword).success;
 
   async function onRoleChange(member: Member, role: "admin" | "user") {
@@ -88,6 +100,17 @@ export function MembersPage() {
       setCopied(false);
     } catch (error) {
       setFormError(apiErrorMessage(error, "Resetting the password failed."));
+    }
+  }
+
+  // The dialog closes itself on confirm; errors surface through formError
+  // like onRoleChange, and a failed removal keeps the member listed.
+  async function onRemove() {
+    if (!removing) return;
+    try {
+      await removeMember.mutateAsync(removing.userId);
+    } catch (error) {
+      setFormError(apiErrorMessage(error, "Removing the member failed."));
     }
   }
 
@@ -148,7 +171,7 @@ export function MembersPage() {
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium">
                         {member.name}
-                        {member.userId === me?.id ? " (you)" : ""}
+                        {isOwnProfile(me?.id, member.userId) ? " (you)" : ""}
                       </p>
                       <p className="truncate text-xs text-muted-foreground">
                         {member.email}
@@ -217,24 +240,43 @@ export function MembersPage() {
                           <SelectItem value="admin">Admin</SelectItem>
                         </SelectContent>
                       </Select>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="text-destructive hover:text-destructive"
-                        disabled={busy}
-                        onClick={() => {
-                          setIssuedReset(null);
-                          setCopied(false);
-                          setResetPassword("");
-                          setResetting({
-                            userId: member.userId,
-                            name: member.name
-                          });
-                        }}
-                      >
-                        Reset password
-                      </Button>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="text-destructive hover:text-destructive"
+                          disabled={busy}
+                          onClick={() => {
+                            setIssuedReset(null);
+                            setCopied(false);
+                            setResetPassword("");
+                            setResetting({
+                              userId: member.userId,
+                              name: member.name
+                            });
+                          }}
+                        >
+                          Reset password
+                        </Button>
+                        {!isOwnProfile(me?.id, member.userId) && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="text-destructive hover:text-destructive"
+                            disabled={busy}
+                            onClick={() =>
+                              setRemoving({
+                                userId: member.userId,
+                                name: member.name
+                              })
+                            }
+                          >
+                            Remove
+                          </Button>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -291,6 +333,34 @@ export function MembersPage() {
                 {resetMemberPassword.isPending
                   ? "Setting…"
                   : "Set temp password"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <AlertDialog
+          open={removing !== null}
+          onOpenChange={open => {
+            if (!open) setRemoving(null);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Remove {removing?.name}?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This permanently deletes {removing?.name}&rsquo;s account —
+                their posts, photos, and comments are removed from the timeline.
+                This can&rsquo;t be undone, but they can be invited again later.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                className={buttonVariants({ variant: "destructive" })}
+                disabled={removeMember.isPending}
+                onClick={onRemove}
+              >
+                {removeMember.isPending ? "Removing…" : "Remove member"}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
