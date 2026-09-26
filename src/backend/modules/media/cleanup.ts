@@ -133,7 +133,7 @@ export function enqueueOwnedMediaCleanup(
   return candidates;
 }
 
-// Avatar replace/remove → jobs table → worker:
+// Avatar replace/remove or post deletion → jobs table → worker:
 // Record cleanup candidate in mediaCleanupJobs and delete unreferenced media row.
 export function retireUnreferencedMedia(
   tx: Transaction,
@@ -176,7 +176,7 @@ export function retireUnreferencedMedia(
 
   tx.delete(media).where(eq(media.id, mediaId)).run();
 
-  cleanupLog.info("avatar media retired and cleanup enqueued", {
+  cleanupLog.info("unreferenced media retired and cleanup enqueued", {
     mediaId
   });
 

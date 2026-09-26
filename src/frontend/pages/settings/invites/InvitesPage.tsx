@@ -37,6 +37,7 @@ import {
   SelectValue
 } from "@/frontend/components/ui/select";
 import { apiErrorMessage } from "@/frontend/lib/api-error";
+import { copyToClipboard } from "@/frontend/lib/clipboard";
 import { inviteLink } from "@/frontend/lib/invite-link";
 import { INVITE_TTL_MS } from "@/shared/invites";
 import {
@@ -150,12 +151,8 @@ export function InvitesPage() {
 
   async function copyLink() {
     if (!issued) return;
-    try {
-      await navigator.clipboard.writeText(inviteLink(issued.token));
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
+    const ok = await copyToClipboard(inviteLink(issued.token));
+    setCopied(ok);
   }
 
   const busy =

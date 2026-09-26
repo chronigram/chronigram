@@ -60,3 +60,8 @@ export type TimelineItemView = z.infer<typeof TimelineItemSchema>;
 
 export const TimelineQuerySchema = paginationQuery();
 export type TimelineQuery = z.infer<typeof TimelineQuerySchema>;
+
+export const DeletePostResultSchema = z.object({
+  postId: z.string()
+});
+export type DeletePostResult = z.infer<typeof DeletePostResultSchema>;

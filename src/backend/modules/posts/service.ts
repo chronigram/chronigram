@@ -10,8 +10,9 @@ import {
 } from "@/backend/db/schema";
 import { decodeKeysetCursor, encodeKeysetCursor } from "@/backend/lib/cursor";
 import { db } from "@/backend/lib/db";
-import { badRequest, notFound } from "@/backend/lib/errors";
+import { badRequest, forbidden, notFound } from "@/backend/lib/errors";
 import { paginated, type Paginated } from "@/backend/lib/responses";
+import { retireUnreferencedMedia } from "@/backend/modules/media/cleanup";
 import { toMediaView } from "@/backend/modules/media/service";
 import { getUserSummaries } from "@/backend/modules/users/service";
 import { normalizeUsername } from "@/shared/users";
@@ -19,6 +20,7 @@ import { normalizeUsername } from "@/shared/users";
 import { DEFAULT_PAGE_SIZE } from "./constants";
 import type {
   CreatePostBody,
+  DeletePostResult,
   PostDetailView,
   PostView,
   TimelineItemView
@@ -233,4 +235,29 @@ export function listTimeline(
         }
       : {})
   });
+}
+
+export function deletePost(actorId: string, postId: string): DeletePostResult {
+  const post = db.select().from(posts).where(eq(posts.id, postId)).get();
+  if (!post) throw notFound("Post not found");
+
+  if (post.authorId !== actorId) {
+    throw forbidden("You can only delete your own posts");
+  }
+
+  const mediaIds = db
+    .select({ mediaId: postMedia.mediaId })
+    .from(postMedia)
+    .where(eq(postMedia.postId, postId))
+    .all()
+    .map(row => row.mediaId);
+
+  db.transaction(tx => {
+    tx.delete(posts).where(eq(posts.id, postId)).run();
+    for (const mediaId of mediaIds) {
+      retireUnreferencedMedia(tx, mediaId);
+    }
+  });
+
+  return { postId };
 }

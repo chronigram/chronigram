@@ -39,6 +39,7 @@ import {
   SelectValue
 } from "@/frontend/components/ui/select";
 import { apiErrorMessage } from "@/frontend/lib/api-error";
+import { copyToClipboard } from "@/frontend/lib/clipboard";
 import { generatePassword } from "@/frontend/lib/password";
 import { isOwnProfile } from "@/frontend/lib/user";
 import { newPasswordSchema } from "@/shared/users";
@@ -116,12 +117,8 @@ export function MembersPage() {
 
   async function copyPassword() {
     if (!issuedReset) return;
-    try {
-      await navigator.clipboard.writeText(issuedReset.password);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
+    const ok = await copyToClipboard(issuedReset.password);
+    setCopied(ok);
   }
 
   return (

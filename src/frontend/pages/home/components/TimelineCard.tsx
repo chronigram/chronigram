@@ -2,6 +2,7 @@ import { Link } from "react-router";
 
 import type { TimelineItemView } from "@/backend/modules/posts/model";
 import { PostCover } from "@/frontend/components/media/PostCover";
+import { PostMenu } from "@/frontend/components/post/PostMenu";
 import {
   Avatar,
   AvatarFallback,
@@ -47,6 +48,7 @@ export function TimelineCard({ item }: { item: TimelineItemView }) {
         >
           {formatRelativeTime(item.createdAt)}
         </time>
+        <PostMenu post={item} />
       </div>
 
       <PostCover post={item} shape="natural" variant="small" />

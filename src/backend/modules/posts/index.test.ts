@@ -302,3 +302,51 @@ describe("GET /api/posts/timeline", () => {
     for (const id of created) expect(seen).toContain(id);
   });
 });
+
+describe("DELETE /api/posts/:id", () => {
+  test("requires a session", async () => {
+    const response = await routeRequest("/api/posts/some-id", {
+      method: "DELETE"
+    });
+    expect(response.status).toBe(401);
+  });
+
+  test("author gets 200 { postId } and follow-up GET returns 404", async () => {
+    const author = await createRouteUser();
+    const mediaId = insertOwnedMedia(author.id);
+    const post = createPost(author.id, {
+      caption: "route delete",
+      mediaIds: [mediaId]
+    });
+
+    const response = await routeRequest(`/api/posts/${post.id}`, {
+      method: "DELETE",
+      headers: { cookie: author.cookie }
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ postId: post.id });
+
+    const getResponse = await routeRequest(`/api/posts/${post.id}`, {
+      headers: { cookie: author.cookie }
+    });
+    expect(getResponse.status).toBe(404);
+  });
+
+  test("returns 403 for another member", async () => {
+    const author = await createRouteUser();
+    const other = await createRouteUser();
+    const mediaId = insertOwnedMedia(author.id);
+    const post = createPost(author.id, {
+      caption: "not yours",
+      mediaIds: [mediaId]
+    });
+
+    const response = await routeRequest(`/api/posts/${post.id}`, {
+      method: "DELETE",
+      headers: { cookie: other.cookie }
+    });
+
+    expect(response.status).toBe(403);
+  });
+});

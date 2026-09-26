@@ -1,8 +1,10 @@
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
 import { usePostDetail } from "@/frontend/api/posts/query/usePostDetail";
+import { executeBackNavigation } from "@/frontend/components/layout/back-navigation";
 import { PageHeader } from "@/frontend/components/layout/PageHeader";
 import { PageLayout } from "@/frontend/components/layout/PageLayout";
+import { PostMenu } from "@/frontend/components/post/PostMenu";
 import {
   Avatar,
   AvatarFallback,
@@ -21,6 +23,7 @@ import { PostedCommentsAck } from "./components/PostedCommentsAck";
 import { usePostDetailActions } from "./hooks/usePostDetailActions";
 
 export function PostDetailPage() {
+  const navigate = useNavigate();
   const { postId = "" } = useParams();
   const { data: post, isPending, error, refetch } = usePostDetail(postId);
   const {
@@ -109,6 +112,16 @@ export function PostDetailPage() {
                 {formatRelativeTime(post.createdAt)}
               </p>
             </div>
+            <PostMenu
+              post={post}
+              onDeleted={() =>
+                executeBackNavigation({
+                  navigate,
+                  historyState: window.history.state,
+                  backFallback: "/"
+                })
+              }
+            />
           </div>
 
           {post.caption && (

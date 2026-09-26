@@ -1,7 +1,14 @@
 import { afterAll, expect, test } from "bun:test";
 import { asc, eq } from "drizzle-orm";
 
-import { media, postMedia, posts, profiles, user } from "@/backend/db/schema";
+import {
+  media,
+  mediaCleanupJobs,
+  postMedia,
+  posts,
+  profiles,
+  user
+} from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 import { AppError } from "@/backend/lib/errors";
 import {
@@ -14,6 +21,7 @@ import { CAPTION_MESSAGE } from "@/shared/posts";
 import { CreatePostBodySchema } from "./model";
 import {
   createPost,
+  deletePost,
   getPost,
   listPostsByAuthor,
   listTimeline
@@ -398,5 +406,128 @@ test("listTimeline skips a post whose media are gone and throws for malformed cu
     }
   } finally {
     deleteUsersWithUsername("feeduser");
+  }
+});
+
+test("deletePost removes the post row, postMedia links, media rows, and enqueues cleanup", () => {
+  const authorId = insertTestUser("postauthor");
+  const m1 = insertOwnedMedia(authorId);
+  const m2 = insertOwnedMedia(authorId);
+
+  try {
+    const post = createPost(authorId, {
+      caption: "to be deleted",
+      mediaIds: [m1, m2]
+    });
+
+    const result = deletePost(authorId, post.id);
+    expect(result).toEqual({ postId: post.id });
+
+    // post row is gone
+    const postRow = db.select().from(posts).where(eq(posts.id, post.id)).get();
+    expect(postRow).toBeUndefined();
+
+    // postMedia links are gone
+    const links = db
+      .select()
+      .from(postMedia)
+      .where(eq(postMedia.postId, post.id))
+      .all();
+    expect(links).toHaveLength(0);
+
+    // media rows are gone
+    const mediaRows = db.select().from(media).where(eq(media.id, m1)).all();
+    expect(mediaRows).toHaveLength(0);
+
+    // cleanup jobs are queued
+    const jobs = db
+      .select()
+      .from(mediaCleanupJobs)
+      .where(eq(mediaCleanupJobs.mediaId, m1))
+      .all();
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.state).toBe("pending");
+  } finally {
+    deleteUsersWithUsername("postauthor");
+  }
+});
+
+test("media shared with a second post survives deleting one of the posts", () => {
+  const authorId = insertTestUser("postauthor");
+  const sharedMedia = insertOwnedMedia(authorId);
+  const soloMedia = insertOwnedMedia(authorId);
+
+  try {
+    const post1 = createPost(authorId, {
+      caption: "post 1",
+      mediaIds: [sharedMedia, soloMedia]
+    });
+    const post2 = createPost(authorId, {
+      caption: "post 2",
+      mediaIds: [sharedMedia]
+    });
+
+    deletePost(authorId, post1.id);
+
+    // post1 is deleted
+    expect(
+      db.select().from(posts).where(eq(posts.id, post1.id)).get()
+    ).toBeUndefined();
+
+    // soloMedia was unreferenced, so it is retired and queued
+    expect(
+      db.select().from(media).where(eq(media.id, soloMedia)).get()
+    ).toBeUndefined();
+    expect(
+      db
+        .select()
+        .from(mediaCleanupJobs)
+        .where(eq(mediaCleanupJobs.mediaId, soloMedia))
+        .get()
+    ).toBeDefined();
+
+    // sharedMedia is still referenced by post2, so it stays
+    expect(
+      db.select().from(media).where(eq(media.id, sharedMedia)).get()
+    ).toBeDefined();
+    // and no cleanup job for sharedMedia
+    expect(
+      db
+        .select()
+        .from(mediaCleanupJobs)
+        .where(eq(mediaCleanupJobs.mediaId, sharedMedia))
+        .get()
+    ).toBeUndefined();
+
+    // post2 still loads fine
+    const post2Detail = getPost(post2.id);
+    expect(post2Detail.media.map(m => m.id)).toEqual([sharedMedia]);
+  } finally {
+    deleteUsersWithUsername("postauthor");
+  }
+});
+
+test("deletePost returns 403 for another user's post and 404 for an unknown id", () => {
+  const authorId = insertTestUser("postauthor");
+  const otherId = insertTestUser("postother");
+  const m1 = insertOwnedMedia(authorId);
+
+  try {
+    const post = createPost(authorId, {
+      caption: "not yours",
+      mediaIds: [m1]
+    });
+
+    const forbiddenError = expectAppError(() => deletePost(otherId, post.id));
+    expect(forbiddenError.status).toBe(403);
+    expect(forbiddenError.message).toBe("You can only delete your own posts");
+
+    const notFoundError = expectAppError(() =>
+      deletePost(authorId, "unknown-post-id")
+    );
+    expect(notFoundError.status).toBe(404);
+  } finally {
+    deleteUsersWithUsername("postauthor");
+    deleteUsersWithUsername("postother");
   }
 });

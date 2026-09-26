@@ -5,6 +5,7 @@ import { errorSchema, paginatedSchema } from "@/backend/lib/responses";
 
 import {
   CreatePostBodySchema,
+  DeletePostResultSchema,
   GetPostParamsSchema,
   ListPostsQuerySchema,
   PostDetailSchema,
@@ -14,16 +15,18 @@ import {
 } from "./model";
 import {
   createPost,
+  deletePost,
   getPost,
   listPostsByAuthor,
   listTimeline
 } from "./service";
 
 // /api/posts — the post surface:
-//   POST /api/posts          → link owned uploads into a new post
-//   GET  /api/posts          → cursor-paginated posts by author (profile grid)
-//   GET  /api/posts/timeline → cursor-paginated all-member feed (home)
-//   GET  /api/posts/:id      → full detail (media, author) for /p/:postId
+//   POST   /api/posts          → link owned uploads into a new post
+//   GET    /api/posts          → cursor-paginated posts by author (profile grid)
+//   GET    /api/posts/timeline → cursor-paginated all-member feed (home)
+//   GET    /api/posts/:id      → full detail (media, author) for /p/:postId
+//   DELETE /api/posts/:id      → delete post and retire unreferenced media
 export const postsModule = new Elysia({ prefix: "/posts" })
   .use(authMacro)
   .post(
@@ -65,4 +68,14 @@ export const postsModule = new Elysia({ prefix: "/posts" })
       200: PostDetailSchema,
       404: errorSchema
     }
-  });
+  })
+  .delete(
+    "/:id",
+    ({ session, params, status }) =>
+      status(200, deletePost(session.user.id, params.id)),
+    {
+      auth: true,
+      params: GetPostParamsSchema,
+      response: { 200: DeletePostResultSchema }
+    }
+  );
