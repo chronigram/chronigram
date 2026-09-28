@@ -5,6 +5,7 @@ import { executeBackNavigation } from "@/frontend/components/layout/back-navigat
 import { PageHeader } from "@/frontend/components/layout/PageHeader";
 import { PageLayout } from "@/frontend/components/layout/PageLayout";
 import { PostMenu } from "@/frontend/components/post/PostMenu";
+import { ReactionChips } from "@/frontend/components/reactions/ReactionChips";
 import {
   Avatar,
   AvatarFallback,
@@ -131,6 +132,16 @@ export function PostDetailPage() {
               </p>
             </div>
           )}
+
+          <div className="px-4 py-2">
+            <ReactionChips
+              targetType="post"
+              targetId={post.id}
+              reactions={post.reactions}
+              size="default"
+              showUsers
+            />
+          </div>
 
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 scrollbar-none [&::-webkit-scrollbar]:hidden">
             <div ref={setTopSentinel} aria-hidden="true" className="h-px" />

@@ -28,34 +28,34 @@ test("unknown dimensions cannot be described", () => {
 
 test("timeline chrome: plain captionless item", () => {
   const item = { author: { username: "u" }, caption: "" };
-  expect(timelineItemChromePx(item, false, 512)).toBe(48);
+  expect(timelineItemChromePx(item, false, 512)).toBe(88);
 });
 
 test("timeline chrome: avatar floor applies without a username", () => {
   const item = { author: { username: null }, caption: "" };
-  expect(timelineItemChromePx(item, false, 512)).toBe(36);
-  expect(timelineItemChromePx(item, true, 512)).toBe(80);
+  expect(timelineItemChromePx(item, false, 512)).toBe(76);
+  expect(timelineItemChromePx(item, true, 512)).toBe(120);
 });
 
 test("timeline chrome: divider without caption", () => {
   const item = { author: { username: "u" }, caption: "" };
-  expect(timelineItemChromePx(item, true, 512)).toBe(92);
+  expect(timelineItemChromePx(item, true, 512)).toBe(132);
 });
 
 test("timeline chrome: divider plus single-line caption", () => {
   const item = { author: { username: "u" }, caption: "shipwreck" };
-  expect(timelineItemChromePx(item, true, 512)).toBe(124);
+  expect(timelineItemChromePx(item, true, 512)).toBe(164);
 });
 
 test("timeline chrome: hard newlines each take a line", () => {
   const item = { author: { username: "u" }, caption: "a\nb" };
-  expect(timelineItemChromePx(item, false, 512)).toBe(36 + 24 + 40);
+  expect(timelineItemChromePx(item, false, 512)).toBe(36 + 24 + 40 + 40);
 });
 
 test("timeline chrome: long captions wrap by estimated chars per line", () => {
   // 512px column → floor(512 / 7) = 73 chars per line; 150 chars → 3 lines.
   const item = { author: { username: "u" }, caption: "x".repeat(150) };
-  expect(timelineItemChromePx(item, false, 512)).toBe(36 + 24 + 60);
+  expect(timelineItemChromePx(item, false, 512)).toBe(36 + 24 + 60 + 40);
 });
 
 test("natural cover height follows the aspect ratio under the cap", () => {

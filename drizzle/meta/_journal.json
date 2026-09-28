@@ -29,6 +29,13 @@
       "when": 1790331339316,
       "tag": "0003_media_cleanup_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1790573506941,
+      "tag": "0004_reactions",
+      "breakpoints": true
     }
   ]
 }

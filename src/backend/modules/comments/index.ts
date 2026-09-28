@@ -37,11 +37,15 @@ export const commentsModule = new Elysia({ prefix: "/comments" })
   )
   .get(
     "/",
-    ({ query }) =>
-      listComments(query.post, {
-        cursor: query.cursor,
-        limit: query.limit
-      }),
+    ({ session, query }) =>
+      listComments(
+        query.post,
+        {
+          cursor: query.cursor,
+          limit: query.limit
+        },
+        session.user.id
+      ),
     {
       auth: true,
       query: ListCommentsQuerySchema,
@@ -50,11 +54,15 @@ export const commentsModule = new Elysia({ prefix: "/comments" })
   )
   .get(
     "/replies",
-    ({ query }) =>
-      listReplies(query.parent, {
-        cursor: query.cursor,
-        limit: query.limit
-      }),
+    ({ session, query }) =>
+      listReplies(
+        query.parent,
+        {
+          cursor: query.cursor,
+          limit: query.limit
+        },
+        session.user.id
+      ),
     {
       auth: true,
       query: ListRepliesQuerySchema,

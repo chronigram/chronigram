@@ -10,6 +10,7 @@
 
 import { sql } from "drizzle-orm";
 import {
+  check,
   index,
   integer,
   primaryKey,
@@ -138,25 +139,6 @@ export const postMedia = sqliteTable(
   ]
 );
 
-export const likes = sqliteTable(
-  "likes",
-  {
-    userId: text("user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    postId: text("post_id")
-      .notNull()
-      .references(() => posts.id, { onDelete: "cascade" }),
-    createdAt: integer("created_at", { mode: "timestamp" })
-      .notNull()
-      .default(sql`(unixepoch())`)
-  },
-  t => [
-    primaryKey({ columns: [t.userId, t.postId] }),
-    index("likes_post_idx").on(t.postId)
-  ]
-);
-
 export const comments = sqliteTable(
   "comments",
   {
@@ -188,6 +170,35 @@ export const comments = sqliteTable(
   ]
 );
 
+export const reactions = sqliteTable(
+  "reactions",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    postId: text("post_id").references(() => posts.id, { onDelete: "cascade" }),
+    commentId: text("comment_id").references(() => comments.id, {
+      onDelete: "cascade"
+    }),
+    emoji: text("emoji").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`)
+  },
+  t => [
+    uniqueIndex("reactions_post_holder_idx").on(t.postId, t.userId, t.emoji),
+    uniqueIndex("reactions_comment_holder_idx").on(
+      t.commentId,
+      t.userId,
+      t.emoji
+    ),
+    check(
+      "reactions_target_check",
+      sql`((post_id IS NOT NULL) + (comment_id IS NOT NULL)) = 1`
+    )
+  ]
+);
+
 // Generated WebP variant storage keys, keyed by variant name. The original
 // bytes are addressed by media.path; this holds only the derived variants.
 export type MediaVariants = Record<MediaVariant, string>;
@@ -195,5 +206,5 @@ export type MediaVariants = Record<MediaVariant, string>;
 export type Media = typeof media.$inferSelect;
 export type Profile = typeof profiles.$inferSelect;
 export type Post = typeof posts.$inferSelect;
-export type Like = typeof likes.$inferSelect;
 export type Comment = typeof comments.$inferSelect;
+export type Reaction = typeof reactions.$inferSelect;

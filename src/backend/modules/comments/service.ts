@@ -22,6 +22,8 @@ import {
   notFound
 } from "@/backend/lib/errors";
 import { paginated, type Paginated } from "@/backend/lib/responses";
+import type { ReactionSummary } from "@/backend/modules/reactions/model";
+import { reactionSummariesForComments } from "@/backend/modules/reactions/service";
 import type { UserSummary } from "@/backend/modules/users/model";
 import { getUserSummaries } from "@/backend/modules/users/service";
 
@@ -51,7 +53,11 @@ function requirePost(postId: string): void {
   if (!row) throw notFound("Post not found");
 }
 
-function toReplyView(row: Comment, author: UserSummary): ReplyView {
+function toReplyView(
+  row: Comment,
+  author: UserSummary,
+  reactions: ReactionSummary[] = []
+): ReplyView {
   return {
     id: row.id,
     body: row.deletedAt ? "" : row.body,
@@ -59,17 +65,19 @@ function toReplyView(row: Comment, author: UserSummary): ReplyView {
     deletedAt: row.deletedAt ? row.deletedAt.toISOString() : null,
     parentId: row.parentId ?? null,
     replyToId: row.replyToId ?? null,
-    author
+    author,
+    reactions
   };
 }
 
 function toCommentView(
   row: Comment,
   author: UserSummary,
-  replyCount: number
+  replyCount: number,
+  reactions: ReactionSummary[] = []
 ): CommentView {
   return {
-    ...toReplyView(row, author),
+    ...toReplyView(row, author, reactions),
     replyCount
   };
 }
@@ -121,7 +129,8 @@ export function createComment(
 
 export function listComments(
   postId: string,
-  opts: { cursor?: string; limit?: number } = {}
+  opts: { cursor?: string; limit?: number } = {},
+  viewerId: string
 ): Paginated<CommentView> {
   const limit = opts.limit ?? DEFAULT_PAGE_SIZE;
   requirePost(postId);
@@ -171,11 +180,22 @@ export function listComments(
   );
 
   const authorById = getUserSummaries(page.map(row => row.authorId));
+  const reactionsByComment = reactionSummariesForComments(
+    page.map(r => r.id),
+    viewerId
+  );
 
   const items = page.flatMap(row => {
     const author = authorById.get(row.authorId);
     if (!author) return [];
-    return [toCommentView(row, author, replyCountByRoot.get(row.id) ?? 0)];
+    return [
+      toCommentView(
+        row,
+        author,
+        replyCountByRoot.get(row.id) ?? 0,
+        reactionsByComment.get(row.id) ?? []
+      )
+    ];
   });
 
   return paginated(items, {
@@ -193,7 +213,8 @@ export function listComments(
 
 export function listReplies(
   parentId: string,
-  opts: { cursor?: string; limit?: number } = {}
+  opts: { cursor?: string; limit?: number } = {},
+  viewerId: string
 ): Paginated<ReplyView> {
   const limit = opts.limit ?? DEFAULT_PAGE_SIZE;
 
@@ -234,9 +255,15 @@ export function listReplies(
   }
 
   const authorById = getUserSummaries(page.map(r => r.authorId));
+  const reactionsByComment = reactionSummariesForComments(
+    page.map(r => r.id),
+    viewerId
+  );
   const items = page.flatMap(row => {
     const author = authorById.get(row.authorId);
-    return author ? [toReplyView(row, author)] : [];
+    return author
+      ? [toReplyView(row, author, reactionsByComment.get(row.id) ?? [])]
+      : [];
   });
 
   return paginated(items, {

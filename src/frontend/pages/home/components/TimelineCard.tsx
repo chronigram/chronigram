@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { TimelineItemView } from "@/backend/modules/posts/model";
 import { PostCover } from "@/frontend/components/media/PostCover";
 import { PostMenu } from "@/frontend/components/post/PostMenu";
+import { ReactionChips } from "@/frontend/components/reactions/ReactionChips";
 import {
   Avatar,
   AvatarFallback,
@@ -56,6 +57,13 @@ export function TimelineCard({ item }: { item: TimelineItemView }) {
       {item.caption && (
         <p className="whitespace-pre-wrap text-sm">{item.caption}</p>
       )}
+
+      <ReactionChips
+        targetType="post"
+        targetId={item.id}
+        reactions={item.reactions}
+        showUsers
+      />
     </article>
   );
 }

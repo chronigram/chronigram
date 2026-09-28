@@ -11,6 +11,7 @@ import {
 } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 import { AppError } from "@/backend/lib/errors";
+import { addReaction } from "@/backend/modules/reactions/service";
 import {
   deleteUsersWithUsername,
   insertOwnedMedia,
@@ -29,6 +30,7 @@ import {
 
 const HANDLES = [
   "postauthor",
+  "postreader",
   "postother",
   "griduser",
   "feeduser",
@@ -63,6 +65,7 @@ test("createPost links owned uploads in submit order and returns the cover", () 
     expect(view.caption).toBe("sunset walk");
     expect(view.mediaCount).toBe(2);
     expect(view.cover.id).toBe(second);
+    expect(view.reactions).toEqual([]);
     expect(typeof view.createdAt).toBe("string");
 
     const links = db
@@ -158,7 +161,7 @@ test("getPost returns the ordered media list and author", () => {
       caption: "detail me",
       mediaIds: [second, first]
     });
-    const detail = getPost(view.id);
+    const detail = getPost(view.id, authorId);
 
     expect(detail.id).toBe(view.id);
     expect(detail.caption).toBe("detail me");
@@ -184,7 +187,7 @@ test("getPost resolves an author whose profile has no username", () => {
 
   try {
     const view = createPost(authorId, { caption: "", mediaIds: [mediaId] });
-    expect(getPost(view.id).author).toMatchObject({
+    expect(getPost(view.id, authorId).author).toMatchObject({
       id: authorId,
       username: null,
       avatar: null
@@ -195,7 +198,9 @@ test("getPost resolves an author whose profile has no username", () => {
 });
 
 test("getPost throws for an unknown id", () => {
-  expect(expectAppError(() => getPost("no-such-post")).status).toBe(404);
+  expect(expectAppError(() => getPost("no-such-post", "viewer")).status).toBe(
+    404
+  );
 });
 
 test("getPost throws when cascade has stripped all media", () => {
@@ -206,7 +211,7 @@ test("getPost throws when cascade has stripped all media", () => {
     .run();
 
   try {
-    expect(expectAppError(() => getPost(postId)).status).toBe(404);
+    expect(expectAppError(() => getPost(postId, authorId)).status).toBe(404);
   } finally {
     deleteUsersWithUsername("postauthor");
   }
@@ -238,7 +243,7 @@ test("listPostsByAuthor pages newest-first with covers and totals", () => {
   const newest = insertDatedPost(authorId, new Date(base + 2000), [m1, m2]);
 
   try {
-    const firstPage = listPostsByAuthor("griduser", { limit: 2 });
+    const firstPage = listPostsByAuthor("griduser", { limit: 2 }, authorId);
     expect(firstPage.total).toBe(3);
     expect(firstPage.items.map(item => item.id)).toEqual([newest, middle]);
     expect(firstPage.items[0]).toMatchObject({
@@ -251,10 +256,14 @@ test("listPostsByAuthor pages newest-first with covers and totals", () => {
     });
     expect(typeof firstPage.nextCursor).toBe("string");
 
-    const secondPage = listPostsByAuthor("griduser", {
-      limit: 2,
-      cursor: firstPage.nextCursor
-    });
+    const secondPage = listPostsByAuthor(
+      "griduser",
+      {
+        limit: 2,
+        cursor: firstPage.nextCursor
+      },
+      authorId
+    );
     expect(secondPage.items.map(item => item.id)).toEqual([oldest]);
     expect(secondPage.total).toBe(3);
     expect(secondPage.nextCursor).toBeUndefined();
@@ -272,7 +281,7 @@ test("listPostsByAuthor breaks createdAt ties by id descending", () => {
   const expected = [a, b].sort((x, y) => (x > y ? -1 : 1));
 
   try {
-    const page = listPostsByAuthor("griduser");
+    const page = listPostsByAuthor("griduser", {}, authorId);
     expect(page.items.map(item => item.id)).toEqual(expected);
   } finally {
     deleteUsersWithUsername("griduser");
@@ -285,7 +294,7 @@ test("listPostsByAuthor resolves the handle case-insensitively", () => {
   insertDatedPost(authorId, new Date(), [m1]);
 
   try {
-    expect(listPostsByAuthor("GRIDUSER").total).toBe(1);
+    expect(listPostsByAuthor("GRIDUSER", {}, authorId).total).toBe(1);
   } finally {
     deleteUsersWithUsername("griduser");
   }
@@ -297,12 +306,15 @@ test("listPostsByAuthor throws for unknown authors and malformed cursors", () =>
   insertDatedPost(authorId, new Date(), [m1]);
 
   try {
-    expect(expectAppError(() => listPostsByAuthor("nobody_here")).status).toBe(
-      404
-    );
+    expect(
+      expectAppError(() => listPostsByAuthor("nobody_here", {}, authorId))
+        .status
+    ).toBe(404);
     for (const cursor of ["!!!", "not-base64url-json", "e30="]) {
       expect(
-        expectAppError(() => listPostsByAuthor("griduser", { cursor })).status
+        expectAppError(() =>
+          listPostsByAuthor("griduser", { cursor }, authorId)
+        ).status
       ).toBe(400);
     }
   } finally {
@@ -317,14 +329,14 @@ test("listTimeline interleaves all members newest-first with covers, authors and
   const secondId = insertTestUser("feedother");
   const m1 = insertOwnedMedia(firstId);
   const m2 = insertOwnedMedia(secondId);
-  const totalBefore = listTimeline({ limit: 1 }).total;
+  const totalBefore = listTimeline({ limit: 1 }, firstId).total;
   const base = new Date("2027-01-01T00:00:00Z").getTime();
   const oldest = insertDatedPost(firstId, new Date(base), [m2]);
   const middle = insertDatedPost(secondId, new Date(base + 1000), [m2]);
   const newest = insertDatedPost(firstId, new Date(base + 2000), [m1, m2]);
 
   try {
-    const page = listTimeline({ limit: 3 });
+    const page = listTimeline({ limit: 3 }, firstId);
     expect(page.items.map(item => item.id)).toEqual([newest, middle, oldest]);
     expect(page.total).toBe(totalBefore + 3);
     expect(page.items[0]).toMatchObject({
@@ -353,11 +365,11 @@ test("listTimeline chains cursor pages until exhausted without repeats", () => {
 
   try {
     const seen: string[] = [];
-    const firstPage = listTimeline({ limit: 2 });
+    const firstPage = listTimeline({ limit: 2 }, authorId);
     seen.push(...firstPage.items.map(item => item.id));
     let cursor = firstPage.nextCursor;
     for (let guard = 0; cursor && guard < 50; guard += 1) {
-      const page = listTimeline({ limit: 2, cursor });
+      const page = listTimeline({ limit: 2, cursor }, authorId);
       seen.push(...page.items.map(item => item.id));
       cursor = page.nextCursor;
     }
@@ -380,7 +392,9 @@ test("listTimeline breaks createdAt ties by id descending", () => {
   const expected = [a, b].sort((x, y) => (x > y ? -1 : 1));
 
   try {
-    const mine = listTimeline({ limit: 2 }).items.map(item => item.id);
+    const mine = listTimeline({ limit: 2 }, authorId).items.map(
+      item => item.id
+    );
     expect(mine).toEqual(expected);
   } finally {
     deleteUsersWithUsername("feeduser");
@@ -397,12 +411,14 @@ test("listTimeline skips a post whose media are gone and throws for malformed cu
   db.delete(media).where(eq(media.id, m2)).run();
 
   try {
-    const page = listTimeline({ limit: 2 });
+    const page = listTimeline({ limit: 2 }, authorId);
     expect(page.items.map(item => item.id)).toEqual([survivor]);
     expect(page.items.map(item => item.id)).not.toContain(doomed);
 
     for (const cursor of ["!!!", "not-base64url-json", "e30="]) {
-      expect(expectAppError(() => listTimeline({ cursor })).status).toBe(400);
+      expect(
+        expectAppError(() => listTimeline({ cursor }, authorId)).status
+      ).toBe(400);
     }
   } finally {
     deleteUsersWithUsername("feeduser");
@@ -500,7 +516,7 @@ test("media shared with a second post survives deleting one of the posts", () =>
     ).toBeUndefined();
 
     // post2 still loads fine
-    const post2Detail = getPost(post2.id);
+    const post2Detail = getPost(post2.id, authorId);
     expect(post2Detail.media.map(m => m.id)).toEqual([sharedMedia]);
   } finally {
     deleteUsersWithUsername("postauthor");
@@ -529,5 +545,57 @@ test("deletePost returns 403 for another user's post and 404 for an unknown id",
   } finally {
     deleteUsersWithUsername("postauthor");
     deleteUsersWithUsername("postother");
+  }
+});
+
+test("posts embed reaction summaries with counts and viewer flag from two users", () => {
+  const authorId = insertTestUser("postauthor");
+  const readerId = insertTestUser("postreader");
+  const mediaId = insertOwnedMedia(authorId);
+
+  try {
+    const post = createPost(authorId, {
+      caption: "reactions test",
+      mediaIds: [mediaId]
+    });
+    expect(post.reactions).toEqual([]);
+
+    addReaction(authorId, {
+      targetType: "post",
+      targetId: post.id,
+      emoji: "❤️"
+    });
+    addReaction(readerId, {
+      targetType: "post",
+      targetId: post.id,
+      emoji: "❤️"
+    });
+    addReaction(readerId, {
+      targetType: "post",
+      targetId: post.id,
+      emoji: "🔥"
+    });
+
+    const detailForAuthor = getPost(post.id, authorId);
+    expect(detailForAuthor.reactions).toEqual([
+      { emoji: "❤️", count: 2, reactedByViewer: true },
+      { emoji: "🔥", count: 1, reactedByViewer: false }
+    ]);
+
+    const detailForReader = getPost(post.id, readerId);
+    expect(detailForReader.reactions).toEqual([
+      { emoji: "❤️", count: 2, reactedByViewer: true },
+      { emoji: "🔥", count: 1, reactedByViewer: true }
+    ]);
+
+    const timeline = listTimeline({}, authorId);
+    const item = timeline.items.find(i => i.id === post.id);
+    expect(item?.reactions).toEqual([
+      { emoji: "❤️", count: 2, reactedByViewer: true },
+      { emoji: "🔥", count: 1, reactedByViewer: false }
+    ]);
+  } finally {
+    deleteUsersWithUsername("postauthor");
+    deleteUsersWithUsername("postreader");
   }
 });

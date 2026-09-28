@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { paginationQuery } from "@/backend/lib/cursor";
+import { ReactionSummarySchema } from "@/backend/modules/reactions/model";
 import { UserSummarySchema } from "@/backend/modules/users/model";
 import { commentBodySchema } from "@/shared/comments";
 
@@ -11,7 +12,8 @@ export const ReplySchema = z.object({
   deletedAt: z.string().nullable(),
   parentId: z.string().nullable(),
   replyToId: z.string().nullable(),
-  author: UserSummarySchema
+  author: UserSummarySchema,
+  reactions: z.array(ReactionSummarySchema)
 });
 export type ReplyView = z.infer<typeof ReplySchema>;
 

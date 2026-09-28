@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { comments, user } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 import { AppError } from "@/backend/lib/errors";
+import { addReaction } from "@/backend/modules/reactions/service";
 import {
   deleteUsersWithUsername,
   insertOwnedMedia,
@@ -72,6 +73,7 @@ test("createComment stores the body with the resolved author", () => {
     expect(view.replyToId).toBeNull();
     expect(view.deletedAt).toBeNull();
     expect(view.replyCount).toBe(0);
+    expect(view.reactions).toEqual([]);
     expect(typeof view.createdAt).toBe("string");
   } finally {
     deleteUsersWithUsername("commentauthor");
@@ -201,7 +203,7 @@ test("listComments pages newest-first with totals, authors, and replies", () => 
   insertDatedComment(post.id, readerId, new Date(base + 11000), rootNew);
 
   try {
-    const list = listComments(post.id);
+    const list = listComments(post.id, {}, authorId);
     expect(list.total).toBe(2); // Roots only
     expect(list.items.map(item => item.id)).toEqual([rootNew, rootOld]);
 
@@ -239,17 +241,21 @@ test("listComments cursors page roots, never stranding replies", () => {
   );
 
   try {
-    const firstPage = listComments(post.id, { limit: 2 });
+    const firstPage = listComments(post.id, { limit: 2 }, authorId);
     expect(firstPage.total).toBe(3);
     expect(firstPage.items.map(item => item.id)).toEqual([
       newestRoot,
       middleRoot
     ]);
 
-    const secondPage = listComments(post.id, {
-      limit: 2,
-      cursor: firstPage.nextCursor
-    });
+    const secondPage = listComments(
+      post.id,
+      {
+        limit: 2,
+        cursor: firstPage.nextCursor
+      },
+      authorId
+    );
     expect(secondPage.items.map(item => item.id)).toEqual([oldestRoot]);
     expect(secondPage.total).toBe(3);
     expect(secondPage.nextCursor).toBeUndefined();
@@ -278,7 +284,7 @@ test("listComments lists tombstoned root with deletedAt and replies intact", () 
     // Delete root -> becomes tombstone
     deleteComment({ id: authorId, isAdmin: false }, root.id);
 
-    const list = listComments(post.id);
+    const list = listComments(post.id, {}, authorId);
     expect(list.total).toBe(1);
     expect(list.items[0]!.id).toBe(root.id);
     expect(list.items[0]!.body).toBe("");
@@ -509,7 +515,7 @@ test("listReplies pages a thread oldest->newest with total, authors, and forward
 
   try {
     // Page 1: limit 2
-    const page1 = listReplies(root, { limit: 2 });
+    const page1 = listReplies(root, { limit: 2 }, authorId);
     expect(page1.total).toBe(5);
     expect(page1.items.map(r => r.id)).toEqual(replyIds.slice(0, 2));
     expect(page1.items[0]!.author.id).toBe(authorId);
@@ -517,13 +523,21 @@ test("listReplies pages a thread oldest->newest with total, authors, and forward
     expect(page1.nextCursor).toBeDefined();
 
     // Page 2: limit 2
-    const page2 = listReplies(root, { limit: 2, cursor: page1.nextCursor });
+    const page2 = listReplies(
+      root,
+      { limit: 2, cursor: page1.nextCursor },
+      authorId
+    );
     expect(page2.total).toBe(5);
     expect(page2.items.map(r => r.id)).toEqual(replyIds.slice(2, 4));
     expect(page2.nextCursor).toBeDefined();
 
     // Page 3: limit 2
-    const page3 = listReplies(root, { limit: 2, cursor: page2.nextCursor });
+    const page3 = listReplies(
+      root,
+      { limit: 2, cursor: page2.nextCursor },
+      authorId
+    );
     expect(page3.total).toBe(5);
     expect(page3.items.map(r => r.id)).toEqual(replyIds.slice(4, 5));
     expect(page3.nextCursor).toBeUndefined();
@@ -548,9 +562,10 @@ test("listReplies: unknown parent -> 404; reply id as parent -> 400; replies lis
 
   try {
     // Unknown parent: 404
-    expect(expectAppError(() => listReplies("unknown-parent-id")).status).toBe(
-      404
-    );
+    expect(
+      expectAppError(() => listReplies("unknown-parent-id", {}, authorId))
+        .status
+    ).toBe(404);
 
     const root = createComment(authorId, { postId: post.id, body: "root" });
     const reply = createComment(authorId, {
@@ -560,18 +575,88 @@ test("listReplies: unknown parent -> 404; reply id as parent -> 400; replies lis
     });
 
     // Reply id as parent: 400
-    expect(expectAppError(() => listReplies(reply.id)).status).toBe(400);
+    expect(
+      expectAppError(() => listReplies(reply.id, {}, authorId)).status
+    ).toBe(400);
 
     // Tombstone root
     deleteComment({ id: authorId, isAdmin: false }, root.id);
 
     // Replies listable under tombstoned root
-    const list = listReplies(root.id);
+    const list = listReplies(root.id, {}, authorId);
     expect(list.total).toBe(1);
     expect(list.items).toHaveLength(1);
     expect(list.items[0]!.id).toBe(reply.id);
     expect(list.items[0]!.body).toBe("reply");
   } finally {
     deleteUsersWithUsername("commentauthor");
+  }
+});
+
+test("comments and replies embed reaction summaries with counts and viewer flag from two users", () => {
+  const authorId = insertTestUser("commentauthor");
+  const readerId = insertTestUser("commentreader");
+  const mediaId = insertOwnedMedia(authorId);
+  const post = createPost(authorId, { caption: "", mediaIds: [mediaId] });
+
+  try {
+    const root = createComment(authorId, {
+      postId: post.id,
+      body: "root comment"
+    });
+    const reply = createComment(authorId, {
+      postId: post.id,
+      parentId: root.id,
+      body: "reply comment"
+    });
+    expect(root.reactions).toEqual([]);
+    expect(reply.reactions).toEqual([]);
+
+    addReaction(authorId, {
+      targetType: "comment",
+      targetId: root.id,
+      emoji: "❤️"
+    });
+    addReaction(readerId, {
+      targetType: "comment",
+      targetId: root.id,
+      emoji: "❤️"
+    });
+    addReaction(readerId, {
+      targetType: "comment",
+      targetId: root.id,
+      emoji: "😂"
+    });
+
+    addReaction(authorId, {
+      targetType: "comment",
+      targetId: reply.id,
+      emoji: "👍"
+    });
+
+    const commentsForAuthor = listComments(post.id, {}, authorId);
+    expect(commentsForAuthor.items[0]?.reactions).toEqual([
+      { emoji: "❤️", count: 2, reactedByViewer: true },
+      { emoji: "😂", count: 1, reactedByViewer: false }
+    ]);
+
+    const commentsForReader = listComments(post.id, {}, readerId);
+    expect(commentsForReader.items[0]?.reactions).toEqual([
+      { emoji: "❤️", count: 2, reactedByViewer: true },
+      { emoji: "😂", count: 1, reactedByViewer: true }
+    ]);
+
+    const repliesForAuthor = listReplies(root.id, {}, authorId);
+    expect(repliesForAuthor.items[0]?.reactions).toEqual([
+      { emoji: "👍", count: 1, reactedByViewer: true }
+    ]);
+
+    const repliesForReader = listReplies(root.id, {}, readerId);
+    expect(repliesForReader.items[0]?.reactions).toEqual([
+      { emoji: "👍", count: 1, reactedByViewer: false }
+    ]);
+  } finally {
+    deleteUsersWithUsername("commentauthor");
+    deleteUsersWithUsername("commentreader");
   }
 });

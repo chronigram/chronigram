@@ -41,11 +41,15 @@ export const postsModule = new Elysia({ prefix: "/posts" })
   )
   .get(
     "/",
-    ({ query }) =>
-      listPostsByAuthor(query.author, {
-        cursor: query.cursor,
-        limit: query.limit
-      }),
+    ({ session, query }) =>
+      listPostsByAuthor(
+        query.author,
+        {
+          cursor: query.cursor,
+          limit: query.limit
+        },
+        session.user.id
+      ),
     {
       auth: true,
       query: ListPostsQuerySchema,
@@ -54,14 +58,18 @@ export const postsModule = new Elysia({ prefix: "/posts" })
   )
   .get(
     "/timeline",
-    ({ query }) => listTimeline({ cursor: query.cursor, limit: query.limit }),
+    ({ session, query }) =>
+      listTimeline(
+        { cursor: query.cursor, limit: query.limit },
+        session.user.id
+      ),
     {
       auth: true,
       query: TimelineQuerySchema,
       response: paginatedSchema(TimelineItemSchema)
     }
   )
-  .get("/:id", ({ params }) => getPost(params.id), {
+  .get("/:id", ({ session, params }) => getPost(params.id, session.user.id), {
     auth: true,
     params: GetPostParamsSchema,
     response: {

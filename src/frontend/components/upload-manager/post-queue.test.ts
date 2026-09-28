@@ -32,7 +32,8 @@ function postView(): PostView {
     caption: "",
     createdAt: new Date().toISOString(),
     mediaCount: 1,
-    cover: media("cover")
+    cover: media("cover"),
+    reactions: []
   };
 }
 

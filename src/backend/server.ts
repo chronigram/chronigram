@@ -20,6 +20,7 @@ import { mediaModule, mediaServeModule } from "./modules/media";
 import { startMediaCleanupWorker } from "./modules/media/cleanup";
 import { membersModule } from "./modules/members";
 import { postsModule } from "./modules/posts";
+import { reactionsModule } from "./modules/reactions";
 import { searchModule } from "./modules/search";
 import { usersModule } from "./modules/users";
 import index from "../../public/index.html";
@@ -34,6 +35,7 @@ const api = new Elysia({ prefix: "/api" })
   .use(mediaModule)
   .use(postsModule)
   .use(commentsModule)
+  .use(reactionsModule)
   .use(searchModule);
 
 export const app = new Elysia()

@@ -14,6 +14,8 @@ import { badRequest, forbidden, notFound } from "@/backend/lib/errors";
 import { paginated, type Paginated } from "@/backend/lib/responses";
 import { retireUnreferencedMedia } from "@/backend/modules/media/cleanup";
 import { toMediaView } from "@/backend/modules/media/service";
+import type { ReactionSummary } from "@/backend/modules/reactions/model";
+import { reactionSummariesForPosts } from "@/backend/modules/reactions/service";
 import { getUserSummaries } from "@/backend/modules/users/service";
 import { normalizeUsername } from "@/shared/users";
 
@@ -26,13 +28,19 @@ import type {
   TimelineItemView
 } from "./model";
 
-function toPostView(post: Post, cover: Media, mediaCount: number): PostView {
+function toPostView(
+  post: Post,
+  cover: Media,
+  mediaCount: number,
+  reactions: ReactionSummary[] = []
+): PostView {
   return {
     id: post.id,
     caption: post.caption,
     createdAt: post.createdAt.toISOString(),
     mediaCount,
-    cover: toMediaView(cover)
+    cover: toMediaView(cover),
+    reactions
   };
 }
 
@@ -57,7 +65,7 @@ function coversByPostId(
   return covers;
 }
 
-export function getPost(postId: string): PostDetailView {
+export function getPost(postId: string, viewerId: string): PostDetailView {
   const post = db.select().from(posts).where(eq(posts.id, postId)).get();
   if (!post) throw notFound("Post not found");
 
@@ -74,12 +82,16 @@ export function getPost(postId: string): PostDetailView {
   const author = getUserSummaries([post.authorId]).get(post.authorId);
   if (!author) throw notFound("User not found");
 
+  const reactions =
+    reactionSummariesForPosts([post.id], viewerId).get(post.id) ?? [];
+
   return {
     id: post.id,
     caption: post.caption,
     createdAt: post.createdAt.toISOString(),
     author,
-    media: mediaRows.map(row => toMediaView(row.media))
+    media: mediaRows.map(row => toMediaView(row.media)),
+    reactions
   };
 }
 
@@ -122,7 +134,8 @@ export function createPost(authorId: string, body: CreatePostBody): PostView {
 
 export function listPostsByAuthor(
   username: string,
-  opts: { cursor?: string; limit?: number } = {}
+  opts: { cursor?: string; limit?: number } = {},
+  viewerId: string
 ): Paginated<PostView> {
   const limit = opts.limit ?? DEFAULT_PAGE_SIZE;
 
@@ -164,12 +177,25 @@ export function listPostsByAuthor(
       .get()?.value ?? 0;
 
   const coverByPost = coversByPostId(page.map(post => post.id));
+  const reactionsByPost = reactionSummariesForPosts(
+    page.map(post => post.id),
+    viewerId
+  );
 
   // Posts whose media are gone (cascade) have no cover and can't fill the
   // schema — skip rather than fail the whole grid.
   const items = page.flatMap(post => {
     const entry = coverByPost.get(post.id);
-    return entry ? [toPostView(post, entry.cover, entry.count)] : [];
+    return entry
+      ? [
+          toPostView(
+            post,
+            entry.cover,
+            entry.count,
+            reactionsByPost.get(post.id) ?? []
+          )
+        ]
+      : [];
   });
 
   return paginated(items, {
@@ -186,7 +212,8 @@ export function listPostsByAuthor(
 }
 
 export function listTimeline(
-  opts: { cursor?: string; limit?: number } = {}
+  opts: { cursor?: string; limit?: number } = {},
+  viewerId: string
 ): Paginated<TimelineItemView> {
   const limit = opts.limit ?? DEFAULT_PAGE_SIZE;
 
@@ -215,12 +242,26 @@ export function listTimeline(
 
   const coverByPost = coversByPostId(page.map(post => post.id));
   const authors = getUserSummaries(page.map(post => post.authorId));
+  const reactionsByPost = reactionSummariesForPosts(
+    page.map(post => post.id),
+    viewerId
+  );
 
   const items = page.flatMap(post => {
     const entry = coverByPost.get(post.id);
     const author = authors.get(post.authorId);
     return entry && author
-      ? [{ ...toPostView(post, entry.cover, entry.count), author }]
+      ? [
+          {
+            ...toPostView(
+              post,
+              entry.cover,
+              entry.count,
+              reactionsByPost.get(post.id) ?? []
+            ),
+            author
+          }
+        ]
       : [];
   });
 

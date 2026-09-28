@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { paginationQuery } from "@/backend/lib/cursor";
 import { MediaSchema } from "@/backend/modules/media/model";
+import { ReactionSummarySchema } from "@/backend/modules/reactions/model";
 import { UserSummarySchema } from "@/backend/modules/users/model";
 import {
   captionSchema,
@@ -14,7 +15,8 @@ export const PostSchema = z.object({
   caption: z.string(),
   createdAt: z.string(),
   mediaCount: z.int(),
-  cover: MediaSchema
+  cover: MediaSchema,
+  reactions: z.array(ReactionSummarySchema)
 });
 export type PostView = z.infer<typeof PostSchema>;
 
@@ -23,7 +25,8 @@ export const PostDetailSchema = z.object({
   caption: z.string(),
   createdAt: z.string(),
   author: UserSummarySchema,
-  media: z.array(MediaSchema)
+  media: z.array(MediaSchema),
+  reactions: z.array(ReactionSummarySchema)
 });
 export type PostDetailView = z.infer<typeof PostDetailSchema>;
 

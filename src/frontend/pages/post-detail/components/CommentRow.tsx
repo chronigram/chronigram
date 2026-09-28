@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 
 import type { CommentView } from "@/backend/modules/comments/model";
+import { ReactionChips } from "@/frontend/components/reactions/ReactionChips";
 import {
   Avatar,
   AvatarFallback,
@@ -69,6 +70,15 @@ export function CommentRow({
               Delete
             </button>
           )}
+        </div>
+        <div className="mt-1.5">
+          <ReactionChips
+            targetType="comment"
+            targetId={comment.id}
+            reactions={comment.reactions}
+            size="sm"
+            showUsers
+          />
         </div>
       </div>
     </div>

@@ -26,6 +26,7 @@ const HEADER_PX = 24;
 const CARD_GAP_PX = 12;
 const CAPTION_LINE_PX = 20;
 const AVG_CHAR_PX = 7;
+const REACTION_ROW_PX = 28;
 
 function captionLineCount(caption: string, columnWidthPx: number): number {
   const charsPerLine = Math.max(1, Math.floor(columnWidthPx / AVG_CHAR_PX));
@@ -45,12 +46,15 @@ export function timelineItemChromePx(
 ): number {
   const header = item.author.username ? HEADER_WITH_USERNAME_PX : HEADER_PX;
   if (!item.caption) {
-    return (hasDivider ? DIVIDER_PX : 0) + header + CARD_GAP_PX;
+    return (
+      (hasDivider ? DIVIDER_PX : 0) + header + CARD_GAP_PX * 2 + REACTION_ROW_PX
+    );
   }
   return (
     (hasDivider ? DIVIDER_PX : 0) +
     header +
-    CARD_GAP_PX * 2 +
-    CAPTION_LINE_PX * captionLineCount(item.caption, columnWidthPx)
+    CARD_GAP_PX * 3 +
+    CAPTION_LINE_PX * captionLineCount(item.caption, columnWidthPx) +
+    REACTION_ROW_PX
   );
 }
