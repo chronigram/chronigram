@@ -17,6 +17,7 @@ import {
   insertOwnedMedia,
   insertTestUser
 } from "@/backend/tests/helpers";
+import { DEFAULT_LETTERBOX_STYLE } from "@/shared/media";
 import { CAPTION_MESSAGE } from "@/shared/posts";
 
 import { CreatePostBodySchema } from "./model";
@@ -25,7 +26,8 @@ import {
   deletePost,
   getPost,
   listPostsByAuthor,
-  listTimeline
+  listTimeline,
+  updatePostLetterbox
 } from "./service";
 
 const HANDLES = [
@@ -66,6 +68,7 @@ test("createPost links owned uploads in submit order and returns the cover", () 
     expect(view.mediaCount).toBe(2);
     expect(view.cover.id).toBe(second);
     expect(view.reactions).toEqual([]);
+    expect(view.letterboxStyle).toBe("transparent");
     expect(typeof view.createdAt).toBe("string");
 
     const links = db
@@ -165,6 +168,7 @@ test("getPost returns the ordered media list and author", () => {
 
     expect(detail.id).toBe(view.id);
     expect(detail.caption).toBe("detail me");
+    expect(detail.letterboxStyle).toBe("transparent");
     expect(detail.media.map(item => item.id)).toEqual([second, first]);
     expect(detail.author).toMatchObject({
       id: authorId,
@@ -597,5 +601,196 @@ test("posts embed reaction summaries with counts and viewer flag from two users"
   } finally {
     deleteUsersWithUsername("postauthor");
     deleteUsersWithUsername("postreader");
+  }
+});
+
+test("createPost snapshots the author's current profiles.letterboxStyle default", () => {
+  const authorId = insertTestUser("postauthor");
+  db.update(profiles)
+    .set({ letterboxStyle: "blur" })
+    .where(eq(profiles.userId, authorId))
+    .run();
+  const mediaId = insertOwnedMedia(authorId);
+
+  try {
+    const post = createPost(authorId, {
+      caption: "blur test",
+      mediaIds: [mediaId]
+    });
+    expect(post.letterboxStyle).toBe("blur");
+
+    const row = db
+      .select({ letterboxStyle: posts.letterboxStyle })
+      .from(posts)
+      .where(eq(posts.id, post.id))
+      .get();
+    expect(row?.letterboxStyle).toBe("blur");
+
+    const detail = getPost(post.id, authorId);
+    expect(detail.letterboxStyle).toBe("blur");
+  } finally {
+    deleteUsersWithUsername("postauthor");
+  }
+});
+
+test("createPost falls back to DEFAULT_LETTERBOX_STYLE when profile is absent", () => {
+  const authorId = insertTestUser("postauthor");
+  db.delete(profiles).where(eq(profiles.userId, authorId)).run();
+  const mediaId = insertOwnedMedia(authorId);
+
+  try {
+    const post = createPost(authorId, {
+      caption: "no profile test",
+      mediaIds: [mediaId]
+    });
+    expect(post.letterboxStyle).toBe(DEFAULT_LETTERBOX_STYLE);
+  } finally {
+    db.delete(user).where(eq(user.id, authorId)).run();
+  }
+});
+
+test("non-retroactivity invariant: changing author letterboxStyle after creation does not change existing post", () => {
+  const authorId = insertTestUser("postauthor");
+  db.update(profiles)
+    .set({ letterboxStyle: "blur" })
+    .where(eq(profiles.userId, authorId))
+    .run();
+  const m1 = insertOwnedMedia(authorId);
+  const m2 = insertOwnedMedia(authorId);
+
+  try {
+    const postA = createPost(authorId, {
+      caption: "first post (blur)",
+      mediaIds: [m1]
+    });
+    expect(postA.letterboxStyle).toBe("blur");
+
+    // Author changes their default setting
+    db.update(profiles)
+      .set({ letterboxStyle: "invert" })
+      .where(eq(profiles.userId, authorId))
+      .run();
+
+    const postB = createPost(authorId, {
+      caption: "second post (invert)",
+      mediaIds: [m2]
+    });
+    expect(postB.letterboxStyle).toBe("invert");
+
+    // Existing post A retains blur
+    const detailA = getPost(postA.id, authorId);
+    expect(detailA.letterboxStyle).toBe("blur");
+
+    const detailB = getPost(postB.id, authorId);
+    expect(detailB.letterboxStyle).toBe("invert");
+
+    // Timeline also reads the post's snapshotted column, not author's current default
+    const timeline = listTimeline({ limit: 10 }, authorId);
+    const itemA = timeline.items.find(i => i.id === postA.id);
+    const itemB = timeline.items.find(i => i.id === postB.id);
+    expect(itemA?.letterboxStyle).toBe("blur");
+    expect(itemB?.letterboxStyle).toBe("invert");
+  } finally {
+    deleteUsersWithUsername("postauthor");
+  }
+});
+
+test("updatePostLetterbox allows author to update letterboxStyle and reflects in DB", () => {
+  const authorId = insertTestUser("postauthor");
+  const mediaId = insertOwnedMedia(authorId);
+
+  try {
+    const post = createPost(authorId, {
+      caption: "original",
+      mediaIds: [mediaId]
+    });
+    expect(post.letterboxStyle).toBe("transparent");
+
+    const updated = updatePostLetterbox(authorId, post.id, {
+      letterboxStyle: "black"
+    });
+    expect(updated.id).toBe(post.id);
+    expect(updated.letterboxStyle).toBe("black");
+    expect(updated.cover.id).toBe(mediaId);
+    expect(updated.mediaCount).toBe(1);
+
+    const row = db.select().from(posts).where(eq(posts.id, post.id)).get();
+    expect(row?.letterboxStyle).toBe("black");
+
+    const detail = getPost(post.id, authorId);
+    expect(detail.letterboxStyle).toBe("black");
+  } finally {
+    deleteUsersWithUsername("postauthor");
+  }
+});
+
+test("updatePostLetterbox rejects non-author with forbidden and missing post with notFound", () => {
+  const authorId = insertTestUser("postauthor");
+  const otherId = insertTestUser("postother");
+  const mediaId = insertOwnedMedia(authorId);
+
+  try {
+    const post = createPost(authorId, {
+      caption: "only author can edit",
+      mediaIds: [mediaId]
+    });
+
+    const forbiddenError = expectAppError(() =>
+      updatePostLetterbox(otherId, post.id, { letterboxStyle: "white" })
+    );
+    expect(forbiddenError.status).toBe(403);
+    expect(forbiddenError.message).toBe("You can only edit your own posts");
+
+    const notFoundError = expectAppError(() =>
+      updatePostLetterbox(authorId, "non-existent-id", {
+        letterboxStyle: "white"
+      })
+    );
+    expect(notFoundError.status).toBe(404);
+    expect(notFoundError.message).toBe("Post not found");
+  } finally {
+    deleteUsersWithUsername("postauthor");
+    deleteUsersWithUsername("postother");
+  }
+});
+
+test("updatePostLetterbox does not touch other posts or the author's profile default", () => {
+  const authorId = insertTestUser("postauthor");
+  db.update(profiles)
+    .set({ letterboxStyle: "blur" })
+    .where(eq(profiles.userId, authorId))
+    .run();
+  const m1 = insertOwnedMedia(authorId);
+  const m2 = insertOwnedMedia(authorId);
+
+  try {
+    const postA = createPost(authorId, {
+      caption: "post A",
+      mediaIds: [m1]
+    });
+    const postB = createPost(authorId, {
+      caption: "post B",
+      mediaIds: [m2]
+    });
+    expect(postA.letterboxStyle).toBe("blur");
+    expect(postB.letterboxStyle).toBe("blur");
+
+    updatePostLetterbox(authorId, postA.id, { letterboxStyle: "white" });
+
+    // post A updated
+    expect(getPost(postA.id, authorId).letterboxStyle).toBe("white");
+
+    // post B untouched
+    expect(getPost(postB.id, authorId).letterboxStyle).toBe("blur");
+
+    // Author profile default untouched
+    const profile = db
+      .select({ letterboxStyle: profiles.letterboxStyle })
+      .from(profiles)
+      .where(eq(profiles.userId, authorId))
+      .get();
+    expect(profile?.letterboxStyle).toBe("blur");
+  } finally {
+    deleteUsersWithUsername("postauthor");
   }
 });

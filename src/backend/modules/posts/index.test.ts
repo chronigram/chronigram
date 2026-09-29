@@ -350,3 +350,108 @@ describe("DELETE /api/posts/:id", () => {
     expect(response.status).toBe(403);
   });
 });
+
+describe("PATCH /api/posts/:id", () => {
+  test("requires a session", async () => {
+    const response = await routeRequest("/api/posts/some-id", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ letterboxStyle: "black" })
+    });
+    expect(response.status).toBe(401);
+  });
+
+  test("author updates letterbox style and follow-up GET reflects it", async () => {
+    const author = await createRouteUser();
+    const mediaId = insertOwnedMedia(author.id);
+    const post = createPost(author.id, {
+      caption: "route patch",
+      mediaIds: [mediaId]
+    });
+    expect(post.letterboxStyle).toBe("transparent");
+
+    const response = await routeRequest(`/api/posts/${post.id}`, {
+      method: "PATCH",
+      headers: {
+        cookie: author.cookie,
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ letterboxStyle: "invert" })
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      id: post.id,
+      letterboxStyle: "invert",
+      mediaCount: 1,
+      cover: { id: mediaId }
+    });
+
+    const getResponse = await routeRequest(`/api/posts/${post.id}`, {
+      headers: { cookie: author.cookie }
+    });
+    expect(getResponse.status).toBe(200);
+    expect(await getResponse.json()).toMatchObject({
+      letterboxStyle: "invert"
+    });
+  });
+
+  test("rejects invalid enum value with 422", async () => {
+    const author = await createRouteUser();
+    const mediaId = insertOwnedMedia(author.id);
+    const post = createPost(author.id, {
+      caption: "invalid patch",
+      mediaIds: [mediaId]
+    });
+
+    const response = await routeRequest(`/api/posts/${post.id}`, {
+      method: "PATCH",
+      headers: {
+        cookie: author.cookie,
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ letterboxStyle: "invalid-style" })
+    });
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({
+      code: "validation_failed"
+    });
+  });
+
+  test("rejects non-author with 403", async () => {
+    const author = await createRouteUser();
+    const other = await createRouteUser();
+    const mediaId = insertOwnedMedia(author.id);
+    const post = createPost(author.id, {
+      caption: "not your post",
+      mediaIds: [mediaId]
+    });
+
+    const response = await routeRequest(`/api/posts/${post.id}`, {
+      method: "PATCH",
+      headers: {
+        cookie: other.cookie,
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ letterboxStyle: "white" })
+    });
+
+    expect(response.status).toBe(403);
+  });
+
+  test("returns 404 for missing post", async () => {
+    const author = await createRouteUser();
+
+    const response = await routeRequest("/api/posts/non-existent-id", {
+      method: "PATCH",
+      headers: {
+        cookie: author.cookie,
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ letterboxStyle: "white" })
+    });
+
+    expect(response.status).toBe(404);
+  });
+});

@@ -4,12 +4,21 @@ import { cn } from "cn";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import type { MediaView } from "@/backend/modules/media/model";
+import { letterboxTreatment } from "@/frontend/components/media/letterbox";
 import { Button } from "@/frontend/components/ui/button";
 import { mediaUrl } from "@/frontend/lib/media";
+import type { LetterboxStyle } from "@/shared/media";
 
-export function MediaCarousel({ media }: { media: MediaView[] }) {
+export function MediaCarousel({
+  media,
+  letterbox
+}: {
+  media: MediaView[];
+  letterbox?: LetterboxStyle;
+}) {
   const [active, setActive] = useState(0);
   const trackRef = useRef<HTMLDivElement>(null);
+  const treatment = letterboxTreatment(letterbox);
 
   const goTo = (index: number) => {
     const track = trackRef.current;
@@ -36,13 +45,23 @@ export function MediaCarousel({ media }: { media: MediaView[] }) {
           {media.map((item, index) => (
             <div
               key={item.id}
-              className="flex w-full shrink-0 snap-center snap-always items-center justify-center bg-accent"
+              className={cn(
+                "relative flex w-full shrink-0 snap-center snap-always items-center justify-center overflow-hidden",
+                treatment.frameClassName
+              )}
             >
+              {treatment.placeholder === "cover" && item.placeholder && (
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-cover bg-center"
+                  style={{ backgroundImage: `url(${item.placeholder})` }}
+                />
+              )}
               <img
                 src={mediaUrl(item.variants?.small ?? item.path)}
                 alt={`Post photo ${index + 1} of ${media.length}`}
                 loading={index === 0 ? "eager" : "lazy"}
-                className="size-full object-contain"
+                className="relative size-full object-contain"
               />
             </div>
           ))}

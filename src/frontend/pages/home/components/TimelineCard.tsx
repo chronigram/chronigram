@@ -52,7 +52,12 @@ export function TimelineCard({ item }: { item: TimelineItemView }) {
         <PostMenu post={item} />
       </div>
 
-      <PostCover post={item} shape="natural" variant="small" />
+      <PostCover
+        post={item}
+        shape="natural"
+        variant="small"
+        letterbox={item.letterboxStyle}
+      />
 
       {item.caption && (
         <p className="whitespace-pre-wrap text-sm">{item.caption}</p>

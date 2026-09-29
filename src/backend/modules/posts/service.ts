@@ -17,6 +17,7 @@ import { toMediaView } from "@/backend/modules/media/service";
 import type { ReactionSummary } from "@/backend/modules/reactions/model";
 import { reactionSummariesForPosts } from "@/backend/modules/reactions/service";
 import { getUserSummaries } from "@/backend/modules/users/service";
+import { DEFAULT_LETTERBOX_STYLE } from "@/shared/media";
 import { normalizeUsername } from "@/shared/users";
 
 import { DEFAULT_PAGE_SIZE } from "./constants";
@@ -25,7 +26,8 @@ import type {
   DeletePostResult,
   PostDetailView,
   PostView,
-  TimelineItemView
+  TimelineItemView,
+  UpdatePostBody
 } from "./model";
 
 function toPostView(
@@ -38,6 +40,7 @@ function toPostView(
     id: post.id,
     caption: post.caption,
     createdAt: post.createdAt.toISOString(),
+    letterboxStyle: post.letterboxStyle,
     mediaCount,
     cover: toMediaView(cover),
     reactions
@@ -89,6 +92,7 @@ export function getPost(postId: string, viewerId: string): PostDetailView {
     id: post.id,
     caption: post.caption,
     createdAt: post.createdAt.toISOString(),
+    letterboxStyle: post.letterboxStyle,
     author,
     media: mediaRows.map(row => toMediaView(row.media)),
     reactions
@@ -114,11 +118,19 @@ export function createPost(authorId: string, body: CreatePostBody): PostView {
   const cover = ownedRows.find(row => row.id === mediaIds[0]);
   if (!cover) throw new Error("Cover invariant violated for a new post");
 
+  const authorProfile = db
+    .select({ letterboxStyle: profiles.letterboxStyle })
+    .from(profiles)
+    .where(eq(profiles.userId, authorId))
+    .get();
+  const letterboxStyle =
+    authorProfile?.letterboxStyle ?? DEFAULT_LETTERBOX_STYLE;
+
   const postId = crypto.randomUUID();
   const post = db.transaction(tx => {
     const inserted = tx
       .insert(posts)
-      .values({ id: postId, authorId, caption })
+      .values({ id: postId, authorId, caption, letterboxStyle })
       .returning()
       .get();
     tx.insert(postMedia)
@@ -301,4 +313,29 @@ export function deletePost(actorId: string, postId: string): DeletePostResult {
   });
 
   return { postId };
+}
+
+export function updatePostLetterbox(
+  authorId: string,
+  postId: string,
+  body: UpdatePostBody
+): PostView {
+  const post = db.select().from(posts).where(eq(posts.id, postId)).get();
+  if (!post) throw notFound("Post not found");
+
+  if (post.authorId !== authorId) {
+    throw forbidden("You can only edit your own posts");
+  }
+
+  const updated = db
+    .update(posts)
+    .set({ letterboxStyle: body.letterboxStyle })
+    .where(eq(posts.id, postId))
+    .returning()
+    .get();
+
+  const entry = coversByPostId([postId]).get(postId);
+  if (!entry) throw notFound("Post not found");
+
+  return toPostView(updated, entry.cover, entry.count);
 }

@@ -1,14 +1,26 @@
 import { MoreVertical, Share, Trash2 } from "lucide-react";
 
+import { useUpdatePostLetterbox } from "@/frontend/api/posts/mutation/useUpdatePostLetterbox";
+import { LETTERBOX_LABELS } from "@/frontend/components/media/letterbox";
 import { Button } from "@/frontend/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from "@/frontend/components/ui/dropdown-menu";
 import { copyToClipboard } from "@/frontend/lib/clipboard";
+import {
+  LETTERBOX_STYLES,
+  letterboxStyleSchema,
+  type LetterboxStyle
+} from "@/shared/media";
 
 import { DeletePostDialog } from "./DeletePostDialog";
 import { usePostDeletion } from "./usePostDeletion";
@@ -18,6 +30,7 @@ export type PostMenuTarget = {
   author: {
     id: string;
   };
+  letterboxStyle: LetterboxStyle;
 };
 
 export type PostMenuProps = {
@@ -27,7 +40,7 @@ export type PostMenuProps = {
 
 export function PostMenu({ post, onDeleted }: PostMenuProps) {
   const {
-    canDelete,
+    canEdit,
     confirmOpen,
     deleteError,
     isDeleting,
@@ -35,6 +48,7 @@ export function PostMenu({ post, onDeleted }: PostMenuProps) {
     confirmDelete,
     dismissDelete
   } = usePostDeletion(post, onDeleted);
+  const updateLetterbox = useUpdatePostLetterbox();
 
   async function handleShare() {
     const url = `${window.location.origin}/p/${post.id}`;
@@ -72,13 +86,42 @@ export function PostMenu({ post, onDeleted }: PostMenuProps) {
               <Share aria-hidden="true" />
             </DropdownMenuShortcut>
           </DropdownMenuItem>
-          {canDelete && (
-            <DropdownMenuItem variant="destructive" onSelect={requestDelete}>
-              Delete
-              <DropdownMenuShortcut>
-                <Trash2 aria-hidden="true" />
-              </DropdownMenuShortcut>
-            </DropdownMenuItem>
+          {canEdit && (
+            <>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>Letterbox</DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  <DropdownMenuRadioGroup
+                    value={post.letterboxStyle}
+                    onValueChange={value => {
+                      const parsed = letterboxStyleSchema.safeParse(value);
+                      if (parsed.success) {
+                        updateLetterbox.mutate({
+                          postId: post.id,
+                          letterboxStyle: parsed.data
+                        });
+                      }
+                    }}
+                  >
+                    {LETTERBOX_STYLES.map(style => (
+                      <DropdownMenuRadioItem
+                        key={style}
+                        value={style}
+                        disabled={updateLetterbox.isPending}
+                      >
+                        {LETTERBOX_LABELS[style]}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              <DropdownMenuItem variant="destructive" onSelect={requestDelete}>
+                Delete
+                <DropdownMenuShortcut>
+                  <Trash2 aria-hidden="true" />
+                </DropdownMenuShortcut>
+              </DropdownMenuItem>
+            </>
           )}
         </DropdownMenuContent>
       </DropdownMenu>

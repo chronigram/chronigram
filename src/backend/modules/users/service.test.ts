@@ -161,7 +161,8 @@ test("bootstrap provisioning creates an application-owned profile", () => {
     userId: adminId,
     username: adminHandle,
     bio: null,
-    avatarMediaId: null
+    avatarMediaId: null,
+    letterboxStyle: "transparent"
   });
 });
 
@@ -1036,5 +1037,54 @@ test("getCurrentUser normalizes comma-separated roles such as 'user,admin' to 'a
     expect(current.role).toBe("admin");
   } finally {
     deleteUsersWithUsername("multiroleuser");
+  }
+});
+
+test("updateProfile updates letterboxStyle", () => {
+  const id = insertTestUser("lbuser");
+  try {
+    const updated = updateProfile(id, { letterboxStyle: "blur" });
+    expect(updated.letterboxStyle).toBe("blur");
+
+    const profileRow = db
+      .select({ letterboxStyle: profiles.letterboxStyle })
+      .from(profiles)
+      .where(eq(profiles.userId, id))
+      .get();
+    expect(profileRow?.letterboxStyle).toBe("blur");
+
+    const fetched = getCurrentUser(id);
+    expect(fetched.letterboxStyle).toBe("blur");
+  } finally {
+    deleteUsersWithUsername("lbuser");
+  }
+});
+
+test("updateProfile rejects an invalid letterboxStyle enum value", () => {
+  const id = insertTestUser("lbinvalid");
+  try {
+    let thrown: AppError | undefined;
+    try {
+      updateProfile(id, { letterboxStyle: "invalid" as any });
+    } catch (e) {
+      thrown = e as AppError;
+    }
+    expect(thrown?.status).toBe(400);
+    expect(thrown?.body.violations?.[0]).toMatchObject({
+      field: "letterboxStyle"
+    });
+  } finally {
+    deleteUsersWithUsername("lbinvalid");
+  }
+});
+
+test("getCurrentUser enforces the profile invariant when the profile row is missing", () => {
+  const id = insertTestUser("noprofileuser");
+  db.delete(profiles).where(eq(profiles.userId, id)).run();
+
+  try {
+    expect(() => getCurrentUser(id)).toThrow("Profile invariant violated");
+  } finally {
+    db.delete(user).where(eq(user.id, id)).run();
   }
 });

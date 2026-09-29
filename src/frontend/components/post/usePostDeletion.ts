@@ -10,7 +10,7 @@ export function usePostDeletion(
   onDeleted?: () => void
 ) {
   const { data: me } = useUser();
-  const canDelete = isOwnProfile(me?.id, post.author.id);
+  const canEdit = isOwnProfile(me?.id, post.author.id);
   const deletePost = useDeletePost();
 
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -38,7 +38,7 @@ export function usePostDeletion(
   }
 
   return {
-    canDelete,
+    canEdit,
     confirmOpen,
     deleteError,
     isDeleting: deletePost.isPending,

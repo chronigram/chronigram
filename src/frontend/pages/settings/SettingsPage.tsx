@@ -8,6 +8,7 @@ import { PageLayout } from "@/frontend/components/layout/PageLayout";
 import { Button } from "@/frontend/components/ui/button";
 
 import { AppearanceCard } from "./components/AppearanceCard";
+import { LetterboxCard } from "./components/LetterboxCard";
 
 export function SettingsPage() {
   const { data: user } = useUser();
@@ -46,6 +47,7 @@ export function SettingsPage() {
             </span>
           </Link>
         )}
+        <LetterboxCard />
         <AppearanceCard />
         <Button
           variant="secondary"

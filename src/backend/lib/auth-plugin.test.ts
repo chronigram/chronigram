@@ -98,7 +98,8 @@ describe("admin auth routes", () => {
       userId: body.user.id,
       username: null,
       bio: null,
-      avatarMediaId: null
+      avatarMediaId: null,
+      letterboxStyle: "transparent"
     });
   });
 

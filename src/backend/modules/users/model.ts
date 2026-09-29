@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { MediaSchema } from "@/backend/modules/media/model";
+import { letterboxStyleSchema } from "@/shared/media";
 import { normalizedEmailSchema } from "@/shared/users";
 
 export const CurrentUserSchema = z.object({
@@ -16,7 +17,8 @@ export const CurrentUserSchema = z.object({
   requiresCredentialChange: z.boolean(),
   bio: z.string().nullable(),
   avatarMediaId: z.string().nullable(),
-  avatar: MediaSchema.nullable()
+  avatar: MediaSchema.nullable(),
+  letterboxStyle: letterboxStyleSchema
 });
 export type CurrentUser = z.infer<typeof CurrentUserSchema>;
 

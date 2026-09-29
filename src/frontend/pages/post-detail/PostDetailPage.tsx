@@ -86,7 +86,11 @@ export function PostDetailPage() {
       className="max-w-5xl"
     >
       <article className="grid w-full overflow-hidden rounded-xl border bg-card md:h-[calc(100svh-201px)] md:grid-cols-[minmax(0,1fr)_400px] md:grid-rows-[minmax(0,1fr)]">
-        <MediaCarousel key={post.id} media={post.media} />
+        <MediaCarousel
+          key={post.id}
+          media={post.media}
+          letterbox={post.letterboxStyle}
+        />
 
         <div className="flex min-h-0 flex-col border-t md:border-t-0 md:border-l">
           <div className="flex items-center gap-3 px-4 py-3">

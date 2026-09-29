@@ -11,14 +11,16 @@ import {
   PostDetailSchema,
   PostSchema,
   TimelineItemSchema,
-  TimelineQuerySchema
+  TimelineQuerySchema,
+  UpdatePostBodySchema
 } from "./model";
 import {
   createPost,
   deletePost,
   getPost,
   listPostsByAuthor,
-  listTimeline
+  listTimeline,
+  updatePostLetterbox
 } from "./service";
 
 // /api/posts — the post surface:
@@ -26,6 +28,7 @@ import {
 //   GET    /api/posts          → cursor-paginated posts by author (profile grid)
 //   GET    /api/posts/timeline → cursor-paginated all-member feed (home)
 //   GET    /api/posts/:id      → full detail (media, author) for /p/:postId
+//   PATCH  /api/posts/:id      → update post letterbox style
 //   DELETE /api/posts/:id      → delete post and retire unreferenced media
 export const postsModule = new Elysia({ prefix: "/posts" })
   .use(authMacro)
@@ -77,6 +80,17 @@ export const postsModule = new Elysia({ prefix: "/posts" })
       404: errorSchema
     }
   })
+  .patch(
+    "/:id",
+    ({ session, params, body, status }) =>
+      status(200, updatePostLetterbox(session.user.id, params.id, body)),
+    {
+      auth: true,
+      params: GetPostParamsSchema,
+      body: UpdatePostBodySchema,
+      response: { 200: PostSchema }
+    }
+  )
   .delete(
     "/:id",
     ({ session, params, status }) =>

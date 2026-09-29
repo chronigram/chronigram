@@ -47,7 +47,10 @@ type AccountUpdate = {
   mustChangeCredentials?: boolean;
   hasUserSetCredentials?: boolean;
 };
-type ProfileUpdate = Pick<Profile, "username" | "bio" | "avatarMediaId">;
+type ProfileUpdate = Pick<
+  Profile,
+  "username" | "bio" | "avatarMediaId" | "letterboxStyle"
+>;
 
 export function validateUsernameForAssignment(raw: string): string {
   const result = usernameSchema.safeParse(raw);
@@ -86,7 +89,8 @@ function toCurrentUser(
       mustChangeCredentials && !(row.hasUserSetCredentials ?? false),
     bio: profile.bio,
     avatarMediaId: profile.avatarMediaId,
-    avatar: avatar ?? null
+    avatar: avatar ?? null,
+    letterboxStyle: profile.letterboxStyle
   };
 }
 
@@ -166,7 +170,10 @@ function resolveUsername(current: Profile, submitted: string): string {
 function prepareProfileUpdate(
   current: Profile,
   userId: string,
-  body: Pick<UpdateProfileBody, "username" | "bio" | "avatarMediaId">
+  body: Pick<
+    UpdateProfileBody,
+    "username" | "bio" | "avatarMediaId" | "letterboxStyle"
+  >
 ): Partial<ProfileUpdate> {
   const update: Partial<ProfileUpdate> = {};
 
@@ -191,6 +198,10 @@ function prepareProfileUpdate(
       ]);
     }
     update.avatarMediaId = body.avatarMediaId;
+  }
+
+  if (body.letterboxStyle !== undefined) {
+    update.letterboxStyle = body.letterboxStyle;
   }
 
   return update;
@@ -476,7 +487,17 @@ export function updateProfile(
   userId: string,
   body: UpdateProfileBody
 ): CurrentUser {
-  const parsedBody = UpdateProfileBodySchema.parse(body);
+  const result = UpdateProfileBodySchema.safeParse(body);
+  if (!result.success) {
+    throw badRequest(
+      "Invalid profile update",
+      result.error.issues.map(issue => ({
+        field: issue.path.join(".") || "root",
+        message: issue.message
+      }))
+    );
+  }
+  const parsedBody = result.data;
   const accountUpdate: AccountUpdate = {};
 
   const currentProfile = requireProfile(userId);

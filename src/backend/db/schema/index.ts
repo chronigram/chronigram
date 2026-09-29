@@ -20,7 +20,7 @@ import {
   type AnySQLiteColumn
 } from "drizzle-orm/sqlite-core";
 
-import type { MediaVariant } from "@/shared/media";
+import type { LetterboxStyle, MediaVariant } from "@/shared/media";
 
 // Import `user` as a local binding so domain tables can FK to it; the
 // generated auth.ts also exports it for the rest of the app via the `export *`
@@ -98,7 +98,11 @@ export const profiles = sqliteTable("profiles", {
   bio: text("bio"),
   avatarMediaId: text("avatar_media_id").references(() => media.id, {
     onDelete: "set null"
-  })
+  }),
+  letterboxStyle: text("letterbox_style")
+    .notNull()
+    .default("transparent")
+    .$type<LetterboxStyle>()
 });
 
 export const posts = sqliteTable(
@@ -109,6 +113,10 @@ export const posts = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     caption: text("caption").notNull(),
+    letterboxStyle: text("letterbox_style")
+      .notNull()
+      .default("transparent")
+      .$type<LetterboxStyle>(),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
       .default(sql`(unixepoch())`)

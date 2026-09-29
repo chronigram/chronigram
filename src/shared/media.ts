@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 export const ACCEPTED_IMAGE_TYPES = [
   "image/jpeg",
   "image/png",
@@ -18,3 +20,14 @@ export const MEDIA_VARIANT_EDGES = {
   thumb: 300,
   small: 800
 } as const satisfies Record<MediaVariant, number>;
+
+export const LETTERBOX_STYLES = [
+  "transparent",
+  "blur",
+  "black",
+  "white",
+  "invert"
+] as const;
+export const letterboxStyleSchema = z.enum(LETTERBOX_STYLES);
+export type LetterboxStyle = z.infer<typeof letterboxStyleSchema>;
+export const DEFAULT_LETTERBOX_STYLE: LetterboxStyle = "transparent";

@@ -4,6 +4,7 @@ import { paginationQuery } from "@/backend/lib/cursor";
 import { MediaSchema } from "@/backend/modules/media/model";
 import { ReactionSummarySchema } from "@/backend/modules/reactions/model";
 import { UserSummarySchema } from "@/backend/modules/users/model";
+import { letterboxStyleSchema } from "@/shared/media";
 import {
   captionSchema,
   MAX_MEDIA_PER_POST,
@@ -14,6 +15,7 @@ export const PostSchema = z.object({
   id: z.string(),
   caption: z.string(),
   createdAt: z.string(),
+  letterboxStyle: letterboxStyleSchema,
   mediaCount: z.int(),
   cover: MediaSchema,
   reactions: z.array(ReactionSummarySchema)
@@ -24,6 +26,7 @@ export const PostDetailSchema = z.object({
   id: z.string(),
   caption: z.string(),
   createdAt: z.string(),
+  letterboxStyle: letterboxStyleSchema,
   author: UserSummarySchema,
   media: z.array(MediaSchema),
   reactions: z.array(ReactionSummarySchema)
@@ -50,6 +53,13 @@ export const CreatePostBodySchema = z
   })
   .strict();
 export type CreatePostBody = z.infer<typeof CreatePostBodySchema>;
+
+export const UpdatePostBodySchema = z
+  .object({
+    letterboxStyle: letterboxStyleSchema
+  })
+  .strict();
+export type UpdatePostBody = z.infer<typeof UpdatePostBodySchema>;
 
 export const ListPostsQuerySchema = paginationQuery().extend({
   author: z.string().min(1)

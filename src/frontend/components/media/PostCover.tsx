@@ -3,6 +3,7 @@ import { Images } from "lucide-react";
 import { Link } from "react-router";
 
 import { SIZES_BY_SHAPE } from "./constants";
+import { letterboxTreatment } from "./letterbox";
 import { MediaImage } from "./MediaImage";
 import type { PostCoverProps } from "./types";
 
@@ -10,21 +11,24 @@ export function PostCover({
   post,
   shape,
   variant = "small",
+  letterbox,
   className,
   ...props
 }: PostCoverProps) {
   const cover = post.cover;
   const ratio =
     cover.width && cover.height ? `${cover.width} / ${cover.height}` : "1 / 1";
+  const treatment =
+    shape === "natural" ? letterboxTreatment(letterbox) : undefined;
 
   return (
     <Link
       to={`/p/${post.id}`}
       className={cn(
-        "relative block overflow-hidden bg-accent",
+        "relative block overflow-hidden",
         shape === "square"
-          ? "aspect-square rounded-lg"
-          : "max-h-[75vh] w-full rounded-xl",
+          ? "aspect-square rounded-lg bg-accent"
+          : cn("max-h-[75vh] w-full rounded-xl", treatment?.frameClassName),
         className
       )}
       style={shape === "natural" ? { aspectRatio: ratio } : undefined}
@@ -35,6 +39,8 @@ export function PostCover({
         variant={variant}
         alt={post.caption || "Post photo"}
         sizes={SIZES_BY_SHAPE[shape]}
+        fit={shape === "natural" ? "contain" : "cover"}
+        letterbox={shape === "natural" ? letterbox : undefined}
       />
       {post.mediaCount > 1 && (
         <span

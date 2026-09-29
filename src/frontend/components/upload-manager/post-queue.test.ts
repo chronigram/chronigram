@@ -31,6 +31,7 @@ function postView(): PostView {
     id: "post-1",
     caption: "",
     createdAt: new Date().toISOString(),
+    letterboxStyle: "transparent",
     mediaCount: 1,
     cover: media("cover"),
     reactions: []

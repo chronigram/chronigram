@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { letterboxStyleSchema } from "./media";
+
 export const USERNAME_PATTERN = /^[a-z][a-z0-9_]{2,29}$/;
 export const USERNAME_MESSAGE =
   "Username must be 3–30 chars, start with a letter, and only use lowercase letters, digits, or underscore.";
@@ -63,7 +65,8 @@ export const UpdateProfileBodySchema = z
     email: normalizedEmailSchema.optional(),
     username: usernameSchema.optional(),
     bio: nullableBioSchema.optional(),
-    avatarMediaId: nullableAvatarMediaIdSchema.optional()
+    avatarMediaId: nullableAvatarMediaIdSchema.optional(),
+    letterboxStyle: letterboxStyleSchema.optional()
   })
   .strict();
 

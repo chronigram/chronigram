@@ -6,16 +6,23 @@ import { mediaUrl } from "@/frontend/lib/media";
 import { MEDIA_VARIANTS, MEDIA_VARIANT_EDGES } from "@/shared/media";
 
 import { variantWidthPx } from "./dimensions";
+import { letterboxTreatment, type LetterboxTreatment } from "./letterbox";
 import type { MediaImageProps } from "./types";
+
+const COVER_TREATMENT: LetterboxTreatment = { placeholder: "cover" };
 
 export function MediaImage({
   media,
   variant = "small",
   alt,
   sizes,
-  className
+  className,
+  fit = "cover",
+  letterbox
 }: MediaImageProps) {
   const [loaded, setLoaded] = useState(false);
+  const treatment =
+    fit === "contain" ? letterboxTreatment(letterbox) : COVER_TREATMENT;
   const src = media.variants?.[variant] ?? media.path;
   const candidates = media.variants
     ? MEDIA_VARIANTS.flatMap(name => {
@@ -29,10 +36,13 @@ export function MediaImage({
 
   return (
     <>
-      {media.placeholder && (
+      {media.placeholder && treatment.placeholder !== "none" && (
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-cover bg-center"
+          className={cn(
+            "absolute inset-0 bg-center",
+            treatment.placeholder === "contain" ? "bg-contain" : "bg-cover"
+          )}
           style={{ backgroundImage: `url(${media.placeholder})` }}
         />
       )}
@@ -48,7 +58,8 @@ export function MediaImage({
         }}
         onLoad={() => setLoaded(true)}
         className={cn(
-          "relative h-full w-full object-cover transition-opacity duration-300",
+          "relative h-full w-full transition-opacity duration-300",
+          fit === "contain" ? "object-contain" : "object-cover",
           loaded ? "opacity-100" : "opacity-0",
           className
         )}
