@@ -22,6 +22,19 @@
     />
     <link rel="manifest" href="./site.webmanifest" />
     <title>Chronigram</title>
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("theme");
+          if (t !== "light" && t !== "dark" && t !== "system") t = "light";
+          var dark =
+            t === "dark" ||
+            (t === "system" &&
+              window.matchMedia("(prefers-color-scheme: dark)").matches);
+          document.documentElement.classList.toggle("dark", dark);
+        } catch (e) {}
+      })();
+    </script>
     <script type="module" src="../src/frontend/frontend.tsx" async></script>
   </head>
   <body>

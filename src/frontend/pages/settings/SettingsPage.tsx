@@ -7,6 +7,8 @@ import { PageHeader } from "@/frontend/components/layout/PageHeader";
 import { PageLayout } from "@/frontend/components/layout/PageLayout";
 import { Button } from "@/frontend/components/ui/button";
 
+import { AppearanceCard } from "./components/AppearanceCard";
+
 export function SettingsPage() {
   const { data: user } = useUser();
 
@@ -44,9 +46,7 @@ export function SettingsPage() {
             </span>
           </Link>
         )}
-        <p className="text-sm text-muted-foreground">
-          App settings are coming soon.
-        </p>
+        <AppearanceCard />
         <Button
           variant="secondary"
           className="w-full"
