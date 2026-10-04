@@ -17,6 +17,17 @@ export function onePixelPngFile(): File {
   return new File([ONE_PIXEL_PNG], "pixel.png", { type: "image/png" });
 }
 
+// IHDR claims 20000×20000 (400 MP), far above MAX_PIXELS; Bun rejects it from
+// the header before allocating, so the payload can stay empty.
+const OVERSIZED_DIMENSIONS_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAATiAAAE4gCAIAAABsEtFuAAAAAElFTkSuQmCC",
+  "base64"
+);
+
+export function oversizedDimensionsPngBlob(): Blob {
+  return new Blob([OVERSIZED_DIMENSIONS_PNG], { type: "image/png" });
+}
+
 export function uniqueUsername(): string {
   return `route${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
 }

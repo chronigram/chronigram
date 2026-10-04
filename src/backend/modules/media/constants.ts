@@ -10,7 +10,8 @@ export type { AcceptedImageType } from "@/shared/media";
 export const MEDIA_CACHE_CONTROL = "private, max-age=0, must-revalidate";
 
 // Reject decompression bombs before allocating a pixel buffer.
-export const MAX_PIXELS = 4096 * 4096;
+export const MAX_PIXELS = 6144 * 6144;
+export const MAX_IMAGE_MEGAPIXELS = Math.round(MAX_PIXELS / 1_000_000);
 
 export const VARIANTS = {
   thumb: { edge: MEDIA_VARIANT_EDGES.thumb, quality: 80 },

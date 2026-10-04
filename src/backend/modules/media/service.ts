@@ -5,7 +5,12 @@ import { db } from "@/backend/lib/db";
 import { badRequest } from "@/backend/lib/errors";
 import { storage, type Storage } from "@/backend/lib/storage/storage";
 
-import { MAX_PIXELS, VARIANTS, type AcceptedImageType } from "./constants";
+import {
+  MAX_IMAGE_MEGAPIXELS,
+  MAX_PIXELS,
+  VARIANTS,
+  type AcceptedImageType
+} from "./constants";
 import { extForMime, type MediaView } from "./model";
 
 export type UploadInput = {
@@ -39,8 +44,14 @@ export async function uploadMedia(
   try {
     meta = await img.metadata();
   } catch (err) {
+    const message = err instanceof Error ? err.message : "";
+    if (message.includes("maxPixels")) {
+      throw badRequest(
+        `Image is too large — the maximum is about ${MAX_IMAGE_MEGAPIXELS} megapixels. Resize or crop it and try again.`
+      );
+    }
     throw badRequest(
-      `Unsupported or corrupt image: ${(err as Error).message ?? "decode failed"}`
+      `Unsupported or corrupt image: ${message || "decode failed"}`
     );
   }
 

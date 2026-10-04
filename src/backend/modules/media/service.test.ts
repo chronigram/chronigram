@@ -5,7 +5,7 @@ import { media } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 import { LocalStorage } from "@/backend/lib/storage/local";
 import type { Storage, StorageObject } from "@/backend/lib/storage/storage";
-import { bootstrapAdminId, onePixelPngBlob } from "@/backend/tests/helpers";
+import { bootstrapAdminId, onePixelPngBlob, oversizedDimensionsPngBlob } from "@/backend/tests/helpers";
 
 import {
   findMediaViewByStorageKey,
@@ -107,6 +107,15 @@ test("uploadMedia rejects a non-image payload with badRequest", async () => {
   expect(
     uploadMedia(uploaderId, { file, mimeType: "image/png" })
   ).rejects.toThrow(/Unsupported or corrupt image/);
+});
+
+test("uploadMedia rejects an image over the pixel cap with a megapixel hint", async () => {
+  await expect(
+    uploadMedia(uploaderId, {
+      file: oversizedDimensionsPngBlob(),
+      mimeType: "image/png"
+    })
+  ).rejects.toThrow(/megapixels/);
 });
 
 test("uploadMedia removes written objects when a later storage write fails", async () => {
