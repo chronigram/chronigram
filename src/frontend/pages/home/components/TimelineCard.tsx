@@ -49,7 +49,7 @@ export function TimelineCard({ item }: { item: TimelineItemView }) {
         >
           {formatRelativeTime(item.createdAt)}
         </time>
-        <PostMenu post={item} />
+        <PostMenu post={{ ...item, media: [item.cover] }} />
       </div>
 
       <PostCover

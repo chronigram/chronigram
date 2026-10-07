@@ -16,6 +16,10 @@ export function useUpdateProfile() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: userOptions.queryKey });
       qc.invalidateQueries({ queryKey: ["user", "profile"] });
+      qc.invalidateQueries({ queryKey: ["posts"] });
+      qc.invalidateQueries({ queryKey: ["comments"] });
+      qc.invalidateQueries({ queryKey: ["search"] });
+      qc.invalidateQueries({ queryKey: ["reactions"] });
     }
   });
 }

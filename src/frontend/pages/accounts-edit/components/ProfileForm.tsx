@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import type { CurrentUser } from "@/backend/modules/users/model";
 import { api } from "@/frontend/api/eden";
+import { CropOverlay } from "@/frontend/components/crop/CropOverlay";
 import {
   Avatar,
   AvatarFallback,
@@ -52,7 +53,7 @@ const profileSchema = z.object({
 type ProfileFormInput = z.input<typeof profileSchema>;
 type ProfileFormOutput = z.output<typeof profileSchema>;
 
-export type ProfileFormProps = {
+type ProfileFormProps = {
   user: CurrentUser;
   submitting: boolean;
   onSubmit: (values: UpdateProfileBody) => Promise<void>;
@@ -87,6 +88,7 @@ export function ProfileForm({
   const [avatarPreviewKey, setAvatarPreviewKey] = useState<string | null>(
     user.avatar?.variants?.thumb ?? null
   );
+  const [pendingAvatar, setPendingAvatar] = useState<File | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   const handleServerError = useServerErrors(setError);
@@ -139,26 +141,40 @@ export function ProfileForm({
                     type="file"
                     accept={ACCEPTED_IMAGE_TYPES_ACCEPT}
                     className="hidden"
-                    onChange={async e => {
+                    onChange={e => {
                       setUploadError(null);
                       const file = e.target.files?.[0];
                       if (!file) return;
-                      try {
-                        const { data: media, error: uploadError } =
-                          await api.media.post({
-                            file,
-                            expectedUploaderId: user.id
-                          });
-                        if (uploadError) throw uploadError;
-                        field.onChange(media.id);
-                        setAvatarPreviewKey(media.variants?.thumb ?? null);
-                      } catch (err) {
-                        setUploadError(
-                          apiErrorMessage(err, "Avatar upload failed")
-                        );
-                      }
+                      e.target.value = "";
+                      setPendingAvatar(file);
                     }}
                   />
+                  {pendingAvatar && (
+                    <CropOverlay
+                      source={{ kind: "file", file: pendingAvatar }}
+                      lockAspect={1}
+                      headerLabel="Profile photo"
+                      applyLabel="Save"
+                      onApply={async cropped => {
+                        try {
+                          const { data: media, error: uploadError } =
+                            await api.media.post({
+                              file: cropped,
+                              expectedUploaderId: user.id
+                            });
+                          if (uploadError) throw uploadError;
+                          field.onChange(media.id);
+                          setAvatarPreviewKey(media.variants?.thumb ?? null);
+                          setPendingAvatar(null);
+                        } catch (err) {
+                          throw new Error(
+                            apiErrorMessage(err, "Avatar upload failed")
+                          );
+                        }
+                      }}
+                      onCancel={() => setPendingAvatar(null)}
+                    />
+                  )}
                 </Field>
               )}
             />

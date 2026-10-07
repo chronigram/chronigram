@@ -6,14 +6,21 @@ import { Loader2, X, ZoomIn } from "lucide-react";
 import "react-easy-crop/react-easy-crop.css";
 import Cropper, { type Area, type Point } from "react-easy-crop";
 
+import { getCroppedFile } from "@/frontend/components/crop/crop-image";
 import { Button } from "@/frontend/components/ui/button";
 import { Slider } from "@/frontend/components/ui/slider";
-import { getCroppedFile } from "@/frontend/pages/create-post/lib/crop-image";
+
+type CropSource =
+  | { kind: "file"; file: File }
+  | { kind: "url"; url: string; name: string };
 
 type CropOverlayProps = {
-  sourceFile: File;
-  position: { index: number; total: number };
-  isLast: boolean;
+  source: CropSource;
+  position?: { index: number; total: number };
+  isLast?: boolean;
+  headerLabel?: string;
+  applyLabel?: string;
+  lockAspect?: number;
   onApply: (file: File) => void | Promise<void>;
   onCancel: () => void;
 };
@@ -28,9 +35,12 @@ const RATIO_OPTIONS: { label: string; mode: AspectRatioMode }[] = [
 ];
 
 export function CropOverlay({
-  sourceFile,
+  source,
   position,
-  isLast,
+  isLast = true,
+  headerLabel,
+  applyLabel,
+  lockAspect,
   onApply,
   onCancel
 }: CropOverlayProps) {
@@ -54,13 +64,22 @@ export function CropOverlay({
     };
   }, []);
 
+  const sourceKind = source.kind;
+  const sourceFile = sourceKind === "file" ? source.file : null;
+  const sourceUrl = sourceKind === "url" ? source.url : null;
+  const sourceName = sourceKind === "file" ? source.file.name : source.name;
+
   useEffect(() => {
-    const url = URL.createObjectURL(sourceFile);
-    setImageUrl(url);
-    return () => {
-      URL.revokeObjectURL(url);
-    };
-  }, [sourceFile]);
+    if (sourceKind === "file" && sourceFile) {
+      const url = URL.createObjectURL(sourceFile);
+      setImageUrl(url);
+      return () => {
+        URL.revokeObjectURL(url);
+      };
+    } else if (sourceUrl) {
+      setImageUrl(sourceUrl);
+    }
+  }, [sourceKind, sourceFile, sourceUrl]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -72,18 +91,23 @@ export function CropOverlay({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onCancel, isProcessing]);
 
-  let aspect = 1;
-  if (aspectMode === "original") {
-    aspect = loadedMediaSize
-      ? loadedMediaSize.width / loadedMediaSize.height
-      : 1;
-  } else if (aspectMode === "1:1") {
-    aspect = 1;
-  } else if (aspectMode === "4:5") {
-    aspect = 4 / 5;
-  } else if (aspectMode === "16:9") {
-    aspect = 16 / 9;
+  let aspect = lockAspect ?? 1;
+  if (lockAspect === undefined) {
+    if (aspectMode === "original") {
+      aspect = loadedMediaSize
+        ? loadedMediaSize.width / loadedMediaSize.height
+        : 1;
+    } else if (aspectMode === "1:1") {
+      aspect = 1;
+    } else if (aspectMode === "4:5") {
+      aspect = 4 / 5;
+    } else if (aspectMode === "16:9") {
+      aspect = 16 / 9;
+    }
   }
+
+  const resolvedApplyLabel =
+    applyLabel ?? (position ? (isLast ? "Done" : "Next") : "Done");
 
   async function handleApply() {
     if (!imageUrl || !croppedAreaPixels || isProcessing) {
@@ -95,7 +119,7 @@ export function CropOverlay({
       const croppedFile = await getCroppedFile(
         imageUrl,
         croppedAreaPixels,
-        sourceFile.name
+        sourceName
       );
       await onApply(croppedFile);
     } catch (err) {
@@ -126,9 +150,15 @@ export function CropOverlay({
         >
           <X className="size-5" />
         </Button>
-        <span className="text-sm font-medium text-white/80">
-          {position.index} of {position.total}
-        </span>
+        {position ? (
+          <span className="text-sm font-medium text-white/80">
+            {position.index} of {position.total}
+          </span>
+        ) : headerLabel ? (
+          <span className="text-sm font-medium text-white/80">
+            {headerLabel}
+          </span>
+        ) : null}
         <Button
           type="button"
           size="sm"
@@ -141,10 +171,8 @@ export function CropOverlay({
               <Loader2 className="mr-1.5 size-4 animate-spin" />
               Processing…
             </>
-          ) : isLast ? (
-            "Done"
           ) : (
-            "Next"
+            resolvedApplyLabel
           )}
         </Button>
       </div>
@@ -198,31 +226,33 @@ export function CropOverlay({
         </div>
 
         {/* Aspect Ratio Chips */}
-        <div className="flex items-center justify-center gap-2">
-          {RATIO_OPTIONS.map(option => {
-            const isSelected = aspectMode === option.mode;
-            return (
-              <Button
-                key={option.mode}
-                type="button"
-                size="sm"
-                variant={isSelected ? "secondary" : "ghost"}
-                disabled={isProcessing}
-                onClick={() => {
-                  setAspectMode(option.mode);
-                  setCrop({ x: 0, y: 0 });
-                }}
-                className={
-                  isSelected
-                    ? "bg-white font-medium text-black hover:bg-white/90"
-                    : "text-white/70 hover:bg-white/10 hover:text-white"
-                }
-              >
-                {option.label}
-              </Button>
-            );
-          })}
-        </div>
+        {lockAspect === undefined && (
+          <div className="flex items-center justify-center gap-2">
+            {RATIO_OPTIONS.map(option => {
+              const isSelected = aspectMode === option.mode;
+              return (
+                <Button
+                  key={option.mode}
+                  type="button"
+                  size="sm"
+                  variant={isSelected ? "secondary" : "ghost"}
+                  disabled={isProcessing}
+                  onClick={() => {
+                    setAspectMode(option.mode);
+                    setCrop({ x: 0, y: 0 });
+                  }}
+                  className={
+                    isSelected
+                      ? "bg-white font-medium text-black hover:bg-white/90"
+                      : "text-white/70 hover:bg-white/10 hover:text-white"
+                  }
+                >
+                  {option.label}
+                </Button>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

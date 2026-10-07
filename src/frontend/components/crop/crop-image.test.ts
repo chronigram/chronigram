@@ -4,7 +4,7 @@ import {
   clampCropDimensions,
   fileNameForBlobType,
   WEBP_MAX_EDGE
-} from "@/frontend/pages/create-post/lib/crop-image";
+} from "@/frontend/components/crop/crop-image";
 import { MAX_PIXELS } from "@/shared/media";
 
 describe("crop-image pure helpers", () => {

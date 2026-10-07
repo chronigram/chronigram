@@ -1,5 +1,6 @@
 import { CircleAlert, ImagePlus, Plus, X } from "lucide-react";
 
+import { CropOverlay } from "@/frontend/components/crop/CropOverlay";
 import { PageLayout } from "@/frontend/components/layout/PageLayout";
 import { Button } from "@/frontend/components/ui/button";
 import {
@@ -10,7 +11,6 @@ import {
 } from "@/frontend/components/ui/card";
 import { Input } from "@/frontend/components/ui/input";
 import { Textarea } from "@/frontend/components/ui/textarea";
-import { CropOverlay } from "@/frontend/pages/create-post/components/CropOverlay";
 import { useCreatePostDraft } from "@/frontend/pages/create-post/hooks/useCreatePostDraft";
 import { ACCEPTED_IMAGE_TYPES_ACCEPT } from "@/shared/media";
 import { MAX_CAPTION_LENGTH, MAX_MEDIA_PER_POST } from "@/shared/posts";
@@ -38,7 +38,7 @@ export function CreatePostPage() {
       {activeCrop && (
         <CropOverlay
           key={activeCrop.keyId}
-          sourceFile={activeCrop.file}
+          source={{ kind: "file", file: activeCrop.file }}
           position={activeCrop.position}
           isLast={activeCrop.isLast}
           onApply={applyCrop}
