@@ -12,6 +12,10 @@ export const MAX_IMAGE_SIZE_BYTES = 25 * 1024 * 1024;
 export const IMAGE_FILE_MESSAGE =
   "File must be a JPEG, PNG, WebP, or AVIF image up to 25 MB";
 
+// Reject decompression bombs before allocating a pixel buffer.
+export const MAX_PIXELS = 6144 * 6144;
+export const MAX_IMAGE_MEGAPIXELS = Math.round(MAX_PIXELS / 1_000_000);
+
 export const ACCEPTED_IMAGE_TYPES_ACCEPT = ACCEPTED_IMAGE_TYPES.join(",");
 
 export const MEDIA_VARIANTS = ["thumb", "small"] as const;

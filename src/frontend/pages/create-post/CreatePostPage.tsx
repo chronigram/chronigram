@@ -10,6 +10,7 @@ import {
 } from "@/frontend/components/ui/card";
 import { Input } from "@/frontend/components/ui/input";
 import { Textarea } from "@/frontend/components/ui/textarea";
+import { CropOverlay } from "@/frontend/pages/create-post/components/CropOverlay";
 import { useCreatePostDraft } from "@/frontend/pages/create-post/hooks/useCreatePostDraft";
 import { ACCEPTED_IMAGE_TYPES_ACCEPT } from "@/shared/media";
 import { MAX_CAPTION_LENGTH, MAX_MEDIA_PER_POST } from "@/shared/posts";
@@ -17,12 +18,16 @@ import { MAX_CAPTION_LENGTH, MAX_MEDIA_PER_POST } from "@/shared/posts";
 export function CreatePostPage() {
   const {
     images,
+    activeCrop,
     rejections,
     caption,
     setCaption,
     inputRef,
     openFilePicker,
     handleSelect,
+    applyCrop,
+    cancelCrop,
+    recrop,
     removeImage,
     clearAll,
     submit
@@ -30,6 +35,17 @@ export function CreatePostPage() {
 
   return (
     <PageLayout>
+      {activeCrop && (
+        <CropOverlay
+          key={activeCrop.keyId}
+          sourceFile={activeCrop.file}
+          position={activeCrop.position}
+          isLast={activeCrop.isLast}
+          onApply={applyCrop}
+          onCancel={cancelCrop}
+        />
+      )}
+
       <Card className="w-full">
         <CardHeader>
           <CardTitle>New post</CardTitle>
@@ -48,18 +64,28 @@ export function CreatePostPage() {
             <div className="grid grid-cols-3 gap-2">
               {images.map(image => (
                 <div key={image.id} className="group relative">
-                  <img
-                    src={image.previewUrl}
-                    alt={image.file.name}
-                    className="aspect-square w-full rounded-lg object-cover"
-                  />
+                  <button
+                    type="button"
+                    onClick={() => recrop(image.id)}
+                    aria-label={`Crop ${image.file.name}`}
+                    className="block aspect-square w-full cursor-pointer overflow-hidden rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+                  >
+                    <img
+                      src={image.previewUrl}
+                      alt={image.file.name}
+                      className="size-full object-cover transition-transform group-hover:scale-105"
+                    />
+                  </button>
                   <Button
                     type="button"
                     variant="secondary"
                     size="icon-sm"
                     aria-label={`Remove ${image.file.name}`}
                     className="absolute top-1 right-1 size-7 rounded-full opacity-90"
-                    onClick={() => removeImage(image.id)}
+                    onClick={event => {
+                      event.stopPropagation();
+                      removeImage(image.id);
+                    }}
                   >
                     <X aria-hidden="true" className="size-3.5" />
                   </Button>

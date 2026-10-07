@@ -5,7 +5,11 @@ import { media } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 import { LocalStorage } from "@/backend/lib/storage/local";
 import type { Storage, StorageObject } from "@/backend/lib/storage/storage";
-import { bootstrapAdminId, onePixelPngBlob, oversizedDimensionsPngBlob } from "@/backend/tests/helpers";
+import {
+  bootstrapAdminId,
+  onePixelPngBlob,
+  oversizedDimensionsPngBlob
+} from "@/backend/tests/helpers";
 
 import {
   findMediaViewByStorageKey,
