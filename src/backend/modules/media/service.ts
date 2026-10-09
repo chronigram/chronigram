@@ -5,6 +5,7 @@ import { db } from "@/backend/lib/db";
 import { badRequest } from "@/backend/lib/errors";
 import { storage, type Storage } from "@/backend/lib/storage/storage";
 
+import { detectAnimatedImage } from "./animation";
 import {
   MAX_IMAGE_MEGAPIXELS,
   MAX_PIXELS,
@@ -13,7 +14,7 @@ import {
 } from "./constants";
 import { extForMime, type MediaView } from "./model";
 
-export type UploadInput = {
+type UploadInput = {
   file: Blob;
   mimeType: AcceptedImageType;
 };
@@ -35,6 +36,9 @@ export async function uploadMedia(
 ): Promise<MediaView> {
   const { file, mimeType } = input;
   const mediaStorage = dependencies.storage ?? storage;
+
+  const fileBytes = new Uint8Array(await file.arrayBuffer());
+  const isAnimated = detectAnimatedImage(fileBytes, mimeType);
 
   // Bun.Image does no work until a terminal is awaited.
   const img = new Bun.Image(file, { maxPixels: MAX_PIXELS, autoOrient: true });
@@ -58,36 +62,41 @@ export async function uploadMedia(
   const id = crypto.randomUUID();
   const ext = extForMime(mimeType);
   const originalKey = storageKey(id, `${id}.${ext}`);
-  const variants: MediaVariants = {
-    thumb: storageKey(id, `${id}-thumb.webp`),
-    small: storageKey(id, `${id}-small.webp`)
-  };
+  const variants: MediaVariants | null = isAnimated
+    ? null
+    : {
+        thumb: storageKey(id, `${id}-thumb.webp`),
+        small: storageKey(id, `${id}-small.webp`)
+      };
+  let placeholder: string | null = null;
   const writtenKeys: string[] = [];
 
   try {
     await mediaStorage.put(originalKey, file, mimeType);
     writtenKeys.push(originalKey);
 
-    await storeVariant(
-      mediaStorage,
-      img,
-      variants.thumb,
-      VARIANTS.thumb.edge,
-      VARIANTS.thumb.quality
-    );
-    writtenKeys.push(variants.thumb);
+    if (variants) {
+      await storeVariant(
+        mediaStorage,
+        img,
+        variants.thumb,
+        VARIANTS.thumb.edge,
+        VARIANTS.thumb.quality
+      );
+      writtenKeys.push(variants.thumb);
 
-    await storeVariant(
-      mediaStorage,
-      img,
-      variants.small,
-      VARIANTS.small.edge,
-      VARIANTS.small.quality
-    );
-    writtenKeys.push(variants.small);
+      await storeVariant(
+        mediaStorage,
+        img,
+        variants.small,
+        VARIANTS.small.edge,
+        VARIANTS.small.quality
+      );
+      writtenKeys.push(variants.small);
 
-    // placeholder() uses the source, preserving its aspect ratio and colour.
-    const placeholder = await img.placeholder();
+      // placeholder() uses the source, preserving its aspect ratio and colour.
+      placeholder = await img.placeholder();
+    }
 
     const row = db
       .insert(media)
@@ -99,6 +108,7 @@ export async function uploadMedia(
         sizeBytes: file.size,
         width: meta.width,
         height: meta.height,
+        animated: isAnimated,
         variants,
         placeholder
       })
@@ -137,6 +147,7 @@ export function toMediaView(row: Media): MediaView {
     sizeBytes: row.sizeBytes,
     width: row.width,
     height: row.height,
+    animated: Boolean(row.animated),
     variants: row.variants,
     placeholder: row.placeholder,
     createdAt: row.createdAt.toISOString()

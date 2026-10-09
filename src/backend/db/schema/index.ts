@@ -41,6 +41,7 @@ export const media = sqliteTable("media", {
   sizeBytes: integer("size_bytes").notNull(),
   width: integer("width"),
   height: integer("height"),
+  animated: integer("animated", { mode: "boolean" }).notNull().default(false),
   // Pre-generated WebP variants: { thumb: "<id>-thumb.webp", small: "<id>-small.webp" }
   variants: text("variants", { mode: "json" }).$type<MediaVariants>(),
   // ThumbHash data: URL (~400–700 bytes) for blur-up placeholders
@@ -166,6 +167,9 @@ export const comments = sqliteTable(
         onDelete: "set null"
       }
     ),
+    mediaId: text("media_id").references(() => media.id, {
+      onDelete: "set null"
+    }),
     body: text("body").notNull(),
     deletedAt: integer("deleted_at", { mode: "timestamp" }),
     createdAt: integer("created_at", { mode: "timestamp" })

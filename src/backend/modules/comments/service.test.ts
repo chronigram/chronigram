@@ -1,9 +1,10 @@
 import { afterAll, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
-import { comments, user } from "@/backend/db/schema";
+import { comments, media, mediaCleanupJobs, user } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 import { AppError } from "@/backend/lib/errors";
+import { retireUnreferencedMedia } from "@/backend/modules/media/cleanup";
 import { addReaction } from "@/backend/modules/reactions/service";
 import {
   deleteUsersWithUsername,
@@ -17,7 +18,7 @@ import {
   listComments,
   listReplies
 } from "./service";
-import { createPost } from "../posts/service";
+import { createPost, deletePost } from "../posts/service";
 
 const HANDLES = [
   "commentauthor",
@@ -658,5 +659,211 @@ test("comments and replies embed reaction summaries with counts and viewer flag 
   } finally {
     deleteUsersWithUsername("commentauthor");
     deleteUsersWithUsername("commentreader");
+  }
+});
+
+test("createComment attaches media for root and reply, supports image-only replies, and embeds media in listings", () => {
+  const authorId = insertTestUser("commentauthor");
+  const readerId = insertTestUser("commentreader");
+  const postMediaId = insertOwnedMedia(authorId);
+  const post = createPost(authorId, {
+    caption: "post",
+    mediaIds: [postMediaId]
+  });
+
+  const rootMediaId = insertOwnedMedia(authorId);
+  const replyMediaId = insertOwnedMedia(readerId);
+
+  try {
+    const root = createComment(authorId, {
+      postId: post.id,
+      body: "root comment with photo",
+      mediaId: rootMediaId
+    });
+    expect(root.media).not.toBeNull();
+    expect(root.media?.id).toBe(rootMediaId);
+    expect(root.body).toBe("root comment with photo");
+
+    // Image-only reply
+    const reply = createComment(readerId, {
+      postId: post.id,
+      parentId: root.id,
+      mediaId: replyMediaId
+    });
+    expect(reply.media).not.toBeNull();
+    expect(reply.media?.id).toBe(replyMediaId);
+    expect(reply.body).toBe("");
+
+    const commentsPage = listComments(post.id, {}, authorId);
+    expect(commentsPage.items[0]?.media?.id).toBe(rootMediaId);
+
+    const repliesPage = listReplies(root.id, {}, authorId);
+    expect(repliesPage.items[0]?.media?.id).toBe(replyMediaId);
+  } finally {
+    deleteUsersWithUsername("commentauthor");
+    deleteUsersWithUsername("commentreader");
+  }
+});
+
+test("createComment rejects unowned mediaId with a 400 violation", () => {
+  const authorId = insertTestUser("commentauthor");
+  const readerId = insertTestUser("commentreader");
+  const postMediaId = insertOwnedMedia(authorId);
+  const post = createPost(authorId, { caption: "", mediaIds: [postMediaId] });
+  const authorMediaId = insertOwnedMedia(authorId);
+
+  try {
+    const error = expectAppError(() =>
+      createComment(readerId, {
+        postId: post.id,
+        body: "stealing media",
+        mediaId: authorMediaId
+      })
+    );
+    expect(error.status).toBe(400);
+    expect(error.body.violations).toEqual([
+      { field: "mediaId", message: "Image must be uploaded by you" }
+    ]);
+  } finally {
+    deleteUsersWithUsername("commentauthor");
+    deleteUsersWithUsername("commentreader");
+  }
+});
+
+test("deleteComment retires media on hard delete, while tombstone retains media until GC", () => {
+  const authorId = insertTestUser("commentauthor");
+  const readerId = insertTestUser("commentreader");
+  const postMediaId = insertOwnedMedia(authorId);
+  const post = createPost(authorId, { caption: "", mediaIds: [postMediaId] });
+
+  const rootMediaId = insertOwnedMedia(authorId);
+  const replyMediaId = insertOwnedMedia(readerId);
+
+  try {
+    const root = createComment(authorId, {
+      postId: post.id,
+      body: "root comment",
+      mediaId: rootMediaId
+    });
+    const reply = createComment(readerId, {
+      postId: post.id,
+      parentId: root.id,
+      body: "reply comment",
+      mediaId: replyMediaId
+    });
+
+    // Tombstone the root (it has a reply)
+    deleteComment({ id: authorId, isAdmin: false }, root.id);
+
+    // Root media should still exist because root was tombstoned, not hard-deleted
+    const rootMediaStillExists = db
+      .select({ id: media.id })
+      .from(media)
+      .where(eq(media.id, rootMediaId))
+      .get();
+    expect(rootMediaStillExists).not.toBeNull();
+
+    // Now delete the reply: this hard-deletes the reply (retiring replyMediaId)
+    // AND GC-deletes the tombstoned root (retiring rootMediaId)
+    deleteComment({ id: readerId, isAdmin: false }, reply.id);
+
+    // Both media rows should now be deleted from media table
+    const replyMediaRow = db
+      .select({ id: media.id })
+      .from(media)
+      .where(eq(media.id, replyMediaId))
+      .get();
+    expect(replyMediaRow).toBeUndefined();
+
+    const rootMediaRow = db
+      .select({ id: media.id })
+      .from(media)
+      .where(eq(media.id, rootMediaId))
+      .get();
+    expect(rootMediaRow).toBeUndefined();
+
+    // And cleanup jobs should exist for both
+    const replyJob = db
+      .select({ id: mediaCleanupJobs.id })
+      .from(mediaCleanupJobs)
+      .where(eq(mediaCleanupJobs.mediaId, replyMediaId))
+      .get();
+    expect(replyJob).not.toBeUndefined();
+
+    const rootJob = db
+      .select({ id: mediaCleanupJobs.id })
+      .from(mediaCleanupJobs)
+      .where(eq(mediaCleanupJobs.mediaId, rootMediaId))
+      .get();
+    expect(rootJob).not.toBeUndefined();
+  } finally {
+    deleteUsersWithUsername("commentauthor");
+    deleteUsersWithUsername("commentreader");
+  }
+});
+
+test("deletePost cascades and retires comment media", () => {
+  const authorId = insertTestUser("commentauthor");
+  const readerId = insertTestUser("commentreader");
+  const postMediaId = insertOwnedMedia(authorId);
+  const post = createPost(authorId, { caption: "", mediaIds: [postMediaId] });
+
+  const commentMediaId = insertOwnedMedia(readerId);
+  createComment(readerId, {
+    postId: post.id,
+    body: "comment on post",
+    mediaId: commentMediaId
+  });
+
+  try {
+    deletePost(authorId, post.id);
+
+    // Comment media should be deleted from media table
+    const commentMediaRow = db
+      .select({ id: media.id })
+      .from(media)
+      .where(eq(media.id, commentMediaId))
+      .get();
+    expect(commentMediaRow).toBeUndefined();
+
+    // Cleanup job should be enqueued
+    const job = db
+      .select({ id: mediaCleanupJobs.id })
+      .from(mediaCleanupJobs)
+      .where(eq(mediaCleanupJobs.mediaId, commentMediaId))
+      .get();
+    expect(job).not.toBeUndefined();
+  } finally {
+    deleteUsersWithUsername("commentauthor");
+    deleteUsersWithUsername("commentreader");
+  }
+});
+
+test("retireUnreferencedMedia retains media when referenced by a comment", () => {
+  const authorId = insertTestUser("commentauthor");
+  const postMediaId = insertOwnedMedia(authorId);
+  const post = createPost(authorId, { caption: "", mediaIds: [postMediaId] });
+  const commentMediaId = insertOwnedMedia(authorId);
+
+  createComment(authorId, {
+    postId: post.id,
+    body: "has media",
+    mediaId: commentMediaId
+  });
+
+  try {
+    const retired = db.transaction(tx =>
+      retireUnreferencedMedia(tx, commentMediaId)
+    );
+    expect(retired).toBeNull();
+
+    const stillExists = db
+      .select({ id: media.id })
+      .from(media)
+      .where(eq(media.id, commentMediaId))
+      .get();
+    expect(stillExists).not.toBeNull();
+  } finally {
+    deleteUsersWithUsername("commentauthor");
   }
 });

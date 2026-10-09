@@ -9,12 +9,64 @@ const ONE_PIXEL_PNG = Buffer.from(
   "base64"
 );
 
+const ONE_PIXEL_GIF = Buffer.from(
+  "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+  "base64"
+);
+
+const ANIMATED_GIF = Buffer.from(
+  "R0lGODlhAQABAIABAAAAAP///yH/C05FVFNDQVBFMi4wAwEAAAAh+QQBAAAAACwAAAAAAQABAAACAUwAOw==",
+  "base64"
+);
+
 export function onePixelPngBlob(): Blob {
   return new Blob([ONE_PIXEL_PNG], { type: "image/png" });
 }
 
 export function onePixelPngFile(): File {
   return new File([ONE_PIXEL_PNG], "pixel.png", { type: "image/png" });
+}
+
+export function onePixelGifBlob(): Blob {
+  return new Blob([ONE_PIXEL_GIF], { type: "image/gif" });
+}
+
+export function onePixelGifFile(): File {
+  return new File([ONE_PIXEL_GIF], "pixel.gif", { type: "image/gif" });
+}
+
+export function animatedGifBlob(): Blob {
+  return new Blob([ANIMATED_GIF], { type: "image/gif" });
+}
+
+export function animatedGifFile(): File {
+  return new File([ANIMATED_GIF], "animated.gif", { type: "image/gif" });
+}
+
+export function animatedWebpBlob(): Blob {
+  const buf = Buffer.alloc(44);
+  buf.write("RIFF", 0);
+  buf.writeUInt32LE(36, 4);
+  buf.write("WEBP", 8);
+  buf.write("VP8X", 12);
+  buf.writeUInt32LE(10, 16);
+  buf[20] = 0x02; // animation flag bit set
+  buf.write("ANIM", 30);
+  buf.writeUInt32LE(6, 34);
+  return new Blob([buf], { type: "image/webp" });
+}
+
+export function animatedWebpFile(): File {
+  const buf = Buffer.alloc(44);
+  buf.write("RIFF", 0);
+  buf.writeUInt32LE(36, 4);
+  buf.write("WEBP", 8);
+  buf.write("VP8X", 12);
+  buf.writeUInt32LE(10, 16);
+  buf[20] = 0x02;
+  buf.write("ANIM", 30);
+  buf.writeUInt32LE(6, 34);
+  return new File([buf], "animated.webp", { type: "image/webp" });
 }
 
 // IHDR claims 20000×20000 (400 MP), far above MAX_PIXELS; Bun rejects it from

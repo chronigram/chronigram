@@ -102,6 +102,54 @@ describe("POST /api/comments", () => {
       author: { username: author.username }
     });
   });
+
+  test("accepts image-only replies with mediaId and no body", async () => {
+    const author = await createRouteUser();
+    const postMediaId = insertOwnedMedia(author.id);
+    const post = createPost(author.id, {
+      caption: "",
+      mediaIds: [postMediaId]
+    });
+    const root = createComment(author.id, { postId: post.id, body: "root" });
+
+    const replyMediaId = insertOwnedMedia(author.id);
+    const response = await routeRequest("/api/comments", {
+      method: "POST",
+      headers: { cookie: author.cookie, "content-type": "application/json" },
+      body: JSON.stringify({
+        postId: post.id,
+        parentId: root.id,
+        mediaId: replyMediaId
+      })
+    });
+
+    expect(response.status).toBe(201);
+    const json = (await response.json()) as {
+      body: string;
+      media: { id: string } | null;
+    };
+    expect(json.body).toBe("");
+    expect(json.media?.id).toBe(replyMediaId);
+  });
+
+  test("rejects request when neither body nor mediaId is provided with 422", async () => {
+    const author = await createRouteUser();
+    const postMediaId = insertOwnedMedia(author.id);
+    const post = createPost(author.id, {
+      caption: "",
+      mediaIds: [postMediaId]
+    });
+
+    const response = await routeRequest("/api/comments", {
+      method: "POST",
+      headers: { cookie: author.cookie, "content-type": "application/json" },
+      body: JSON.stringify({
+        postId: post.id
+      })
+    });
+
+    expect(response.status).toBe(422);
+  });
 });
 
 describe("GET /api/comments", () => {

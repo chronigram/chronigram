@@ -7,7 +7,7 @@ import { ACCEPTED_IMAGE_TYPES, MAX_IMAGE_SIZE_BYTES } from "@/shared/media";
 
 import { MAX_CONCURRENT } from "./constants";
 
-export type UploadStatus = "queued" | "uploading" | "done" | "error";
+type UploadStatus = "queued" | "uploading" | "done" | "error";
 
 export interface UploadItem {
   id: string;
@@ -24,7 +24,7 @@ export interface UploadItem {
 
 export function validateImageFile(file: File): string | null {
   if (!(ACCEPTED_IMAGE_TYPES as readonly string[]).includes(file.type)) {
-    return "Unsupported image format — use a JPEG, PNG, WebP, or AVIF.";
+    return "Unsupported image format — use a JPEG, PNG, GIF, WebP, or AVIF.";
   }
   if (file.size > MAX_IMAGE_SIZE_BYTES) {
     const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
@@ -46,7 +46,7 @@ async function uploadViaApi(file: File, ownerId: string): Promise<MediaView> {
   return data;
 }
 
-export function isUploadOwnerMismatch(err: unknown): boolean {
+function isUploadOwnerMismatch(err: unknown): boolean {
   if (err == null || typeof err !== "object") return false;
   const envelope = err as {
     code?: unknown;

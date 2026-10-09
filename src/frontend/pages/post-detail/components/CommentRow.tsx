@@ -11,6 +11,8 @@ import { formatRelativeTime } from "@/frontend/lib/date";
 import { mediaUrl } from "@/frontend/lib/media";
 import { initials } from "@/frontend/lib/string";
 
+import { CommentMedia } from "./CommentMedia";
+
 export function CommentRow({
   comment,
   currentUserId,
@@ -50,6 +52,7 @@ export function CommentRow({
           )}{" "}
           {comment.body}
         </p>
+        {comment.media && <CommentMedia media={comment.media} />}
         <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
           <span>{formatRelativeTime(comment.createdAt)}</span>
           <button

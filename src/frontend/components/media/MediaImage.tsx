@@ -23,15 +23,19 @@ export function MediaImage({
   const [loaded, setLoaded] = useState(false);
   const treatment =
     fit === "contain" ? letterboxTreatment(letterbox) : COVER_TREATMENT;
-  const src = media.variants?.[variant] ?? media.path;
-  const candidates = media.variants
-    ? MEDIA_VARIANTS.flatMap(name => {
-        const path = media.variants?.[name];
-        if (!path) return [];
-        const width = variantWidthPx(media, MEDIA_VARIANT_EDGES[name]);
-        return width === null ? [] : [`${mediaUrl(path)} ${width}w`];
-      })
-    : [];
+  const isAnimated = Boolean(media.animated);
+  const src = isAnimated
+    ? media.path
+    : (media.variants?.[variant] ?? media.path);
+  const candidates =
+    !isAnimated && media.variants
+      ? MEDIA_VARIANTS.flatMap(name => {
+          const path = media.variants?.[name];
+          if (!path) return [];
+          const width = variantWidthPx(media, MEDIA_VARIANT_EDGES[name]);
+          return width === null ? [] : [`${mediaUrl(path)} ${width}w`];
+        })
+      : [];
   const srcSet = candidates.length > 0 ? candidates.join(", ") : undefined;
 
   return (
@@ -51,6 +55,8 @@ export function MediaImage({
         srcSet={srcSet}
         sizes={sizes}
         alt={alt}
+        width={media.width ?? undefined}
+        height={media.height ?? undefined}
         loading="lazy"
         decoding="async"
         ref={el => {

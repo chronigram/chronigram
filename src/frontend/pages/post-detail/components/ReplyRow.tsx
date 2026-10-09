@@ -11,6 +11,8 @@ import { formatRelativeTime } from "@/frontend/lib/date";
 import { mediaUrl } from "@/frontend/lib/media";
 import { initials } from "@/frontend/lib/string";
 
+import { CommentMedia } from "./CommentMedia";
+
 export function ReplyRow({
   reply,
   replies,
@@ -65,6 +67,7 @@ export function ReplyRow({
           )}
           {reply.body}
         </p>
+        {reply.media && <CommentMedia media={reply.media} />}
         <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
           <span>{formatRelativeTime(reply.createdAt)}</span>
           <button

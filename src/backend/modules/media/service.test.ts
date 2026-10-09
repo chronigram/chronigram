@@ -6,7 +6,10 @@ import { db } from "@/backend/lib/db";
 import { LocalStorage } from "@/backend/lib/storage/local";
 import type { Storage, StorageObject } from "@/backend/lib/storage/storage";
 import {
+  animatedGifBlob,
+  animatedWebpBlob,
   bootstrapAdminId,
+  onePixelGifBlob,
   onePixelPngBlob,
   oversizedDimensionsPngBlob
 } from "@/backend/tests/helpers";
@@ -198,5 +201,61 @@ test("media read functions return serialized views and enforce ownership", () =>
     );
   } finally {
     db.delete(media).where(eq(media.id, id)).run();
+  }
+});
+
+test("static GIF upload generates variants and placeholder with animated: false", async () => {
+  const trackingStorage = new TrackingStorage();
+  const result = await uploadMedia(
+    uploaderId,
+    { file: onePixelGifBlob(), mimeType: "image/gif" },
+    { storage: trackingStorage }
+  );
+
+  try {
+    expect(result.animated).toBe(false);
+    expect(result.variants).not.toBeNull();
+    expect(result.variants?.thumb).toBeString();
+    expect(result.variants?.small).toBeString();
+    expect(result.placeholder).toBeString();
+    expect(trackingStorage.objects.size).toBe(3); // original + thumb + small
+  } finally {
+    db.delete(media).where(eq(media.id, result.id)).run();
+  }
+});
+
+test("animated GIF upload skips variants and placeholder with animated: true", async () => {
+  const trackingStorage = new TrackingStorage();
+  const result = await uploadMedia(
+    uploaderId,
+    { file: animatedGifBlob(), mimeType: "image/gif" },
+    { storage: trackingStorage }
+  );
+
+  try {
+    expect(result.animated).toBe(true);
+    expect(result.variants).toBeNull();
+    expect(result.placeholder).toBeNull();
+    expect(trackingStorage.objects.size).toBe(1); // original only
+  } finally {
+    db.delete(media).where(eq(media.id, result.id)).run();
+  }
+});
+
+test("animated WebP upload skips variants and placeholder with animated: true without decoding errors", async () => {
+  const trackingStorage = new TrackingStorage();
+  const result = await uploadMedia(
+    uploaderId,
+    { file: animatedWebpBlob(), mimeType: "image/webp" },
+    { storage: trackingStorage }
+  );
+
+  try {
+    expect(result.animated).toBe(true);
+    expect(result.variants).toBeNull();
+    expect(result.placeholder).toBeNull();
+    expect(trackingStorage.objects.size).toBe(1); // original only
+  } finally {
+    db.delete(media).where(eq(media.id, result.id)).run();
   }
 });

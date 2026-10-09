@@ -10,7 +10,7 @@ import {
   MAX_IMAGE_SIZE_BYTES
 } from "@/backend/modules/media/constants";
 import { UploadBodySchema } from "@/backend/modules/media/model";
-import { onePixelPngFile } from "@/backend/tests/helpers";
+import { animatedGifFile, onePixelPngFile } from "@/backend/tests/helpers";
 import {
   cleanupRouteUsers,
   createRouteUser,
@@ -218,6 +218,30 @@ describe("media routes", () => {
     );
     expect(response.headers.get("content-type")).toBe("image/png");
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
+  });
+
+  test("uploading animated GIF accepts the upload end-to-end with animated: true and no variants", async () => {
+    const routeUser = await createRouteUser();
+    const form = new FormData();
+    form.set("file", animatedGifFile());
+    form.set("expectedUploaderId", routeUser.id);
+    const response = await routeRequest("/api/media", {
+      method: "POST",
+      headers: { cookie: routeUser.cookie },
+      body: form
+    });
+    expect(response.status).toBe(201);
+    const payload = (await response.json()) as {
+      animated: boolean;
+      variants: unknown;
+      placeholder: unknown;
+      path: string;
+    };
+    expect(payload.animated).toBe(true);
+    expect(payload.variants).toBeNull();
+    expect(payload.placeholder).toBeNull();
+    expect(payload.path).toMatch(/\.gif$/);
+    storedKeys.add(payload.path);
   });
 });
 

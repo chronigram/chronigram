@@ -2,6 +2,8 @@ import { cn } from "cn";
 import { Images } from "lucide-react";
 import { Link } from "react-router";
 
+import { mediaAspectRatio } from "@/frontend/lib/media";
+
 import { SIZES_BY_SHAPE } from "./constants";
 import { letterboxTreatment } from "./letterbox";
 import { MediaImage } from "./MediaImage";
@@ -16,8 +18,7 @@ export function PostCover({
   ...props
 }: PostCoverProps) {
   const cover = post.cover;
-  const ratio =
-    cover.width && cover.height ? `${cover.width} / ${cover.height}` : "1 / 1";
+  const ratio = mediaAspectRatio(cover);
   const treatment =
     shape === "natural" ? letterboxTreatment(letterbox) : undefined;
 

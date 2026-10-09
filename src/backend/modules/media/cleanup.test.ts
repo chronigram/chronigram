@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { eq, inArray, sql } from "drizzle-orm";
 
 import {
+  comments,
   media,
   mediaCleanupJobs,
   postMedia,
@@ -1082,6 +1083,47 @@ describe("Account Deletion & Media Cleanup Integration", () => {
         .where(eq(profiles.userId, userB))
         .run();
       db.delete(media).where(eq(media.id, mediaId)).run();
+    }
+  });
+
+  test("retireUnreferencedMedia returns null if referenced by a comment", () => {
+    const userA = insertTestUser(uniqueUsername());
+    trackRouteUser(userA);
+    const mediaId = insertOwnedMedia(userA);
+    const postMediaId = insertOwnedMedia(userA);
+    const postId = crypto.randomUUID();
+    const commentId = crypto.randomUUID();
+
+    db.insert(posts)
+      .values({ id: postId, authorId: userA, caption: "Post" })
+      .run();
+    db.insert(postMedia)
+      .values({ postId, mediaId: postMediaId, position: 0 })
+      .run();
+    db.insert(comments)
+      .values({
+        id: commentId,
+        postId,
+        authorId: userA,
+        body: "has media",
+        mediaId
+      })
+      .run();
+
+    try {
+      const result = db.transaction(tx => {
+        return retireUnreferencedMedia(tx, mediaId);
+      });
+      expect(result).toBeNull();
+
+      const row = db.select().from(media).where(eq(media.id, mediaId)).get();
+      expect(row).toBeDefined();
+    } finally {
+      db.delete(comments).where(eq(comments.id, commentId)).run();
+      db.delete(postMedia).where(eq(postMedia.postId, postId)).run();
+      db.delete(posts).where(eq(posts.id, postId)).run();
+      db.delete(media).where(eq(media.id, mediaId)).run();
+      db.delete(media).where(eq(media.id, postMediaId)).run();
     }
   });
 

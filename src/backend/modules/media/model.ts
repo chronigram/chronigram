@@ -12,6 +12,7 @@ import {
 const EXT_BY_MIME: Record<AcceptedImageType, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
+  "image/gif": "gif",
   "image/webp": "webp",
   "image/avif": "avif"
 };
@@ -33,6 +34,7 @@ export const MediaSchema = z.object({
   sizeBytes: z.int(),
   width: z.int().nullable(),
   height: z.int().nullable(),
+  animated: z.boolean(),
   variants: variantsSchema.nullable(),
   placeholder: z.string().nullable(),
   createdAt: z.string()

@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import path from "node:path";
 
 import {
+  comments,
   media,
   mediaCleanupJobs,
   postMedia,
@@ -163,6 +164,16 @@ export function retireUnreferencedMedia(
     .get();
 
   if (profileRef) {
+    return null;
+  }
+
+  const commentRef = tx
+    .select({ id: comments.id })
+    .from(comments)
+    .where(eq(comments.mediaId, mediaId))
+    .get();
+
+  if (commentRef) {
     return null;
   }
 

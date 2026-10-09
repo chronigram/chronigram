@@ -12,7 +12,7 @@ import {
   sql
 } from "drizzle-orm";
 
-import { comments, posts, type Comment } from "@/backend/db/schema";
+import { comments, media, posts, type Comment } from "@/backend/db/schema";
 import { decodeKeysetCursor, encodeKeysetCursor } from "@/backend/lib/cursor";
 import { db } from "@/backend/lib/db";
 import {
@@ -22,6 +22,9 @@ import {
   notFound
 } from "@/backend/lib/errors";
 import { paginated, type Paginated } from "@/backend/lib/responses";
+import { retireUnreferencedMedia } from "@/backend/modules/media/cleanup";
+import type { MediaView } from "@/backend/modules/media/model";
+import { getMediaViews } from "@/backend/modules/media/service";
 import type { ReactionSummary } from "@/backend/modules/reactions/model";
 import { reactionSummariesForComments } from "@/backend/modules/reactions/service";
 import type { UserSummary } from "@/backend/modules/users/model";
@@ -56,7 +59,8 @@ function requirePost(postId: string): void {
 function toReplyView(
   row: Comment,
   author: UserSummary,
-  reactions: ReactionSummary[] = []
+  reactions: ReactionSummary[] = [],
+  mediaView: MediaView | null = null
 ): ReplyView {
   return {
     id: row.id,
@@ -66,7 +70,8 @@ function toReplyView(
     parentId: row.parentId ?? null,
     replyToId: row.replyToId ?? null,
     author,
-    reactions
+    reactions,
+    media: row.deletedAt ? null : mediaView
   };
 }
 
@@ -74,10 +79,11 @@ function toCommentView(
   row: Comment,
   author: UserSummary,
   replyCount: number,
-  reactions: ReactionSummary[] = []
+  reactions: ReactionSummary[] = [],
+  mediaView: MediaView | null = null
 ): CommentView {
   return {
-    ...toReplyView(row, author, reactions),
+    ...toReplyView(row, author, reactions, mediaView),
     replyCount
   };
 }
@@ -87,6 +93,22 @@ export function createComment(
   body: CreateCommentBody
 ): CommentView {
   requirePost(body.postId);
+
+  if (body.mediaId) {
+    const ownedMedia = db
+      .select({ id: media.id })
+      .from(media)
+      .where(and(eq(media.id, body.mediaId), eq(media.uploaderId, authorId)))
+      .get();
+    if (!ownedMedia) {
+      throw badRequest("Invalid comment image", [
+        {
+          field: "mediaId",
+          message: "Image must be uploaded by you"
+        }
+      ]);
+    }
+  }
 
   let parentId: string | null = null;
   let replyToId: string | null = null;
@@ -117,14 +139,24 @@ export function createComment(
       authorId,
       parentId,
       replyToId,
-      body: body.body
+      mediaId: body.mediaId ?? null,
+      body: body.body?.trim() ?? ""
     })
     .returning()
     .get();
 
   const author = getUserSummaries([authorId]).get(authorId);
   if (!author) throw notFound("User not found");
-  return toCommentView(inserted, author, 0);
+  const mediaById = body.mediaId
+    ? getMediaViews([body.mediaId])
+    : new Map<string, MediaView>();
+  return toCommentView(
+    inserted,
+    author,
+    0,
+    [],
+    body.mediaId ? (mediaById.get(body.mediaId) ?? null) : null
+  );
 }
 
 export function listComments(
@@ -184,6 +216,8 @@ export function listComments(
     page.map(r => r.id),
     viewerId
   );
+  const mediaIds = page.flatMap(row => (row.mediaId ? [row.mediaId] : []));
+  const mediaById = getMediaViews(mediaIds);
 
   const items = page.flatMap(row => {
     const author = authorById.get(row.authorId);
@@ -193,7 +227,8 @@ export function listComments(
         row,
         author,
         replyCountByRoot.get(row.id) ?? 0,
-        reactionsByComment.get(row.id) ?? []
+        reactionsByComment.get(row.id) ?? [],
+        row.mediaId ? (mediaById.get(row.mediaId) ?? null) : null
       )
     ];
   });
@@ -259,10 +294,20 @@ export function listReplies(
     page.map(r => r.id),
     viewerId
   );
+  const mediaIds = page.flatMap(r => (r.mediaId ? [r.mediaId] : []));
+  const mediaById = getMediaViews(mediaIds);
+
   const items = page.flatMap(row => {
     const author = authorById.get(row.authorId);
     return author
-      ? [toReplyView(row, author, reactionsByComment.get(row.id) ?? [])]
+      ? [
+          toReplyView(
+            row,
+            author,
+            reactionsByComment.get(row.id) ?? [],
+            row.mediaId ? (mediaById.get(row.mediaId) ?? null) : null
+          )
+        ]
       : [];
   });
 
@@ -294,29 +339,40 @@ export function deleteComment(
     throw forbidden("You can only delete your own comments");
   }
 
-  if (row.parentId !== null) {
-    db.delete(comments).where(eq(comments.id, row.id)).run();
-    db.run(
-      sql`DELETE FROM comments WHERE id = ${row.parentId} AND deleted_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM comments WHERE parent_id = ${row.parentId})`
-    );
-    return { commentId };
-  }
+  db.transaction(tx => {
+    if (row.parentId !== null) {
+      tx.delete(comments).where(eq(comments.id, row.id)).run();
+      if (row.mediaId) {
+        retireUnreferencedMedia(tx, row.mediaId);
+      }
+      const deletedParentRows = tx.all<{ id: string; media_id: string | null }>(
+        sql`DELETE FROM comments WHERE id = ${row.parentId} AND deleted_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM comments WHERE parent_id = ${row.parentId}) RETURNING id, media_id`
+      );
+      if (deletedParentRows.length > 0 && deletedParentRows[0]?.media_id) {
+        retireUnreferencedMedia(tx, deletedParentRows[0].media_id);
+      }
+      return;
+    }
 
-  const replyCount =
-    db
-      .select({ value: count() })
-      .from(comments)
-      .where(eq(comments.parentId, row.id))
-      .get()?.value ?? 0;
+    const replyCount =
+      tx
+        .select({ value: count() })
+        .from(comments)
+        .where(eq(comments.parentId, row.id))
+        .get()?.value ?? 0;
 
-  if (replyCount === 0) {
-    db.delete(comments).where(eq(comments.id, row.id)).run();
-  } else if (row.deletedAt === null) {
-    db.update(comments)
-      .set({ body: "", deletedAt: new Date() })
-      .where(eq(comments.id, row.id))
-      .run();
-  }
+    if (replyCount === 0) {
+      tx.delete(comments).where(eq(comments.id, row.id)).run();
+      if (row.mediaId) {
+        retireUnreferencedMedia(tx, row.mediaId);
+      }
+    } else if (row.deletedAt === null) {
+      tx.update(comments)
+        .set({ body: "", deletedAt: new Date() })
+        .where(eq(comments.id, row.id))
+        .run();
+    }
+  });
 
   return { commentId };
 }

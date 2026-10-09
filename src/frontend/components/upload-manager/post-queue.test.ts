@@ -20,6 +20,7 @@ function media(id: string): MediaView {
     sizeBytes: 3,
     width: 1,
     height: 1,
+    animated: false,
     variants: null,
     placeholder: null,
     createdAt: new Date().toISOString()

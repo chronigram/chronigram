@@ -1,6 +1,17 @@
-import { and, asc, count, desc, eq, inArray, lt, or } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  lt,
+  or
+} from "drizzle-orm";
 
 import {
+  comments,
   media,
   postMedia,
   posts,
@@ -298,16 +309,27 @@ export function deletePost(actorId: string, postId: string): DeletePostResult {
     throw forbidden("You can only delete your own posts");
   }
 
-  const mediaIds = db
-    .select({ mediaId: postMedia.mediaId })
-    .from(postMedia)
-    .where(eq(postMedia.postId, postId))
-    .all()
-    .map(row => row.mediaId);
-
   db.transaction(tx => {
+    const postMediaIds = tx
+      .select({ mediaId: postMedia.mediaId })
+      .from(postMedia)
+      .where(eq(postMedia.postId, postId))
+      .all()
+      .map(row => row.mediaId);
+
+    const commentMediaIds = tx
+      .select({ mediaId: comments.mediaId })
+      .from(comments)
+      .where(and(eq(comments.postId, postId), isNotNull(comments.mediaId)))
+      .all()
+      .flatMap(row => (row.mediaId ? [row.mediaId] : []));
+
     tx.delete(posts).where(eq(posts.id, postId)).run();
-    for (const mediaId of mediaIds) {
+
+    for (const mediaId of postMediaIds) {
+      retireUnreferencedMedia(tx, mediaId);
+    }
+    for (const mediaId of commentMediaIds) {
       retireUnreferencedMedia(tx, mediaId);
     }
   });
