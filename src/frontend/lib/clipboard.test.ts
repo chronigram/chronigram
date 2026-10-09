@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 
-import { copyToClipboard } from "./clipboard";
+import { copyToClipboard, extractPastedImage } from "./clipboard";
 
 const originalWindow = globalThis.window;
 const originalDocument = globalThis.document;
@@ -131,4 +131,114 @@ test("returns false if document.execCommand fails or throws", async () => {
 
   const result = await copyToClipboard("fail-text");
   expect(result).toBe(false);
+});
+
+test("extractPastedImage returns null when clipboardData or items is missing or empty", () => {
+  expect(extractPastedImage(null)).toBeNull();
+  expect(extractPastedImage({})).toBeNull();
+  expect(extractPastedImage({ items: { length: 0 } })).toBeNull();
+});
+
+test("extractPastedImage returns the file from an image item and picks the first match", () => {
+  const file1 = new File(["bytes1"], "screenshot.png", { type: "image/png" });
+  const file2 = new File(["bytes2"], "photo.jpg", { type: "image/jpeg" });
+
+  const result = extractPastedImage({
+    items: [
+      {
+        kind: "file",
+        type: "image/png",
+        getAsFile: () => file1
+      },
+      {
+        kind: "file",
+        type: "image/jpeg",
+        getAsFile: () => file2
+      }
+    ]
+  });
+
+  expect(result).toBe(file1);
+});
+
+test("extractPastedImage skips kind: 'string' and non-image files", () => {
+  const imageFile = new File(["image"], "pic.png", { type: "image/png" });
+  const pdfFile = new File(["pdf"], "doc.pdf", { type: "application/pdf" });
+
+  const result = extractPastedImage({
+    items: [
+      {
+        kind: "string",
+        type: "text/plain",
+        getAsFile: () => null
+      },
+      {
+        kind: "string",
+        type: "image/png",
+        getAsFile: () => imageFile
+      },
+      {
+        kind: "file",
+        type: "application/pdf",
+        getAsFile: () => pdfFile
+      },
+      {
+        kind: "file",
+        type: "image/png",
+        getAsFile: () => imageFile
+      }
+    ]
+  });
+
+  expect(result).toBe(imageFile);
+});
+
+test("extractPastedImage skips items where getAsFile returns null and continues scanning", () => {
+  const imageFile = new File(["image"], "pic.webp", { type: "image/webp" });
+
+  const result = extractPastedImage({
+    items: [
+      {
+        kind: "file",
+        type: "image/png",
+        getAsFile: () => null
+      },
+      {
+        kind: "file",
+        type: "image/webp",
+        getAsFile: () => imageFile
+      }
+    ]
+  });
+
+  expect(result).toBe(imageFile);
+});
+
+test("extractPastedImage returns null if all image getAsFile calls return null", () => {
+  const result = extractPastedImage({
+    items: [
+      {
+        kind: "file",
+        type: "image/png",
+        getAsFile: () => null
+      }
+    ]
+  });
+
+  expect(result).toBeNull();
+});
+
+test("extractPastedImage supports non-array array-like items object", () => {
+  const file = new File(["bytes"], "pasted.png", { type: "image/png" });
+  const arrayLikeItems = {
+    length: 1,
+    0: {
+      kind: "file",
+      type: "image/png",
+      getAsFile: () => file
+    }
+  };
+
+  const result = extractPastedImage({ items: arrayLikeItems });
+  expect(result).toBe(file);
 });

@@ -35,6 +35,7 @@ export function CommentComposer({
     fileInputRef,
     textareaRef,
     handleFileSelect,
+    handlePaste,
     clearAttachment,
     submit,
     isPostError
@@ -119,6 +120,7 @@ export function CommentComposer({
           ref={textareaRef}
           value={body}
           onChange={event => setBody(event.target.value)}
+          onPaste={handlePaste}
           maxLength={MAX_COMMENT_LENGTH}
           placeholder={
             replyTarget

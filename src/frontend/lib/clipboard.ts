@@ -1,3 +1,13 @@
+type ClipboardItemLike = {
+  kind: string;
+  type: string;
+  getAsFile(): File | null;
+};
+
+type ClipboardDataLike = {
+  items?: { length: number; [index: number]: ClipboardItemLike };
+};
+
 function copyWithExecCommand(text: string): boolean {
   if (typeof document === "undefined" || !document.body) {
     return false;
@@ -40,4 +50,19 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   }
 
   return copyWithExecCommand(text);
+}
+
+export function extractPastedImage(
+  clipboardData: ClipboardDataLike | null
+): File | null {
+  const items = clipboardData?.items;
+  if (!items) return null;
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    if (item && item.kind === "file" && item.type.startsWith("image/")) {
+      const file = item.getAsFile();
+      if (file) return file;
+    }
+  }
+  return null;
 }

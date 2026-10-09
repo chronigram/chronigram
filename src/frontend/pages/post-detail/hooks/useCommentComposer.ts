@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { ClipboardEvent } from "react";
 
 import type { CommentView } from "@/backend/modules/comments/model";
 import { useSession } from "@/frontend/api/auth";
@@ -6,6 +7,7 @@ import { useCreateComment } from "@/frontend/api/comments/mutation/useCreateComm
 import { useUploadMedia } from "@/frontend/api/media/mutation/useUploadMedia";
 import { validateImageFile } from "@/frontend/components/upload-manager/manager";
 import { apiErrorMessage } from "@/frontend/lib/api-error";
+import { extractPastedImage } from "@/frontend/lib/clipboard";
 
 import type { ReplyTarget } from "../components/CommentComposer";
 
@@ -121,6 +123,17 @@ export function useCommentComposer({
     );
   }
 
+  function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const file = extractPastedImage(event.clipboardData);
+    if (!file) return;
+    event.preventDefault();
+    if (attachment || isUploading) {
+      setUploadError("Remove the attached image first");
+      return;
+    }
+    handleFileSelect(file);
+  }
+
   function submit() {
     if (!canSubmit) return;
 
@@ -152,6 +165,7 @@ export function useCommentComposer({
     fileInputRef,
     textareaRef,
     handleFileSelect,
+    handlePaste,
     clearAttachment,
     submit,
     isPostError: createCommentMutation.isError
