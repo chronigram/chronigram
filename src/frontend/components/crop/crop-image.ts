@@ -23,6 +23,16 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+export async function loadImageSize(
+  url: string
+): Promise<{ width: number; height: number }> {
+  const img = await loadImage(url);
+  return {
+    width: img.naturalWidth || img.width,
+    height: img.naturalHeight || img.height
+  };
+}
+
 let cachedWebpSupport: boolean | null = null;
 
 function supportsWebpEncode(): boolean {

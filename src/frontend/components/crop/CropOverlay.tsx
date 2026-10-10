@@ -6,6 +6,11 @@ import { Loader2, X, ZoomIn } from "lucide-react";
 import "react-easy-crop/react-easy-crop.css";
 import Cropper, { type Area, type Point } from "react-easy-crop";
 
+import {
+  aspectForMode,
+  type AspectRatioMode,
+  RATIO_OPTIONS
+} from "@/frontend/components/crop/constants";
 import { getCroppedFile } from "@/frontend/components/crop/crop-image";
 import { Button } from "@/frontend/components/ui/button";
 import { Slider } from "@/frontend/components/ui/slider";
@@ -14,45 +19,61 @@ type CropSource =
   | { kind: "file"; file: File }
   | { kind: "url"; url: string; name: string };
 
-type CropOverlayProps = {
+export type CropCommit = {
+  mode: AspectRatioMode;
+  zoom: number;
+  croppedAreaPixels: Area;
+  mediaSize: { width: number; height: number };
+};
+
+type BaseProps = {
   source: CropSource;
   position?: { index: number; total: number };
   isLast?: boolean;
   headerLabel?: string;
   applyLabel?: string;
   lockAspect?: number;
-  onApply: (file: File) => void | Promise<void>;
+  initialCrop?: { mode: AspectRatioMode; croppedAreaPixels: Area };
   onCancel: () => void;
 };
 
-type AspectRatioMode = "original" | "1:1" | "4:5" | "16:9";
+type CropOverlayProps = BaseProps &
+  (
+    | {
+        applyAs?: "file";
+        onApply: (file: File) => void | Promise<void>;
+      }
+    | {
+        applyAs: "crop";
+        onApply: (commit: CropCommit) => void | Promise<void>;
+      }
+  );
 
-const RATIO_OPTIONS: { label: string; mode: AspectRatioMode }[] = [
-  { label: "Original", mode: "original" },
-  { label: "1:1", mode: "1:1" },
-  { label: "4:5", mode: "4:5" },
-  { label: "16:9", mode: "16:9" }
-];
+export function CropOverlay(props: CropOverlayProps) {
+  const {
+    source,
+    position,
+    isLast = true,
+    headerLabel,
+    applyLabel,
+    lockAspect,
+    initialCrop,
+    onCancel
+  } = props;
 
-export function CropOverlay({
-  source,
-  position,
-  isLast = true,
-  headerLabel,
-  applyLabel,
-  lockAspect,
-  onApply,
-  onCancel
-}: CropOverlayProps) {
   const [imageUrl, setImageUrl] = useState<string>("");
   const [crop, setCrop] = useState<Point>({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
-  const [aspectMode, setAspectMode] = useState<AspectRatioMode>("original");
+  const [aspectMode, setAspectMode] = useState<AspectRatioMode>(
+    initialCrop?.mode ?? "original"
+  );
   const [loadedMediaSize, setLoadedMediaSize] = useState<{
     width: number;
     height: number;
   } | null>(null);
-  const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null);
+  const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(
+    initialCrop?.croppedAreaPixels ?? null
+  );
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -93,39 +114,43 @@ export function CropOverlay({
 
   let aspect = lockAspect ?? 1;
   if (lockAspect === undefined) {
-    if (aspectMode === "original") {
-      aspect = loadedMediaSize
-        ? loadedMediaSize.width / loadedMediaSize.height
-        : 1;
-    } else if (aspectMode === "1:1") {
-      aspect = 1;
-    } else if (aspectMode === "4:5") {
-      aspect = 4 / 5;
-    } else if (aspectMode === "16:9") {
-      aspect = 16 / 9;
-    }
+    aspect = aspectForMode(aspectMode, loadedMediaSize);
   }
 
   const resolvedApplyLabel =
     applyLabel ?? (position ? (isLast ? "Done" : "Next") : "Done");
 
   async function handleApply() {
-    if (!imageUrl || !croppedAreaPixels || isProcessing) {
+    if (!imageUrl || !croppedAreaPixels || !loadedMediaSize || isProcessing) {
       return;
     }
     setIsProcessing(true);
     setErrorMessage(null);
     try {
-      const croppedFile = await getCroppedFile(
-        imageUrl,
-        croppedAreaPixels,
-        sourceName
-      );
-      await onApply(croppedFile);
+      if (props.applyAs === "crop") {
+        await props.onApply({
+          mode: aspectMode,
+          zoom,
+          croppedAreaPixels,
+          mediaSize: loadedMediaSize
+        });
+      } else {
+        const croppedFile = await getCroppedFile(
+          imageUrl,
+          croppedAreaPixels,
+          sourceName
+        );
+        await props.onApply(croppedFile);
+      }
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Failed to crop image";
+        err instanceof Error
+          ? err.message
+          : props.applyAs === "crop"
+            ? "Failed to apply crop"
+            : "Failed to crop image";
       setErrorMessage(message);
+    } finally {
       setIsProcessing(false);
     }
   }
@@ -163,7 +188,7 @@ export function CropOverlay({
           type="button"
           size="sm"
           onClick={handleApply}
-          disabled={isProcessing || !croppedAreaPixels}
+          disabled={isProcessing || !croppedAreaPixels || !loadedMediaSize}
           className="bg-white font-medium text-black hover:bg-white/90"
         >
           {isProcessing ? (
@@ -189,6 +214,7 @@ export function CropOverlay({
             maxZoom={3}
             restrictPosition={true}
             showGrid={true}
+            initialCroppedAreaPixels={initialCrop?.croppedAreaPixels}
             onCropChange={setCrop}
             onZoomChange={setZoom}
             onCropComplete={(_, areaPixels) => setCroppedAreaPixels(areaPixels)}

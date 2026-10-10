@@ -1,54 +1,116 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 
+import type { Area, Point } from "react-easy-crop";
 import { useNavigate } from "react-router";
 
 import { useSession } from "@/frontend/api/auth";
 import { useUser } from "@/frontend/api/users/query/useUser";
+import type { AspectRatioMode } from "@/frontend/components/crop/constants";
+import {
+  getCroppedFile,
+  loadImageSize
+} from "@/frontend/components/crop/crop-image";
+import type { CropCommit } from "@/frontend/components/crop/CropOverlay";
 import { validateImageFile } from "@/frontend/components/upload-manager/manager";
 import { postQueue } from "@/frontend/components/upload-manager/post-queue";
-import { MAX_MEDIA_PER_POST, POST_MEDIA_MESSAGE } from "@/shared/posts";
+import { MAX_PIXELS } from "@/shared/media";
+import { MAX_MEDIA_PER_POST } from "@/shared/posts";
+
+export type CropState = {
+  mode: AspectRatioMode;
+  zoom: number;
+  crop: Point;
+  croppedAreaPixels: Area | null;
+  mediaSize: { width: number; height: number } | null;
+  interacted?: boolean;
+};
 
 export type SelectedImage = {
   id: string;
-  file: File;
   originalFile: File;
   previewUrl: string;
+  crop: CropState;
 };
 
-type PendingCrop = {
-  id: string;
-  file: File;
-};
-
-type ActiveCrop = {
-  keyId: string;
-  file: File;
-  position: { index: number; total: number };
-  isLast: boolean;
-};
-
-export type RejectedFile = {
+type RejectedFile = {
   name: string;
   reason: string;
 };
+
+export function isFullFrame(
+  area: Area,
+  mediaSize: { width: number; height: number } | null
+): boolean {
+  if (!mediaSize || mediaSize.width <= 0 || mediaSize.height <= 0) {
+    return false;
+  }
+  const eps = 2;
+  return (
+    Math.abs(area.x) <= eps &&
+    Math.abs(area.y) <= eps &&
+    Math.abs(area.width - mediaSize.width) <= eps &&
+    Math.abs(area.height - mediaSize.height) <= eps
+  );
+}
+
+export function isPristine(crop: CropState): boolean {
+  if (crop.mode !== "original" || crop.zoom > 1.01) {
+    return false;
+  }
+  if (crop.croppedAreaPixels === null) {
+    return true;
+  }
+  return isFullFrame(crop.croppedAreaPixels, crop.mediaSize);
+}
+
+export function shouldShowReset(crop: CropState): boolean {
+  return !isPristine(crop);
+}
+
+type FilterSelectedFilesResult = {
+  accepted: File[];
+  rejected: RejectedFile[];
+};
+
+export function filterSelectedFiles(
+  incomingFiles: File[],
+  currentCount: number,
+  maxMedia: number = MAX_MEDIA_PER_POST
+): FilterSelectedFilesResult {
+  const rejected: RejectedFile[] = [];
+  const accepted: File[] = [];
+  for (const file of incomingFiles) {
+    if (currentCount + accepted.length >= maxMedia) {
+      break;
+    }
+    const reason = validateImageFile(file);
+    if (reason) {
+      rejected.push({ name: file.name, reason });
+      continue;
+    }
+    accepted.push(file);
+  }
+  return { accepted, rejected };
+}
 
 export function useCreatePostDraft() {
   const navigate = useNavigate();
   const { data: session } = useSession();
   const { data: user } = useUser();
   const inputRef = useRef<HTMLInputElement>(null);
+
   const [images, setImages] = useState<SelectedImage[]>([]);
-  const [cropQueue, setCropQueue] = useState<PendingCrop[]>([]);
-  const [cropBatchTotal, setCropBatchTotal] = useState(0);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [rejections, setRejections] = useState<RejectedFile[]>([]);
+  const [selectedIndex, setSelectedIndex] = useState(0);
   const [caption, setCaption] = useState("");
+  const [rejections, setRejections] = useState<RejectedFile[]>([]);
+  const [hasInteracted, setHasInteracted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [seedVersion, setSeedVersion] = useState(0);
 
   const imagesRef = useRef(images);
   imagesRef.current = images;
-
-  const cropQueueRef = useRef(cropQueue);
-  cropQueueRef.current = cropQueue;
 
   useEffect(
     () => () => {
@@ -60,178 +122,353 @@ export function useCreatePostDraft() {
   );
 
   function openFilePicker() {
+    if (isSubmitting) return;
     inputRef.current?.click();
   }
 
   function handleSelect(event: ChangeEvent<HTMLInputElement>) {
+    if (isSubmitting) return;
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
 
-    const rejected: RejectedFile[] = [];
-    const accepted: PendingCrop[] = [];
-    for (const file of files) {
-      const reason = validateImageFile(file);
-      if (reason) {
-        rejected.push({ name: file.name, reason });
-        continue;
-      }
-      if (
-        imagesRef.current.length +
-          cropQueueRef.current.length +
-          accepted.length >=
-        MAX_MEDIA_PER_POST
-      ) {
-        rejected.push({ name: file.name, reason: POST_MEDIA_MESSAGE });
-        continue;
-      }
-      accepted.push({
-        id: crypto.randomUUID(),
-        file
-      });
-    }
+    const { accepted, rejected } = filterSelectedFiles(
+      files,
+      imagesRef.current.length
+    );
 
     setRejections(rejected);
     if (accepted.length > 0) {
-      setCropBatchTotal(current =>
-        cropQueueRef.current.length === 0
-          ? accepted.length
-          : current + accepted.length
-      );
-      setCropQueue(current => [...current, ...accepted]);
-    }
-  }
-
-  function applyCrop(file: File) {
-    if (editingId) {
-      const target = images.find(img => img.id === editingId);
-      if (target) {
-        URL.revokeObjectURL(target.previewUrl);
-      }
-      const previewUrl = URL.createObjectURL(file);
-      setImages(current =>
-        current.map(img =>
-          img.id === editingId
-            ? {
-                ...img,
-                file,
-                previewUrl
-              }
-            : img
-        )
-      );
-      setEditingId(null);
-      return;
-    }
-
-    const currentQueue = cropQueueRef.current;
-    const pending = currentQueue[0];
-    if (pending) {
-      const newImage: SelectedImage = {
-        id: pending.id,
-        file,
-        originalFile: pending.file,
-        previewUrl: URL.createObjectURL(file)
-      };
-      setImages(current => [...current, newImage]);
-      setCropQueue(current => {
-        const nextQueue = current.slice(1);
-        if (nextQueue.length === 0) {
-          setCropBatchTotal(0);
+      const newImages: SelectedImage[] = accepted.map(file => ({
+        id: crypto.randomUUID(),
+        originalFile: file,
+        previewUrl: URL.createObjectURL(file),
+        crop: {
+          mode: "original",
+          zoom: 1,
+          crop: { x: 0, y: 0 },
+          croppedAreaPixels: null,
+          mediaSize: null,
+          interacted: false
         }
-        return nextQueue;
+      }));
+      const nextIndex = imagesRef.current.length;
+      setImages(current => [...current, ...newImages]);
+      setSelectedIndex(nextIndex);
+
+      newImages.forEach(img => {
+        loadImageSize(img.previewUrl)
+          .then(dims => {
+            setImages(current =>
+              current.map(item =>
+                item.id === img.id && item.crop.mediaSize === null
+                  ? { ...item, crop: { ...item.crop, mediaSize: dims } }
+                  : item
+              )
+            );
+          })
+          .catch(() => {});
       });
     }
   }
 
-  function cancelCrop() {
-    if (editingId) {
-      setEditingId(null);
-    } else {
-      setCropQueue([]);
-      setCropBatchTotal(0);
-    }
+  function selectImage(index: number) {
+    if (isSubmitting) return;
+    setSelectedIndex(Math.max(0, Math.min(index, images.length - 1)));
   }
 
-  function recrop(id: string) {
-    if (cropQueue.length > 0) {
-      return;
-    }
-    setEditingId(id);
+  function setSelectedAspectMode(mode: AspectRatioMode) {
+    if (isSubmitting) return;
+    setImages(current =>
+      current.map((img, i) =>
+        i === selectedIndex
+          ? {
+              ...img,
+              crop: {
+                ...img.crop,
+                mode,
+                crop: { x: 0, y: 0 },
+                interacted: true
+              }
+            }
+          : img
+      )
+    );
+    setHasInteracted(true);
+  }
+
+  function setSelectedZoom(zoom: number) {
+    if (isSubmitting) return;
+    setImages(current =>
+      current.map((img, i) =>
+        i === selectedIndex
+          ? {
+              ...img,
+              crop: {
+                ...img.crop,
+                zoom,
+                interacted: true
+              }
+            }
+          : img
+      )
+    );
+    setHasInteracted(true);
+  }
+
+  function onCropChange(crop: Point) {
+    if (isSubmitting) return;
+    setImages(current =>
+      current.map((img, i) =>
+        i === selectedIndex
+          ? {
+              ...img,
+              crop: {
+                ...img.crop,
+                crop
+              }
+            }
+          : img
+      )
+    );
+  }
+
+  function onCropComplete(areaPixels: Area) {
+    if (isSubmitting) return;
+    setImages(current =>
+      current.map((img, i) => {
+        if (i !== selectedIndex) return img;
+        if (!img.crop.interacted) return img;
+        return {
+          ...img,
+          crop: {
+            ...img.crop,
+            croppedAreaPixels: areaPixels
+          }
+        };
+      })
+    );
+  }
+
+  function onMediaLoaded(mediaSize: { width: number; height: number }) {
+    if (isSubmitting) return;
+    setImages(current =>
+      current.map((img, i) =>
+        i === selectedIndex
+          ? {
+              ...img,
+              crop: {
+                ...img.crop,
+                mediaSize
+              }
+            }
+          : img
+      )
+    );
+  }
+
+  function markInteracted() {
+    if (isSubmitting) return;
+    setHasInteracted(true);
+    setImages(current =>
+      current.map((img, i) =>
+        i === selectedIndex && !img.crop.interacted
+          ? {
+              ...img,
+              crop: {
+                ...img.crop,
+                interacted: true
+              }
+            }
+          : img
+      )
+    );
   }
 
   function removeImage(id: string) {
-    if (editingId === id) {
-      setEditingId(null);
-    }
+    if (isSubmitting) return;
     const target = images.find(image => image.id === id);
     if (target) {
       URL.revokeObjectURL(target.previewUrl);
     }
-    setImages(current => current.filter(image => image.id !== id));
+    const removeIndex = images.findIndex(image => image.id === id);
+    const nextImages = images.filter(image => image.id !== id);
+    setImages(nextImages);
+
+    if (nextImages.length === 0) {
+      setSelectedIndex(0);
+    } else if (removeIndex < selectedIndex) {
+      setSelectedIndex(selectedIndex - 1);
+    } else if (selectedIndex >= nextImages.length) {
+      setSelectedIndex(nextImages.length - 1);
+    }
   }
 
   function clearAll() {
+    if (isSubmitting) return;
     for (const image of images) {
       URL.revokeObjectURL(image.previewUrl);
     }
     setImages([]);
-    setCropQueue([]);
-    setCropBatchTotal(0);
-    setEditingId(null);
-    setRejections([]);
+    setSelectedIndex(0);
     setCaption("");
+    setRejections([]);
+    setSubmitError(null);
+    setHasInteracted(false);
+    setEditorOpen(false);
   }
 
-  function submit() {
-    if (!session || images.length === 0) {
+  function openEditor() {
+    if (isSubmitting) return;
+    setEditorOpen(true);
+  }
+
+  function closeEditor() {
+    setEditorOpen(false);
+  }
+
+  function applyEditorCrop(commit: CropCommit) {
+    if (isSubmitting) return;
+    setImages(current =>
+      current.map((img, i) =>
+        i === selectedIndex
+          ? {
+              ...img,
+              crop: {
+                mode: commit.mode,
+                zoom: commit.zoom,
+                crop: { x: 0, y: 0 },
+                croppedAreaPixels: commit.croppedAreaPixels,
+                mediaSize: commit.mediaSize,
+                interacted: true
+              }
+            }
+          : img
+      )
+    );
+    setSeedVersion(v => v + 1);
+    setEditorOpen(false);
+    setHasInteracted(true);
+  }
+
+  function resetSelectedCrop() {
+    if (isSubmitting) return;
+    setImages(current =>
+      current.map((img, i) =>
+        i === selectedIndex
+          ? {
+              ...img,
+              crop: {
+                mode: "original",
+                zoom: 1,
+                crop: { x: 0, y: 0 },
+                croppedAreaPixels: null,
+                mediaSize: img.crop.mediaSize,
+                interacted: false
+              }
+            }
+          : img
+      )
+    );
+    setSeedVersion(v => v + 1);
+  }
+
+  async function submit() {
+    if (!session || images.length === 0 || isSubmitting) {
       return;
     }
-    postQueue.submitPost(
-      session.user.id,
-      caption,
-      images.map(image => image.file)
-    );
-    navigate(user?.username ? `/u/${user.username}` : "/");
+    setIsSubmitting(true);
+    setSubmitError(null);
+
+    try {
+      const filesToUpload: File[] = [];
+      for (const image of images) {
+        let mediaSize = image.crop.mediaSize;
+        if (!mediaSize) {
+          mediaSize = await loadImageSize(image.previewUrl);
+        }
+
+        const effectiveCrop: CropState = image.crop.mediaSize
+          ? image.crop
+          : { ...image.crop, mediaSize };
+        const pristine = isPristine(effectiveCrop);
+        const isOversized = mediaSize.width * mediaSize.height > MAX_PIXELS;
+
+        if (pristine && !isOversized) {
+          filesToUpload.push(image.originalFile);
+        } else if (pristine && isOversized) {
+          const fullFrameArea: Area = {
+            x: 0,
+            y: 0,
+            width: mediaSize.width,
+            height: mediaSize.height
+          };
+          const cropped = await getCroppedFile(
+            image.previewUrl,
+            fullFrameArea,
+            image.originalFile.name
+          );
+          filesToUpload.push(cropped);
+        } else {
+          const cropArea: Area = image.crop.croppedAreaPixels ?? {
+            x: 0,
+            y: 0,
+            width: mediaSize.width,
+            height: mediaSize.height
+          };
+          const cropped = await getCroppedFile(
+            image.previewUrl,
+            cropArea,
+            image.originalFile.name
+          );
+          filesToUpload.push(cropped);
+        }
+      }
+
+      postQueue.submitPost(session.user.id, caption, filesToUpload);
+      navigate(user?.username ? `/u/${user.username}` : "/");
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Failed to process image";
+      setSubmitError(message);
+      setIsSubmitting(false);
+    }
   }
 
-  const editingImage = images.find(img => img.id === editingId) ?? null;
-  const firstPending = cropQueue[0];
+  function updateCaption(value: string) {
+    if (isSubmitting) return;
+    setCaption(value);
+  }
 
-  const activeCrop: ActiveCrop | null = editingImage
-    ? {
-        keyId: `edit-${editingImage.id}`,
-        file: editingImage.originalFile,
-        position: { index: 1, total: 1 },
-        isLast: true
-      }
-    : firstPending
-      ? {
-          keyId: firstPending.id,
-          file: firstPending.file,
-          position: {
-            index: Math.max(1, cropBatchTotal - cropQueue.length + 1),
-            total: Math.max(1, cropBatchTotal)
-          },
-          isLast: cropQueue.length === 1
-        }
-      : null;
+  const selectedImage = images[selectedIndex] ?? null;
 
   return {
     images,
-    cropQueue,
-    editingImage,
-    activeCrop,
-    rejections,
+    selectedIndex,
+    selectedImage,
     caption,
-    setCaption,
+    setCaption: updateCaption,
+    rejections,
+    hasInteracted,
+    isSubmitting,
+    submitError,
+    editorOpen,
+    seedVersion,
     inputRef,
     openFilePicker,
     handleSelect,
-    applyCrop,
-    cancelCrop,
-    recrop,
+    selectImage,
+    setSelectedAspectMode,
+    setSelectedZoom,
+    onCropChange,
+    onCropComplete,
+    onMediaLoaded,
+    markInteracted,
     removeImage,
     clearAll,
+    openEditor,
+    closeEditor,
+    applyEditorCrop,
+    resetSelectedCrop,
     submit
   };
 }

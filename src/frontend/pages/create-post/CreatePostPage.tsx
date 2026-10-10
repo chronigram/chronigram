@@ -1,4 +1,4 @@
-import { CircleAlert, ImagePlus, Plus, X } from "lucide-react";
+import { CircleAlert, ImagePlus, Loader2 } from "lucide-react";
 
 import { CropOverlay } from "@/frontend/components/crop/CropOverlay";
 import { PageLayout } from "@/frontend/components/layout/PageLayout";
@@ -10,118 +10,126 @@ import {
   CardTitle
 } from "@/frontend/components/ui/card";
 import { Input } from "@/frontend/components/ui/input";
-import { Textarea } from "@/frontend/components/ui/textarea";
+import { CaptionComposer } from "@/frontend/pages/create-post/components/CaptionComposer";
+import { CropFrame } from "@/frontend/pages/create-post/components/CropFrame";
+import { PhotoStrip } from "@/frontend/pages/create-post/components/PhotoStrip";
 import { useCreatePostDraft } from "@/frontend/pages/create-post/hooks/useCreatePostDraft";
 import { ACCEPTED_IMAGE_TYPES_ACCEPT } from "@/shared/media";
-import { MAX_CAPTION_LENGTH, MAX_MEDIA_PER_POST } from "@/shared/posts";
 
 export function CreatePostPage() {
   const {
     images,
-    activeCrop,
-    rejections,
+    selectedIndex,
+    selectedImage,
     caption,
     setCaption,
+    rejections,
+    hasInteracted,
+    isSubmitting,
+    submitError,
+    editorOpen,
+    seedVersion,
     inputRef,
     openFilePicker,
     handleSelect,
-    applyCrop,
-    cancelCrop,
-    recrop,
+    selectImage,
+    setSelectedAspectMode,
+    setSelectedZoom,
+    onCropChange,
+    onCropComplete,
+    onMediaLoaded,
+    markInteracted,
     removeImage,
     clearAll,
+    openEditor,
+    closeEditor,
+    applyEditorCrop,
+    resetSelectedCrop,
     submit
   } = useCreatePostDraft();
 
   return (
     <PageLayout>
-      {activeCrop && (
+      {editorOpen && selectedImage && (
         <CropOverlay
-          key={activeCrop.keyId}
-          source={{ kind: "file", file: activeCrop.file }}
-          position={activeCrop.position}
-          isLast={activeCrop.isLast}
-          onApply={applyCrop}
-          onCancel={cancelCrop}
+          key={selectedImage.id}
+          source={{ kind: "file", file: selectedImage.originalFile }}
+          initialCrop={
+            selectedImage.crop.croppedAreaPixels
+              ? {
+                  mode: selectedImage.crop.mode,
+                  croppedAreaPixels: selectedImage.crop.croppedAreaPixels
+                }
+              : undefined
+          }
+          applyAs="crop"
+          onApply={applyEditorCrop}
+          onCancel={closeEditor}
+          headerLabel="Edit crop"
+          applyLabel="Done"
         />
       )}
 
-      <Card className="w-full">
+      <Card className="w-full overflow-hidden">
         <CardHeader>
           <CardTitle>New post</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <Input
-            ref={inputRef}
-            type="file"
-            multiple
-            accept={ACCEPTED_IMAGE_TYPES_ACCEPT}
-            className="hidden"
-            onChange={handleSelect}
-          />
+          <fieldset
+            disabled={isSubmitting}
+            className="m-0 min-w-0 border-0 p-0 flex flex-col gap-4 disabled:pointer-events-none disabled:opacity-60"
+          >
+            <Input
+              ref={inputRef}
+              type="file"
+              multiple
+              accept={ACCEPTED_IMAGE_TYPES_ACCEPT}
+              className="hidden"
+              onChange={handleSelect}
+            />
 
-          {images.length > 0 ? (
-            <div className="grid grid-cols-3 gap-2">
-              {images.map(image => (
-                <div key={image.id} className="group relative">
-                  <button
-                    type="button"
-                    onClick={() => recrop(image.id)}
-                    aria-label={`Crop ${image.file.name}`}
-                    className="block aspect-square w-full cursor-pointer overflow-hidden rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
-                  >
-                    <img
-                      src={image.previewUrl}
-                      alt={image.file.name}
-                      className="size-full object-cover transition-transform group-hover:scale-105"
+            {images.length > 0 ? (
+              <div className="flex flex-col gap-4">
+                {selectedImage && (
+                  <div className="-mx-6">
+                    <CropFrame
+                      image={selectedImage}
+                      index={selectedIndex}
+                      total={images.length}
+                      hasInteracted={hasInteracted}
+                      seedVersion={seedVersion}
+                      onCropChange={onCropChange}
+                      onZoomChange={setSelectedZoom}
+                      onAspectChange={setSelectedAspectMode}
+                      onCropComplete={onCropComplete}
+                      onMediaLoaded={onMediaLoaded}
+                      markInteracted={markInteracted}
+                      resetSelectedCrop={resetSelectedCrop}
+                      openEditor={openEditor}
                     />
-                  </button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="icon-sm"
-                    aria-label={`Remove ${image.file.name}`}
-                    className="absolute top-1 right-1 size-7 rounded-full opacity-90"
-                    onClick={event => {
-                      event.stopPropagation();
-                      removeImage(image.id);
-                    }}
-                  >
-                    <X aria-hidden="true" className="size-3.5" />
-                  </Button>
-                </div>
-              ))}
-              {images.length < MAX_MEDIA_PER_POST && (
-                <button
-                  type="button"
-                  onClick={openFilePicker}
-                  className="grid aspect-square w-full place-items-center rounded-lg border border-dashed text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-                >
-                  <Plus aria-hidden="true" className="size-6" />
-                  <span className="sr-only">Add more photos</span>
-                </button>
-              )}
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={openFilePicker}
-              className="flex aspect-video w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-            >
-              <ImagePlus aria-hidden="true" className="size-8" />
-              <span className="text-sm font-medium">Add photos</span>
-            </button>
-          )}
+                  </div>
+                )}
+                <PhotoStrip
+                  images={images}
+                  selectedIndex={selectedIndex}
+                  onSelect={selectImage}
+                  onRemove={removeImage}
+                  onAdd={openFilePicker}
+                />
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={openFilePicker}
+                className="flex aspect-video w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+              >
+                <ImagePlus aria-hidden="true" className="size-8" />
+                <span className="text-sm font-medium">Add photos</span>
+              </button>
+            )}
 
-          <Textarea
-            value={caption}
-            onChange={event => setCaption(event.target.value)}
-            placeholder="Write a caption…"
-            maxLength={MAX_CAPTION_LENGTH}
-            rows={3}
-            aria-label="Caption (optional)"
-            className="resize-none"
-          />
+            <CaptionComposer value={caption} onChange={setCaption} />
+          </fieldset>
 
           {rejections.length > 0 && (
             <ul className="flex flex-col gap-2">
@@ -143,21 +151,38 @@ export function CreatePostPage() {
             </ul>
           )}
 
+          {submitError && (
+            <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-2.5 text-sm text-destructive">
+              <CircleAlert
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0 text-destructive"
+              />
+              <div className="min-w-0">{submitError}</div>
+            </div>
+          )}
+
           <div className="flex items-center justify-between">
             <Button
               type="button"
               variant="ghost"
               onClick={clearAll}
-              disabled={images.length === 0}
+              disabled={images.length === 0 || isSubmitting}
             >
               Clear all
             </Button>
             <Button
               type="button"
               onClick={submit}
-              disabled={images.length === 0}
+              disabled={images.length === 0 || isSubmitting}
             >
-              Share
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="mr-1.5 size-4 animate-spin" />
+                  Sharing…
+                </>
+              ) : (
+                "Share"
+              )}
             </Button>
           </div>
         </CardContent>
