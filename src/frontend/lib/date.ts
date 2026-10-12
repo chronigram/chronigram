@@ -4,6 +4,15 @@ const longDate = new Intl.DateTimeFormat(undefined, {
   year: "numeric"
 });
 
+const absoluteDateTime = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit"
+});
+
 function dayKeyOf(date: Date): string {
   const month = `${date.getMonth() + 1}`.padStart(2, "0");
   const day = `${date.getDate()}`.padStart(2, "0");
@@ -47,4 +56,8 @@ export function formatRelativeTime(
   if (days < 7) return `${days}d`;
   if (days < 365) return `${Math.floor(days / 7)}w`;
   return `${Math.floor(days / 365)}y`;
+}
+
+export function formatAbsoluteDateTime(iso: string): string {
+  return absoluteDateTime.format(new Date(iso));
 }

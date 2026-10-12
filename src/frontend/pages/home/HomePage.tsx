@@ -1,4 +1,4 @@
-import { ImageOff } from "lucide-react";
+import { Camera } from "lucide-react";
 import { Link } from "react-router";
 
 import { useTimeline } from "@/frontend/api/posts/query/useTimeline";
@@ -9,7 +9,16 @@ import {
   naturalCoverHeightPx,
   timelineItemChromePx
 } from "@/frontend/components/media/dimensions";
+import { Badge } from "@/frontend/components/ui/badge";
 import { Button } from "@/frontend/components/ui/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle
+} from "@/frontend/components/ui/empty";
 import { Skeleton } from "@/frontend/components/ui/skeleton";
 import { useElementWidth } from "@/frontend/hooks/useElementWidth";
 import { useInfiniteScroll } from "@/frontend/hooks/useInfiniteScroll";
@@ -44,13 +53,36 @@ export function HomePage() {
           </Button>
         </div>
       ) : items.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 py-16 text-center text-muted-foreground">
-          <ImageOff className="size-10" />
-          <p className="text-sm">No posts yet</p>
-          <Button asChild variant="link" className="p-0">
-            <Link to="/create">Share the first photo</Link>
-          </Button>
-        </div>
+        <Empty className="flex-none gap-5 p-0 py-16">
+          <EmptyHeader>
+            <EmptyMedia variant="default">
+              <div
+                aria-hidden="true"
+                className="group relative grid size-26 place-items-center"
+              >
+                <span className="absolute size-17.5 rounded-[18px] bg-muted shadow-xs -rotate-8 -translate-y-0.5 transition-transform duration-300 motion-reduce:transition-none group-hover:-rotate-15 group-hover:-translate-y-1" />
+                <span className="relative grid size-19 place-items-center rounded-[18px] border border-border bg-card text-primary shadow-sm rotate-5 transition-transform duration-300 motion-reduce:transition-none group-hover:rotate-0 group-hover:scale-105">
+                  <Camera className="size-7" />
+                </span>
+              </div>
+            </EmptyMedia>
+            <EmptyTitle className="text-[17px] font-semibold tracking-tight">
+              Your timeline is ready
+            </EmptyTitle>
+            <EmptyDescription className="max-w-[34ch] text-[13.5px]">
+              The moment anyone shares a photo, it will appear here in order.
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button
+              asChild
+              variant="outline"
+              className="h-8 rounded-full px-4 text-[13px] font-medium"
+            >
+              <Link to="/create">Share the first photo</Link>
+            </Button>
+          </EmptyContent>
+        </Empty>
       ) : (
         <div ref={feedRef} className="flex flex-col gap-8">
           {items.map((item, index) => {
@@ -74,12 +106,13 @@ export function HomePage() {
                 }}
               >
                 {hasDivider && (
-                  <h2 className="flex items-center gap-2.5 text-sm font-medium text-muted-foreground">
-                    <span
-                      aria-hidden="true"
-                      className="size-1.5 rounded-full bg-muted-foreground/60"
-                    />
-                    {formatTimelineDate(item.createdAt)}
+                  <h2 className="flex justify-center">
+                    <Badge
+                      variant="secondary"
+                      className="h-7 rounded-full px-3.5 tracking-normal shadow-xs"
+                    >
+                      {formatTimelineDate(item.createdAt)}
+                    </Badge>
                   </h2>
                 )}
                 <TimelineCard item={item} />
@@ -91,6 +124,33 @@ export function HomePage() {
             <p className="py-4 text-center text-xs text-muted-foreground">
               Loading more…
             </p>
+          )}
+          {!timeline.hasNextPage && !timeline.isFetchingNextPage && (
+            <Empty className="flex-none gap-3 p-0 py-1">
+              <EmptyHeader>
+                <EmptyMedia variant="default">
+                  <span aria-hidden="true" className="text-2xl leading-none">
+                    ❤️
+                  </span>
+                </EmptyMedia>
+                <EmptyTitle className="text-[15px] font-semibold tracking-tight">
+                  You're all caught up
+                </EmptyTitle>
+                <EmptyDescription className="max-w-[36ch] text-[13px]">
+                  That's every post shared so far. New photos will appear here
+                  as they're posted.
+                </EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent>
+                <Button
+                  asChild
+                  variant="outline"
+                  className="h-8 rounded-full px-4 text-[13px] font-medium"
+                >
+                  <Link to="/create">Share a photo</Link>
+                </Button>
+              </EmptyContent>
+            </Empty>
           )}
         </div>
       )}
@@ -104,13 +164,18 @@ function TimelineSkeleton() {
       {Array.from({ length: 3 }, (_, index) => (
         <div key={index} className="flex flex-col gap-3">
           <div className="flex items-center gap-2.5">
-            <Skeleton className="size-6 rounded-full" />
-            <div className="flex flex-col gap-1.5">
-              <Skeleton className="h-3.5 w-24" />
-              <Skeleton className="h-3 w-16" />
+            <Skeleton className="size-10 rounded-full" />
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <Skeleton className="h-3.5 w-32" />
+              <Skeleton className="h-2.5 w-14" />
             </div>
+            <Skeleton className="size-5 rounded-full" />
           </div>
           <Skeleton className="aspect-4/5 w-full rounded-xl" />
+          <div className="flex flex-col gap-1.5">
+            <Skeleton className="h-3.5 w-full" />
+            <Skeleton className="h-3.5 w-3/5" />
+          </div>
         </div>
       ))}
     </div>

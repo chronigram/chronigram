@@ -20,13 +20,13 @@ export function naturalCoverHeightPx(
   );
 }
 
-const DIVIDER_PX = 44;
-const HEADER_WITH_USERNAME_PX = 36;
-const HEADER_PX = 24;
+const DIVIDER_PX = 52;
+const HEADER_PX = 40;
 const CARD_GAP_PX = 12;
 const CAPTION_LINE_PX = 20;
 const AVG_CHAR_PX = 7;
 const REACTION_ROW_PX = 28;
+const CLAMP_TOGGLE_PX = 31;
 
 function captionLineCount(caption: string, columnWidthPx: number): number {
   const charsPerLine = Math.max(1, Math.floor(columnWidthPx / AVG_CHAR_PX));
@@ -44,17 +44,12 @@ export function timelineItemChromePx(
   hasDivider: boolean,
   columnWidthPx: number
 ): number {
-  const header = item.author.username ? HEADER_WITH_USERNAME_PX : HEADER_PX;
+  const dividerPx = hasDivider ? DIVIDER_PX : 0;
   if (!item.caption) {
-    return (
-      (hasDivider ? DIVIDER_PX : 0) + header + CARD_GAP_PX * 2 + REACTION_ROW_PX
-    );
+    return dividerPx + HEADER_PX + CARD_GAP_PX * 2 + REACTION_ROW_PX;
   }
-  return (
-    (hasDivider ? DIVIDER_PX : 0) +
-    header +
-    CARD_GAP_PX * 3 +
-    CAPTION_LINE_PX * captionLineCount(item.caption, columnWidthPx) +
-    REACTION_ROW_PX
-  );
+  const lines = captionLineCount(item.caption, columnWidthPx);
+  const captionPx =
+    Math.min(lines, 3) * CAPTION_LINE_PX + (lines > 3 ? CLAMP_TOGGLE_PX : 0);
+  return dividerPx + HEADER_PX + CARD_GAP_PX * 3 + captionPx + REACTION_ROW_PX;
 }

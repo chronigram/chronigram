@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { formatRelativeTime, formatTimelineDate, timelineDayKey } from "./date";
+import {
+  formatAbsoluteDateTime,
+  formatRelativeTime,
+  formatTimelineDate,
+  timelineDayKey
+} from "./date";
 
 // Midday-UTC samples stay on the same calendar day for any timezone within
 // UTC±11, so these assertions hold regardless of the machine's locale.
@@ -73,5 +78,13 @@ describe("formatRelativeTime", () => {
     expect(formatRelativeTime("2025-09-05T12:00:00Z", now)).toBe("52w");
     expect(formatRelativeTime("2025-09-04T12:00:00Z", now)).toBe("1y");
     expect(formatRelativeTime("2024-09-04T12:00:00Z", now)).toBe("2y");
+  });
+});
+
+describe("formatAbsoluteDateTime", () => {
+  test("formats an ISO timestamp to a date-time string", () => {
+    const formatted = formatAbsoluteDateTime("2026-10-11T14:30:00Z");
+    expect(formatted).toContain("2026");
+    expect(formatted.length).toBeGreaterThan(10);
   });
 });
