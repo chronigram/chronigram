@@ -58,9 +58,7 @@ export function CommentList({
 
   return (
     <div className="flex flex-col gap-4">
-      {items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No comments yet</p>
-      ) : (
+      {items.length > 0 && (
         <>
           <ul className="flex flex-col gap-4">
             {items.map(comment => (

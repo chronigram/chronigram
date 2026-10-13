@@ -31,7 +31,7 @@ export function MediaCarousel({
 
   return (
     <div className="relative w-full">
-      <div className="group relative aspect-square w-full md:max-h-full">
+      <div className="group relative aspect-square w-full md:aspect-auto md:h-full">
         <div
           ref={trackRef}
           onScroll={event => {

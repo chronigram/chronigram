@@ -12,6 +12,7 @@ import { mediaUrl } from "@/frontend/lib/media";
 import { initials } from "@/frontend/lib/string";
 
 import { CommentMedia } from "./CommentMedia";
+import { CommentMenu } from "./CommentMenu";
 
 export function ReplyRow({
   reply,
@@ -41,7 +42,7 @@ export function ReplyRow({
   }
 
   return (
-    <div className="flex gap-2.5">
+    <div className="group flex items-start gap-2.5">
       <Avatar size="sm">
         {author.avatar?.variants?.thumb && (
           <AvatarImage src={mediaUrl(author.avatar.variants.thumb)} />
@@ -79,17 +80,6 @@ export function ReplyRow({
           >
             Reply
           </button>
-          {canDelete && (
-            <button
-              type="button"
-              className="font-medium text-destructive/80 hover:text-destructive hover:underline"
-              onClick={() =>
-                onDelete({ id: reply.id, parentId: reply.parentId })
-              }
-            >
-              Delete
-            </button>
-          )}
         </div>
         <div className="mt-1.5">
           <ReactionChips
@@ -101,6 +91,12 @@ export function ReplyRow({
           />
         </div>
       </div>
+      <CommentMenu
+        body={reply.body}
+        canDelete={canDelete}
+        onReply={() => onReply({ commentId: reply.id, username: authorName })}
+        onDelete={() => onDelete({ id: reply.id, parentId: reply.parentId })}
+      />
     </div>
   );
 }

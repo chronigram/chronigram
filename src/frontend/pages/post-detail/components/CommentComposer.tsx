@@ -1,8 +1,9 @@
+import type React from "react";
+
 import { ImagePlus, Loader2, X } from "lucide-react";
 
 import type { CommentView } from "@/backend/modules/comments/model";
 import { Button } from "@/frontend/components/ui/button";
-import { Textarea } from "@/frontend/components/ui/textarea";
 import { MAX_COMMENT_LENGTH } from "@/shared/comments";
 import { ACCEPTED_IMAGE_TYPES_ACCEPT } from "@/shared/media";
 
@@ -46,118 +47,134 @@ export function CommentComposer({
     onPosted
   });
 
-  return (
-    <div className="flex flex-col gap-2">
-      {replyTarget && (
-        <div className="flex items-center justify-between gap-1 rounded bg-muted/60 px-2 py-1 text-xs text-muted-foreground">
-          <span>
-            Replying to{" "}
-            <span className="font-semibold text-foreground">
-              @{replyTarget.username}
-            </span>
-          </span>
-          <button
-            type="button"
-            onClick={onClearReply}
-            className="inline-flex items-center justify-center rounded p-0.5 hover:text-foreground"
-            aria-label="Cancel reply"
-          >
-            <X className="size-3" />
-          </button>
-        </div>
-      )}
+  function handleKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Enter" && !event.shiftKey) {
+      if (event.nativeEvent.isComposing) return;
+      event.preventDefault();
+      if (canSubmit) {
+        submit();
+      }
+    }
+  }
 
-      {attachment && (
-        <div className="flex items-center gap-2">
-          <div className="relative inline-flex items-center gap-2 rounded-lg border bg-muted/40 p-1.5 pr-2">
-            <div className="relative size-12 overflow-hidden rounded-md border bg-muted">
-              <img
-                src={attachment.previewUrl}
-                alt="Attachment preview"
-                className="size-full object-cover"
-              />
-              {isUploading && (
-                <div className="absolute inset-0 flex items-center justify-center bg-black/50 text-white">
-                  <Loader2 className="size-4 animate-spin" />
-                </div>
-              )}
-            </div>
-            <div className="min-w-0">
-              <p className="max-w-[160px] truncate text-xs font-medium text-foreground">
-                {attachment.file.name}
-              </p>
-              <p className="text-[10px] text-muted-foreground">
-                {isUploading ? "Uploading…" : "Attached"}
-              </p>
+  return (
+    <div className="flex flex-col gap-1.5">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept={ACCEPTED_IMAGE_TYPES_ACCEPT}
+        className="hidden"
+        onChange={event => {
+          const file = event.target.files?.[0];
+          if (file) {
+            handleFileSelect(file);
+          }
+        }}
+      />
+
+      <div className="relative rounded-2xl border border-input/60 bg-muted/30 focus-within:bg-background focus-within:border-ring/50 focus-within:ring-2 focus-within:ring-ring/20 transition-all duration-150 overflow-hidden">
+        {replyTarget && (
+          <div className="flex items-center justify-between border-b border-border/40 px-3 py-1.5 text-xs text-muted-foreground bg-muted/20">
+            <div className="flex items-center gap-1.5 truncate">
+              <span>Replying to</span>
+              <span className="font-medium text-foreground">
+                @{replyTarget.username}
+              </span>
             </div>
             <button
               type="button"
-              onClick={clearAttachment}
-              className="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
-              aria-label="Remove attached image"
+              onClick={onClearReply}
+              className="inline-flex size-4 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+              aria-label="Cancel reply"
             >
-              <X className="size-3.5" />
+              <X className="size-3" />
             </button>
           </div>
-        </div>
-      )}
+        )}
 
-      <div className="flex items-end gap-2">
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept={ACCEPTED_IMAGE_TYPES_ACCEPT}
-          className="hidden"
-          onChange={event => {
-            const file = event.target.files?.[0];
-            if (file) {
-              handleFileSelect(file);
+        {attachment && (
+          <div className="px-3 pt-2.5 pb-1">
+            <div className="relative inline-block">
+              <div className="relative size-14 overflow-hidden rounded-lg border bg-muted shadow-xs">
+                <img
+                  src={attachment.previewUrl}
+                  alt="Attachment preview"
+                  className="size-full object-cover"
+                />
+                {isUploading && (
+                  <div className="absolute inset-0 flex items-center justify-center bg-black/40 text-white backdrop-blur-[1px]">
+                    <Loader2 className="size-4 animate-spin" />
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={clearAttachment}
+                className="absolute -top-1.5 -right-1.5 inline-flex size-5 items-center justify-center rounded-full bg-foreground/80 text-background hover:bg-foreground transition-colors shadow-xs"
+                aria-label="Remove attached image"
+              >
+                <X className="size-3" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-end gap-1.5 p-1.5 pl-3">
+          <textarea
+            ref={textareaRef}
+            value={body}
+            onChange={event => setBody(event.target.value)}
+            onKeyDown={handleKeyDown}
+            onPaste={handlePaste}
+            maxLength={MAX_COMMENT_LENGTH}
+            placeholder={
+              replyTarget
+                ? `Reply to @${replyTarget.username}…`
+                : "Add a comment…"
             }
-          }}
-        />
+            rows={1}
+            className="field-sizing-content flex-1 max-h-32 min-h-[36px] resize-none bg-transparent py-2 text-sm placeholder:text-muted-foreground/70 outline-none border-0 ring-0 focus:outline-none focus:ring-0 disabled:cursor-not-allowed disabled:opacity-50"
+          />
 
-        <Textarea
-          ref={textareaRef}
-          value={body}
-          onChange={event => setBody(event.target.value)}
-          onPaste={handlePaste}
-          maxLength={MAX_COMMENT_LENGTH}
-          placeholder={
-            replyTarget
-              ? `Reply to @${replyTarget.username}…`
-              : "Add a comment…"
-          }
-          rows={1}
-          className="min-h-10 flex-1"
-        />
+          <div className="flex items-center gap-1 pb-0.5 shrink-0">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="size-8 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+              disabled={Boolean(attachment) || isUploading}
+              onClick={() => fileInputRef.current?.click()}
+              aria-label="Attach image"
+            >
+              <ImagePlus className="size-4" />
+            </Button>
 
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          className="shrink-0"
-          disabled={Boolean(attachment) || isUploading}
-          onClick={() => fileInputRef.current?.click()}
-          aria-label="Attach image"
-        >
-          <ImagePlus className="size-4" />
-        </Button>
-
-        <Button
-          type="button"
-          className="shrink-0"
-          disabled={!canSubmit}
-          onClick={submit}
-        >
-          {isPosting ? "Posting…" : "Post"}
-        </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={!canSubmit}
+              onClick={submit}
+              className="h-8 rounded-full px-3.5 text-xs font-semibold shadow-none transition-all"
+            >
+              {isPosting ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                "Post"
+              )}
+            </Button>
+          </div>
+        </div>
       </div>
 
-      {uploadError && <p className="text-xs text-destructive">{uploadError}</p>}
+      {uploadError && (
+        <p role="alert" className="px-1 text-xs text-destructive">
+          {uploadError}
+        </p>
+      )}
 
       {isPostError && (
-        <p className="text-sm text-destructive">
-          Couldn&rsquo;t post — try again
+        <p role="alert" className="px-1 text-xs text-destructive">
+          Couldn't post. Try again.
         </p>
       )}
     </div>
