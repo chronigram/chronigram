@@ -45,7 +45,8 @@ function toPublicUser(row: SearchUserRow): PublicUser {
     name: row.user.name,
     username: row.profile?.username ?? null,
     bio: row.profile?.bio ?? null,
-    avatar: row.media?.id ? toMediaView(row.media) : null
+    avatar: row.media?.id ? toMediaView(row.media) : null,
+    createdAt: row.user.createdAt.toISOString()
   };
 }
 

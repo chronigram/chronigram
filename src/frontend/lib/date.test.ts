@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   formatAbsoluteDateTime,
+  formatMonthYear,
   formatRelativeTime,
   formatTimelineDate,
   timelineDayKey
@@ -86,5 +87,13 @@ describe("formatAbsoluteDateTime", () => {
     const formatted = formatAbsoluteDateTime("2026-10-11T14:30:00Z");
     expect(formatted).toContain("2026");
     expect(formatted.length).toBeGreaterThan(10);
+  });
+});
+
+describe("formatMonthYear", () => {
+  test("formats an ISO timestamp to month and year", () => {
+    const formatted = formatMonthYear("2023-06-15T12:00:00Z");
+    expect(formatted).toContain("2023");
+    expect(formatted.toLowerCase()).toContain("june");
   });
 });

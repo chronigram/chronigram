@@ -104,7 +104,8 @@ describe("user routes", () => {
       name: "Administrator",
       username: "admin",
       bio: null,
-      avatar: null
+      avatar: null,
+      createdAt: expect.any(String)
     });
     for (const privateField of [
       "email",

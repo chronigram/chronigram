@@ -142,7 +142,8 @@ test("public profiles exclude current-user fields", () => {
     name: "Administrator",
     username: adminHandle,
     bio: null,
-    avatar: null
+    avatar: null,
+    createdAt: expect.any(String)
   });
   expect("email" in found).toBe(false);
   expect("role" in found).toBe(false);

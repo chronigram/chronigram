@@ -13,6 +13,11 @@ const absoluteDateTime = new Intl.DateTimeFormat(undefined, {
   minute: "2-digit"
 });
 
+const monthYear = new Intl.DateTimeFormat(undefined, {
+  month: "long",
+  year: "numeric"
+});
+
 function dayKeyOf(date: Date): string {
   const month = `${date.getMonth() + 1}`.padStart(2, "0");
   const day = `${date.getDate()}`.padStart(2, "0");
@@ -60,4 +65,8 @@ export function formatRelativeTime(
 
 export function formatAbsoluteDateTime(iso: string): string {
   return absoluteDateTime.format(new Date(iso));
+}
+
+export function formatMonthYear(iso: string): string {
+  return monthYear.format(new Date(iso));
 }

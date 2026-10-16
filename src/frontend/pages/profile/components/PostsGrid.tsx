@@ -19,7 +19,7 @@ export function PostsGrid({
   const tiles = posts.data?.pages.flatMap(page => page.items) ?? [];
 
   return (
-    <div className="border-t pt-6">
+    <div>
       {posts.isPending ? (
         <PostsGridSkeleton />
       ) : posts.isError ? (

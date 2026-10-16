@@ -104,7 +104,8 @@ function toPublicUser(
     name: row.name,
     username: profile.username,
     bio: profile.bio,
-    avatar: avatar ?? null
+    avatar: avatar ?? null,
+    createdAt: row.createdAt.toISOString()
   };
 }
 

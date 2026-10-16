@@ -27,7 +27,8 @@ export const PublicUserSchema = z.object({
   name: z.string(),
   username: z.string().nullable(),
   bio: z.string().nullable(),
-  avatar: MediaSchema.nullable()
+  avatar: MediaSchema.nullable(),
+  createdAt: z.string()
 });
 export type PublicUser = z.infer<typeof PublicUserSchema>;
 

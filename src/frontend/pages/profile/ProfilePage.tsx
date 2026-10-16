@@ -10,6 +10,7 @@ import {
   AvatarImage
 } from "@/frontend/components/ui/avatar";
 import { Button } from "@/frontend/components/ui/button";
+import { formatMonthYear } from "@/frontend/lib/date";
 import { mediaUrl } from "@/frontend/lib/media";
 import { initials } from "@/frontend/lib/string";
 import { isOwnProfile } from "@/frontend/lib/user";
@@ -54,8 +55,8 @@ export function ProfilePage() {
   return (
     <PageLayout className="max-w-5xl">
       <div className="flex w-full flex-col gap-8">
-        <section className="flex flex-col gap-6 sm:flex-row sm:items-center">
-          <Avatar size="lg" className="size-20 sm:size-24">
+        <section className="mx-auto flex w-full max-w-[520px] flex-col items-center gap-3.5 pb-5 text-center">
+          <Avatar size="lg" className="size-24">
             {profile.avatar?.variants?.thumb && (
               <AvatarImage src={mediaUrl(profile.avatar.variants.thumb)} />
             )}
@@ -64,31 +65,35 @@ export function ProfilePage() {
             </AvatarFallback>
           </Avatar>
 
-          <div className="flex flex-1 flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-xl font-semibold">{profile.name}</h2>
-              {own && (
-                <Button asChild variant="secondary" size="sm">
-                  <Link to="/accounts/edit">Edit profile</Link>
-                </Button>
-              )}
-            </div>
+          <div className="flex flex-col items-center gap-1">
+            <h2 className="text-2xl font-bold tracking-tight">
+              {profile.name}
+            </h2>
             <p className="text-sm text-muted-foreground">@{profile.username}</p>
+            {own && (
+              <Button asChild variant="secondary" size="sm" className="mt-1">
+                <Link to="/accounts/edit">Edit profile</Link>
+              </Button>
+            )}
+          </div>
 
-            <div className="flex gap-6 text-sm">
-              <span>
-                <strong>{postCount}</strong>{" "}
-                <span className="text-muted-foreground">posts</span>
-              </span>
-            </div>
+          {profile.bio && (
+            <p className="max-w-[58ch] whitespace-pre-line break-words text-sm mt-2 leading-relaxed">
+              {profile.bio}
+            </p>
+          )}
+
+          <div className="inline-flex items-center gap-[18px] rounded-full border border-border bg-transparent px-4 py-1.5 mt-2 text-sm text-muted-foreground">
+            <span>
+              <strong className="font-semibold text-foreground">
+                {postCount}
+              </strong>{" "}
+              posts
+            </span>
+            <span className="size-[3px] rounded-full bg-current opacity-50" />
+            <span>Joined {formatMonthYear(profile.createdAt)}</span>
           </div>
         </section>
-
-        {profile.bio && (
-          <p className="max-w-prose whitespace-pre-line text-sm">
-            {profile.bio}
-          </p>
-        )}
 
         <PostsGrid username={username} own={own} />
       </div>
