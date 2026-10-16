@@ -2,6 +2,7 @@ import { useNavigate } from "react-router";
 
 import { useUpdateProfile } from "@/frontend/api/users/mutation/useUpdateProfile";
 import { useUser } from "@/frontend/api/users/query/useUser";
+import { PageHeader } from "@/frontend/components/layout/PageHeader";
 import { PageLayout } from "@/frontend/components/layout/PageLayout";
 import type { UpdateProfileBody } from "@/shared/users";
 
@@ -20,7 +21,15 @@ export function EditProfilePage() {
   if (isLoading || !user) return null;
 
   return (
-    <PageLayout>
+    <PageLayout
+      header={
+        <PageHeader
+          title="Edit profile"
+          showBackButton
+          backFallback={user.username ? `/u/${user.username}` : "/"}
+        />
+      }
+    >
       <ProfileForm
         key={user.id}
         user={user}

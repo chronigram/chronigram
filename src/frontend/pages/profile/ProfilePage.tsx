@@ -4,6 +4,7 @@ import { useSession } from "@/frontend/api/auth";
 import { useAuthorPosts } from "@/frontend/api/posts/query/useAuthorPosts";
 import { useUserProfile } from "@/frontend/api/users/query/useUserProfile";
 import { PageLayout } from "@/frontend/components/layout/PageLayout";
+import { ClampableText } from "@/frontend/components/text/ClampableText";
 import {
   Avatar,
   AvatarFallback,
@@ -78,9 +79,13 @@ export function ProfilePage() {
           </div>
 
           {profile.bio && (
-            <p className="max-w-[58ch] whitespace-pre-line break-words text-sm mt-2 leading-relaxed">
-              {profile.bio}
-            </p>
+            <ClampableText
+              text={profile.bio}
+              lines={4}
+              align="center"
+              className="mt-2 max-w-[58ch]"
+              textClassName="whitespace-pre-line break-words text-sm leading-relaxed text-center"
+            />
           )}
 
           <div className="inline-flex items-center gap-[18px] rounded-full border border-border bg-transparent px-4 py-1.5 mt-2 text-sm text-muted-foreground">

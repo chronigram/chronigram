@@ -24,7 +24,8 @@ export function CaptionComposer({ value, onChange }: CaptionComposerProps) {
         maxLength={MAX_CAPTION_LENGTH}
         placeholder="Write a caption…"
         aria-label="Caption (optional)"
-        className="min-h-[7.25rem] resize-none rounded-2xl border-0 bg-background px-3.5 py-3.5 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-primary/20 dark:bg-input/30"
+        variant="soft"
+        className="min-h-29 resize-none"
       />
 
       <div className="flex flex-wrap items-center justify-between gap-2 p-0.5">
