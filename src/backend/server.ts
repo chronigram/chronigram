@@ -118,6 +118,8 @@ async function main(): Promise<void> {
         new Response(Bun.file("public/android-chrome-512x512.png")),
       "/site.webmanifest": () =>
         new Response(Bun.file("public/site.webmanifest")),
+      "/letterbox-preview.jpg": () =>
+        new Response(Bun.file("public/letterbox-preview.jpg")),
 
       "/*": index
     },
