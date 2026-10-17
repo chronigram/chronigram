@@ -1,5 +1,6 @@
-import { useState, type SubmitEvent } from "react";
+import { useState, type FormEvent } from "react";
 
+import { Mail } from "lucide-react";
 import { z } from "zod";
 
 import { useCreateInvite } from "@/frontend/api/invites/mutation/useCreateInvite";
@@ -8,44 +9,23 @@ import { useRemoveInvite } from "@/frontend/api/invites/mutation/useRemoveInvite
 import { usePendingInvites } from "@/frontend/api/invites/query/usePendingInvites";
 import { PageHeader } from "@/frontend/components/layout/PageHeader";
 import { PageLayout } from "@/frontend/components/layout/PageLayout";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle
-} from "@/frontend/components/ui/alert-dialog";
-import { Button, buttonVariants } from "@/frontend/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle
-} from "@/frontend/components/ui/card";
-import { Input } from "@/frontend/components/ui/input";
-import { Label } from "@/frontend/components/ui/label";
-import { PasswordInput } from "@/frontend/components/ui/password-input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from "@/frontend/components/ui/select";
+import { Card } from "@/frontend/components/ui/card";
 import { apiErrorMessage } from "@/frontend/lib/api-error";
 import { copyToClipboard } from "@/frontend/lib/clipboard";
 import { inviteLink } from "@/frontend/lib/invite-link";
-import { INVITE_TTL_MS } from "@/shared/invites";
 import {
   nameSchema,
   normalizedEmailSchema,
-  newPasswordSchema,
-  PASSWORD_MIN_LENGTH
+  newPasswordSchema
 } from "@/shared/users";
+
+import { InviteForm, type InviteFormState } from "./components/InviteForm";
+import {
+  InviteHandoffDialog,
+  type InviteHandoff
+} from "./components/InviteHandoffDialog";
+import { PendingInviteRow } from "./components/PendingInviteRow";
+import { RemoveInviteDialog } from "./components/RemoveInviteDialog";
 
 const tempPasswordSchema = z.preprocess(
   value => (value === "" ? undefined : value),
@@ -58,13 +38,6 @@ const inviteFormSchema = z.object({
   password: tempPasswordSchema
 });
 
-type InviteFormState = {
-  name: string;
-  email: string;
-  role: "user" | "admin";
-  password: string;
-};
-
 const blankForm: InviteFormState = {
   name: "",
   email: "",
@@ -72,35 +45,26 @@ const blankForm: InviteFormState = {
   password: ""
 };
 
-type IssuedInvite = { token: string; expiresAt: string };
-
-type RemovingMember = {
+type RemovingInvite = {
   userId: string;
   name: string;
-  email: string;
 };
 
 export function InvitesPage() {
   const [form, setForm] = useState<InviteFormState>(blankForm);
   const [formError, setFormError] = useState<string | null>(null);
-  const [issued, setIssued] = useState<IssuedInvite | null>(null);
-  const [issuedFor, setIssuedFor] = useState<{
-    name: string;
-    mode: "link" | "password";
-  } | null>(null);
+  const [handoff, setHandoff] = useState<InviteHandoff | null>(null);
+  const [removing, setRemoving] = useState<RemovingInvite | null>(null);
   const [copied, setCopied] = useState(false);
-  const [removing, setRemoving] = useState<RemovingMember | null>(null);
 
   const pending = usePendingInvites();
   const createInvite = useCreateInvite();
   const reissueInvite = useReissueInvite();
   const removeInvite = useRemoveInvite();
 
-  async function onSubmit(e: SubmitEvent<HTMLFormElement>) {
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setFormError(null);
-    setIssued(null);
-    setIssuedFor(null);
     setCopied(false);
 
     const parsed = inviteFormSchema.safeParse(form);
@@ -116,10 +80,10 @@ export function InvitesPage() {
         role: form.role,
         ...(parsed.data.password ? { password: parsed.data.password } : {})
       });
-      if (result.invite) setIssued(result.invite);
-      setIssuedFor({
+      setHandoff({
         name: result.user.name,
-        mode: result.invite ? "link" : "password"
+        mode: result.invite ? "link" : "password",
+        token: result.invite?.token
       });
       setForm(blankForm);
     } catch (error) {
@@ -129,245 +93,123 @@ export function InvitesPage() {
 
   async function onResend(userId: string, name: string) {
     setCopied(false);
+    setFormError(null);
     try {
-      const token = await reissueInvite.mutateAsync(userId);
-      setIssued(token);
-      setIssuedFor({ name, mode: "link" });
+      const result = await reissueInvite.mutateAsync(userId);
+      setHandoff({ name, mode: "link", token: result.token });
     } catch (error) {
       setFormError(apiErrorMessage(error, "Couldn't send a new link."));
     }
   }
 
-  // The dialog closes itself on confirm; errors surface through formError
-  // like onResend, and a failed removal keeps the member listed.
   async function onRemove() {
     if (!removing) return;
+    setFormError(null);
     try {
       await removeInvite.mutateAsync(removing.userId);
+      setRemoving(null);
     } catch (error) {
       setFormError(apiErrorMessage(error, "Removing the invite failed."));
+      setRemoving(null);
     }
   }
 
   async function copyLink() {
-    if (!issued) return;
-    const ok = await copyToClipboard(inviteLink(issued.token));
+    if (!handoff?.token) return;
+    const ok = await copyToClipboard(inviteLink(handoff.token));
     setCopied(ok);
+  }
+
+  function onCloseHandoff() {
+    setHandoff(null);
+    setCopied(false);
+  }
+
+  function onCloseRemove() {
+    setRemoving(null);
   }
 
   const busy =
     createInvite.isPending || reissueInvite.isPending || removeInvite.isPending;
 
   return (
-    <PageLayout header={<PageHeader title="Invites" />}>
-      <div className="flex w-full flex-col gap-4">
-        <Card className="w-full">
-          <CardHeader>
-            <CardTitle>Invite a member</CardTitle>
-            <CardDescription>
-              Leave the password blank to share an invite link, or set a
-              temporary password they&rsquo;ll change at first sign-in.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={onSubmit} className="flex flex-col gap-4">
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="invite-name">Name</Label>
-                <Input
-                  id="invite-name"
-                  value={form.name}
-                  onChange={e => setForm({ ...form, name: e.target.value })}
-                  required
-                  minLength={2}
-                  maxLength={100}
+    <PageLayout
+      header={
+        <PageHeader
+          title="Invites"
+          showBackButton
+          backFallback="/settings"
+          trailing={
+            pending.data && pending.data.total > 0 ? (
+              <span className="text-xs text-muted-foreground">
+                {pending.data.total} waiting
+              </span>
+            ) : undefined
+          }
+        />
+      }
+    >
+      <div className="flex w-full flex-col gap-5">
+        <InviteForm
+          form={form}
+          onChange={patch => setForm(f => ({ ...f, ...patch }))}
+          onSubmit={onSubmit}
+          busy={busy}
+          error={formError}
+        />
+
+        <Card className="gap-0! py-0! overflow-hidden divide-y divide-border">
+          {pending.isPending ? (
+            <p className="px-4 py-3 text-sm text-muted-foreground">Loading…</p>
+          ) : pending.data ? (
+            pending.data.items.length === 0 ? (
+              <div className="flex flex-col items-center gap-2 px-4 py-11 text-center">
+                <Mail
+                  className="size-5 text-muted-foreground opacity-80"
+                  aria-hidden="true"
                 />
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="invite-email">Email</Label>
-                <Input
-                  id="invite-email"
-                  type="email"
-                  value={form.email}
-                  onChange={e => setForm({ ...form, email: e.target.value })}
-                  required
-                  autoComplete="off"
-                />
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="invite-role">Role</Label>
-                <Select
-                  value={form.role}
-                  onValueChange={value =>
-                    setForm({ ...form, role: value as InviteFormState["role"] })
-                  }
-                >
-                  <SelectTrigger id="invite-role" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="user">Member</SelectItem>
-                    <SelectItem value="admin">Admin</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="invite-password">
-                  Temporary password (optional)
-                </Label>
-                <PasswordInput
-                  id="invite-password"
-                  value={form.password}
-                  onChange={e => setForm({ ...form, password: e.target.value })}
-                  minLength={PASSWORD_MIN_LENGTH}
-                  autoComplete="new-password"
-                  placeholder="Blank = share an invite link"
-                />
-              </div>
-              {formError && (
-                <p role="alert" className="text-sm text-destructive">
-                  {formError}
+                <p className="text-[13.5px] font-medium">
+                  Nobody is waiting to join
                 </p>
-              )}
-              <Button type="submit" disabled={busy}>
-                {busy ? "Inviting…" : "Invite"}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-
-        {issuedFor && (
-          <Card className="w-full">
-            <CardHeader>
-              <CardTitle>
-                {issuedFor.mode === "link"
-                  ? "Invite link ready"
-                  : "Password set"}
-              </CardTitle>
-              <CardDescription>
-                {issuedFor.mode === "link"
-                  ? `Share this link with ${issuedFor.name} — any channel works. It works once and expires in ${Math.round(INVITE_TTL_MS / 86_400_000)} days.`
-                  : `Tell ${issuedFor.name} the temporary password privately. They'll be asked to choose their own at first sign-in.`}
-              </CardDescription>
-            </CardHeader>
-            {issued && (
-              <CardContent className="flex flex-col gap-2">
-                <Input readOnly value={inviteLink(issued.token)} />
-                <Button type="button" variant="secondary" onClick={copyLink}>
-                  {copied ? "Copied!" : "Copy link"}
-                </Button>
-              </CardContent>
-            )}
-          </Card>
-        )}
-
-        <Card className="w-full">
-          <CardHeader>
-            <CardTitle>Waiting to join</CardTitle>
-            <CardDescription>
-              Members who haven&rsquo;t finished their first sign-in.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            {pending.isPending ? (
-              <p className="text-sm text-muted-foreground">Loading…</p>
-            ) : pending.data && pending.data.items.length > 0 ? (
-              pending.data.items.map(item => {
-                const expired =
-                  item.expiresAt !== undefined &&
-                  new Date(item.expiresAt).getTime() <= Date.now();
-                return (
-                  <div
-                    key={item.userId}
-                    className="flex flex-col gap-1 rounded-md border p-3"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium">
-                          {item.name}
-                        </p>
-                        <p className="truncate text-xs text-muted-foreground">
-                          {item.email}
-                        </p>
-                      </div>
-                      <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs">
-                        {item.mode === "link" ? "Invite link" : "Temp password"}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs text-muted-foreground">
-                        {item.mode === "password"
-                          ? "Signs in with the temporary password"
-                          : expired
-                            ? "Link expired"
-                            : item.expiresAt
-                              ? `Link expires ${new Date(item.expiresAt).toLocaleString()}`
-                              : "No active link"}
-                      </p>
-                      <div className="flex shrink-0 items-center gap-1">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => onResend(item.userId, item.name)}
-                        >
-                          {item.mode === "link" ? "New link" : "Send link"}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="text-destructive hover:text-destructive"
-                          disabled={busy}
-                          onClick={() =>
-                            setRemoving({
-                              userId: item.userId,
-                              name: item.name,
-                              email: item.email
-                            })
-                          }
-                        >
-                          Remove
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })
+                <p className="text-xs text-muted-foreground">
+                  Invitations appear here until first sign-in.
+                </p>
+              </div>
             ) : (
-              <p className="text-sm text-muted-foreground">
-                Nobody is waiting. Invite someone above.
-              </p>
-            )}
-          </CardContent>
+              pending.data.items.map(invite => (
+                <PendingInviteRow
+                  key={invite.userId}
+                  invite={invite}
+                  busy={busy}
+                  onResend={() => onResend(invite.userId, invite.name)}
+                  onRemove={() =>
+                    setRemoving({ userId: invite.userId, name: invite.name })
+                  }
+                />
+              ))
+            )
+          ) : (
+            <p className="px-4 py-3 text-sm text-muted-foreground">
+              Couldn&rsquo;t load invites.
+            </p>
+          )}
         </Card>
 
-        <AlertDialog
+        <InviteHandoffDialog
+          open={handoff !== null}
+          handoff={handoff}
+          copied={copied}
+          onCopy={copyLink}
+          onClose={onCloseHandoff}
+        />
+
+        <RemoveInviteDialog
           open={removing !== null}
-          onOpenChange={open => {
-            if (!open) setRemoving(null);
-          }}
-        >
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Remove {removing?.name}?</AlertDialogTitle>
-              <AlertDialogDescription>
-                This deletes {removing?.name}&rsquo;s account and invite. They
-                can be invited again later.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                className={buttonVariants({ variant: "destructive" })}
-                disabled={removeInvite.isPending}
-                onClick={onRemove}
-              >
-                {removeInvite.isPending ? "Removing…" : "Remove invite"}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+          name={removing?.name ?? ""}
+          isRemoving={removeInvite.isPending}
+          onConfirm={onRemove}
+          onClose={onCloseRemove}
+        />
       </div>
     </PageLayout>
   );

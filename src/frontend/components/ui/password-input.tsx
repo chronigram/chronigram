@@ -10,7 +10,7 @@ function PasswordInput({
   className,
   type: _type,
   ...props
-}: React.ComponentProps<"input">) {
+}: React.ComponentProps<typeof Input>) {
   const [visible, setVisible] = React.useState(false);
 
   return (
