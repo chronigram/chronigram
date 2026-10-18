@@ -1,11 +1,13 @@
-import { cn } from "cn";
 import { ZoomIn } from "lucide-react";
 
 import {
   type AspectRatioMode,
   RATIO_OPTIONS
 } from "@/frontend/components/crop/constants";
-import { Button } from "@/frontend/components/ui/button";
+import {
+  SegmentedControl,
+  SegmentedControlItem
+} from "@/frontend/components/segmented-control/SegmentedControl";
 import { Slider } from "@/frontend/components/ui/slider";
 
 type CropControlsProps = {
@@ -27,31 +29,19 @@ export function CropControls({
       onClick={e => e.stopPropagation()}
       className="pointer-events-none absolute inset-x-2.5 bottom-2.5 z-10 flex items-center justify-between gap-2"
     >
-      <div
-        role="group"
+      <SegmentedControl
+        variant="dark"
+        className="pointer-events-auto"
+        value={mode}
+        onValueChange={next => onAspectChange(next as AspectRatioMode)}
         aria-label="Crop aspect ratio"
-        className="pointer-events-auto inline-flex items-center rounded-2xl border border-white/10 bg-black/60 p-1 text-xs shadow-xs backdrop-blur-md"
       >
-        {RATIO_OPTIONS.map(option => {
-          const isSelected = mode === option.mode;
-          return (
-            <Button
-              key={option.mode}
-              type="button"
-              variant="ghost"
-              onClick={() => onAspectChange(option.mode)}
-              className={cn(
-                "h-auto rounded-xl px-2.5 py-1 text-xs font-medium transition-colors sm:px-3",
-                isSelected
-                  ? "bg-neutral-700 text-white shadow-xs hover:bg-neutral-700 hover:text-white"
-                  : "text-neutral-400 hover:bg-transparent hover:text-white"
-              )}
-            >
-              {option.label}
-            </Button>
-          );
-        })}
-      </div>
+        {RATIO_OPTIONS.map(option => (
+          <SegmentedControlItem key={option.mode} value={option.mode}>
+            {option.label}
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
 
       <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/60 px-3 py-1.5 text-neutral-400 shadow-xs backdrop-blur-md">
         <ZoomIn className="size-3.5 shrink-0 text-neutral-400" />

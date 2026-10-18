@@ -1,7 +1,9 @@
 import type { FormEvent } from "react";
 
-import { cn } from "cn";
-
+import {
+  SegmentedControl,
+  SegmentedControlItem
+} from "@/frontend/components/segmented-control/SegmentedControl";
 import { Button } from "@/frontend/components/ui/button";
 import { Card, CardContent } from "@/frontend/components/ui/card";
 import { Input } from "@/frontend/components/ui/input";
@@ -69,36 +71,20 @@ export function InviteForm({
 
           <div className="flex flex-col gap-[7px]">
             <span className="text-[13px] font-medium">Role</span>
-            <div
-              role="group"
+            <SegmentedControl
+              value={form.role}
+              onValueChange={role =>
+                onChange({ role: role as InviteFormState["role"] })
+              }
               aria-label="Role"
-              className="inline-flex w-fit gap-0.5 rounded-full bg-muted p-[3px] @max-[430px]:w-full"
             >
-              <button
-                type="button"
-                aria-pressed={form.role === "user"}
-                onClick={() => onChange({ role: "user" })}
-                className={cn(
-                  "cursor-pointer rounded-full px-3.5 py-[5px] text-xs font-medium text-muted-foreground transition-colors hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring @max-[430px]:flex-1 @max-[430px]:justify-center inline-flex items-center justify-center",
-                  form.role === "user" &&
-                    "bg-background text-foreground shadow-sm"
-                )}
-              >
+              <SegmentedControlItem value="user" className="px-3.5!">
                 Member
-              </button>
-              <button
-                type="button"
-                aria-pressed={form.role === "admin"}
-                onClick={() => onChange({ role: "admin" })}
-                className={cn(
-                  "cursor-pointer rounded-full px-3.5 py-[5px] text-xs font-medium text-muted-foreground transition-colors hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring @max-[430px]:flex-1 @max-[430px]:justify-center inline-flex items-center justify-center",
-                  form.role === "admin" &&
-                    "bg-background text-foreground shadow-sm"
-                )}
-              >
+              </SegmentedControlItem>
+              <SegmentedControlItem value="admin" className="px-3.5!">
                 Admin
-              </button>
-            </div>
+              </SegmentedControlItem>
+            </SegmentedControl>
           </div>
 
           <div className="flex flex-col gap-[7px]">

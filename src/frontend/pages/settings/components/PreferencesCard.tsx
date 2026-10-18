@@ -8,6 +8,10 @@ import {
   LETTERBOX_LABELS,
   letterboxTreatment
 } from "@/frontend/components/media/letterbox";
+import {
+  SegmentedControl,
+  SegmentedControlItem
+} from "@/frontend/components/segmented-control/SegmentedControl";
 import { Card } from "@/frontend/components/ui/card";
 import {
   DEFAULT_LETTERBOX_STYLE,
@@ -34,30 +38,18 @@ export function PreferencesCard() {
       {/* Theme row */}
       <div className="flex items-center justify-between gap-3 px-4 py-3.5 @max-[430px]:flex-col @max-[430px]:items-start @max-[430px]:gap-2.5">
         <span className="text-sm font-medium">Appearance</span>
-        <div
-          role="group"
+        <SegmentedControl
+          value={activeTheme}
+          onValueChange={setTheme}
           aria-label="Theme selection"
-          className="inline-flex gap-0.5 rounded-full bg-muted p-[3px] @max-[430px]:w-full"
         >
-          {themeOptions.map(({ value, label, icon: Icon }) => {
-            const isSelected = activeTheme === value;
-            return (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={isSelected}
-                onClick={() => setTheme(value)}
-                className={cn(
-                  "inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-[5px] text-xs font-medium text-muted-foreground transition-colors hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring @max-[430px]:flex-1 @max-[430px]:justify-center",
-                  isSelected && "bg-background text-foreground shadow-sm"
-                )}
-              >
-                <Icon aria-hidden="true" className="size-[13px] shrink-0" />
-                <span>{label}</span>
-              </button>
-            );
-          })}
-        </div>
+          {themeOptions.map(({ value, label, icon: Icon }) => (
+            <SegmentedControlItem key={value} value={value}>
+              <Icon aria-hidden="true" className="size-[13px] shrink-0" />
+              <span>{label}</span>
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
       </div>
 
       {/* Letterbox pref */}
@@ -97,36 +89,28 @@ export function PreferencesCard() {
           />
 
           {/* Overlay pill (dock language) */}
-          <div
-            role="group"
+          <SegmentedControl
+            variant="overlay"
+            value={currentStyle}
+            onValueChange={value => {
+              const parsed = letterboxStyleSchema.safeParse(value);
+              if (parsed.success) {
+                updateStyle(parsed.data);
+              }
+            }}
             aria-label="Letterbox style selection"
-            className="absolute inset-x-0 bottom-2.5 z-[2] mx-auto flex w-fit max-w-[calc(100%-1.25rem)] flex-wrap justify-center gap-0.5 rounded-full border border-border/60 bg-background/72 p-1 shadow-sm backdrop-blur-[10px]"
+            className="absolute inset-x-0 bottom-2.5 z-[2]"
           >
-            {LETTERBOX_STYLES.map(style => {
-              const isSelected = currentStyle === style;
-              return (
-                <button
-                  key={style}
-                  type="button"
-                  aria-pressed={isSelected}
-                  disabled={isPending}
-                  onClick={() => {
-                    const parsed = letterboxStyleSchema.safeParse(style);
-                    if (parsed.success) {
-                      updateStyle(parsed.data);
-                    }
-                  }}
-                  className={cn(
-                    "cursor-pointer rounded-full px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
-                    isSelected &&
-                      "bg-background text-foreground shadow-[0_1px_3px_rgb(0_0_0/0.1)]"
-                  )}
-                >
-                  {LETTERBOX_LABELS[style]}
-                </button>
-              );
-            })}
-          </div>
+            {LETTERBOX_STYLES.map(style => (
+              <SegmentedControlItem
+                key={style}
+                value={style}
+                disabled={isPending}
+              >
+                {LETTERBOX_LABELS[style]}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
         </div>
       </div>
     </Card>
