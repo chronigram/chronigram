@@ -1,5 +1,6 @@
 import { useState, type SubmitEvent } from "react";
 
+import { Check } from "lucide-react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { signIn } from "@/frontend/api/auth";
@@ -66,9 +67,19 @@ export function SignInPage() {
       <Card className="w-full bg-transparent shadow-none">
         <CardContent className="bg-transparent">
           {justAccepted && (
-            <p className="mb-4 rounded-md border border-primary/30 bg-primary/10 p-3 text-sm">
-              Password set — sign in with the password you just chose.
-            </p>
+            <div
+              role="status"
+              className="mb-4 flex items-start gap-2.5 rounded-xl border border-primary/20 bg-primary/10 px-3.5 py-3 text-[13.5px] leading-relaxed"
+            >
+              <Check
+                className="mt-0.5 size-4 shrink-0 text-primary"
+                strokeWidth={2.5}
+                aria-hidden="true"
+              />
+              <span>
+                Password set. Sign in with the password you just chose.
+              </span>
+            </div>
           )}
           <form onSubmit={onSubmit} className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">

@@ -1,127 +1,164 @@
-import { useState, type SubmitEvent } from "react";
+import { Link2Off } from "lucide-react";
+import { Controller } from "react-hook-form";
 
-import { useNavigate, useSearchParams } from "react-router";
-
-import { useAcceptInvite } from "@/frontend/api/invites/mutation/useAcceptInvite";
-import { useInviteVerification } from "@/frontend/api/invites/query/useInviteVerification";
 import { PageLayout } from "@/frontend/components/layout/PageLayout";
 import { Button } from "@/frontend/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle
-} from "@/frontend/components/ui/card";
+import { Card, CardContent } from "@/frontend/components/ui/card";
 import { Label } from "@/frontend/components/ui/label";
 import { PasswordInput } from "@/frontend/components/ui/password-input";
-import {
-  PASSWORD_MIN_LENGTH,
-  PASSWORD_MIN_LENGTH_MESSAGE
-} from "@/shared/users";
+
+import { useAcceptInvitePage } from "./hooks/useAcceptInvitePage";
 
 export function AcceptInvitePage() {
-  const [searchParams] = useSearchParams();
-  const token = searchParams.get("token");
-  const { data: preview, isPending, error } = useInviteVerification(token);
-  const acceptInvite = useAcceptInvite();
-  const navigate = useNavigate();
-
-  const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [formError, setFormError] = useState<string | null>(null);
-
-  const checking = Boolean(token) && isPending;
-  const invalid =
-    !checking && (!token || Boolean(error) || preview === undefined);
-
-  async function onSubmit(e: SubmitEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setFormError(null);
-    if (password.length < PASSWORD_MIN_LENGTH) {
-      setFormError(PASSWORD_MIN_LENGTH_MESSAGE);
-      return;
-    }
-    if (password !== confirm) {
-      setFormError("Passwords do not match.");
-      return;
-    }
-    const result = await acceptInvite.mutateAsync({
-      token: token!,
-      newPassword: password
-    });
-    navigate(`/sign-in?email=${encodeURIComponent(result.email)}&accepted=1`, {
-      replace: true
-    });
-  }
+  const {
+    status,
+    deadEnd,
+    greeting,
+    email,
+    control,
+    errors,
+    isSubmitting,
+    onSubmit
+  } = useAcceptInvitePage();
 
   return (
     <PageLayout centered className="max-w-sm">
-      <Card className="w-full">
-        {!invalid && (
-          <CardHeader>
-            <CardTitle>You&rsquo;re invited</CardTitle>
-            <CardDescription>
-              {preview
-                ? `Set a password for ${preview.email} to finish joining.`
-                : "Set your password to finish joining."}
-            </CardDescription>
-          </CardHeader>
+      <section className="text-center flex flex-col items-center gap-y-6 mb-6">
+        <div>
+          <img src="/apple-touch-icon.png" alt="Chronogram logo" width={32} />
+        </div>
+        {status === "ready" && (
+          <div>
+            <h1 className="text-2xl font-bold [overflow-wrap:anywhere]">
+              Welcome, {greeting}
+            </h1>
+            <small className="text-muted-foreground [overflow-wrap:anywhere]">
+              {email}
+            </small>
+          </div>
         )}
-        <CardContent>
-          {checking ? (
-            <p className="text-sm text-muted-foreground">Checking invite…</p>
-          ) : invalid ? (
-            <p role="alert" className="text-sm text-destructive">
-              This invite link is invalid, expired, or already used. Ask an
-              admin to send you a new one.
+        {status === "checking" && (
+          <div role="status">
+            <small className="animate-pulse text-muted-foreground">
+              Checking your invite…
+            </small>
+          </div>
+        )}
+      </section>
+
+      {status === "checking" && (
+        <Card className="w-full" aria-hidden="true">
+          <CardContent>
+            <div className="mb-[18px] h-3.5 w-[62%] animate-pulse rounded-full bg-muted" />
+            <div className="mt-4 h-10 animate-pulse rounded-2xl bg-muted" />
+            <div className="mt-4 h-10 animate-pulse rounded-2xl bg-muted" />
+            <div className="mt-5 flex justify-end">
+              <div className="h-9 w-[118px] animate-pulse rounded-lg bg-muted" />
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {status === "invalid" && (
+        <Card className="w-full py-0! gap-0!">
+          <div
+            role="alert"
+            className="flex flex-col items-center gap-2 px-4 py-11 text-center"
+          >
+            <Link2Off
+              className="size-5 text-muted-foreground opacity-80"
+              aria-hidden="true"
+            />
+            <p className="text-[13.5px] font-medium">
+              This invite link didn't work
             </p>
-          ) : (
+            <p className="text-xs text-muted-foreground">
+              {deadEnd === "used"
+                ? "It was already used — each link works once. Ask an admin to send a new one."
+                : deadEnd === "network"
+                  ? "Couldn't reach the server. Check your connection and reload the page."
+                  : "It may have expired or already been used. Ask an admin to send a new link."}
+            </p>
+          </div>
+        </Card>
+      )}
+
+      {status === "ready" && (
+        <Card className="w-full">
+          <CardContent>
+            <p className="mb-[18px] text-sm font-medium">
+              Choose a password to finish joining
+            </p>
             <form onSubmit={onSubmit} className="flex flex-col gap-4">
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="password">Password</Label>
-                <PasswordInput
-                  id="password"
-                  value={password}
-                  onChange={e => setPassword(e.target.value)}
-                  required
-                  minLength={PASSWORD_MIN_LENGTH}
-                  autoComplete="new-password"
-                  placeholder="At least 8 characters"
+              <div className="flex flex-col gap-[7px]">
+                <Label htmlFor="password" className="text-[13px] font-medium">
+                  Password
+                </Label>
+                <Controller
+                  name="newPassword"
+                  control={control}
+                  render={({ field, fieldState }) => (
+                    <PasswordInput
+                      {...field}
+                      id="password"
+                      variant="soft"
+                      placeholder="At least 8 characters"
+                      autoComplete="new-password"
+                      aria-invalid={fieldState.invalid}
+                    />
+                  )}
                 />
+                {errors.newPassword?.message && (
+                  <p role="alert" className="text-[13px] text-destructive">
+                    {errors.newPassword.message}
+                  </p>
+                )}
               </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="confirm">Confirm password</Label>
-                <PasswordInput
-                  id="confirm"
-                  value={confirm}
-                  onChange={e => setConfirm(e.target.value)}
-                  required
-                  autoComplete="new-password"
+
+              <div className="flex flex-col gap-[7px]">
+                <Label htmlFor="confirm" className="text-[13px] font-medium">
+                  Confirm password
+                </Label>
+                <Controller
+                  name="confirm"
+                  control={control}
+                  render={({ field, fieldState }) => (
+                    <PasswordInput
+                      {...field}
+                      id="confirm"
+                      variant="soft"
+                      autoComplete="new-password"
+                      aria-invalid={fieldState.invalid}
+                    />
+                  )}
                 />
+                {errors.confirm?.message && (
+                  <p role="alert" className="text-[13px] text-destructive">
+                    {errors.confirm.message}
+                  </p>
+                )}
               </div>
-              {formError && (
-                <p role="alert" className="text-sm text-destructive">
-                  {formError}
+
+              {errors.root?.message && (
+                <p role="alert" className="text-[13px] text-destructive">
+                  {errors.root.message}
                 </p>
               )}
-              {acceptInvite.isError && (
-                <p role="alert" className="text-sm text-destructive">
-                  {acceptInvite.error.message ??
-                    "Setting your password failed."}
-                </p>
-              )}
-              <Button type="submit" disabled={acceptInvite.isPending}>
-                {acceptInvite.isPending ? "Saving…" : "Set password"}
-              </Button>
-              <p className="text-xs text-muted-foreground">
-                Next: sign in with your email and the password you just chose,
-                then finish your profile.
+
+              <p className="mt-3.5 text-xs text-muted-foreground">
+                You&rsquo;ll sign in with this password next, then finish your
+                profile.
               </p>
+
+              <div className="mt-5 flex justify-end">
+                <Button type="submit" disabled={isSubmitting}>
+                  {isSubmitting ? "Saving…" : "Set password"}
+                </Button>
+              </div>
             </form>
-          )}
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      )}
     </PageLayout>
   );
 }
