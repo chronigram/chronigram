@@ -1,8 +1,10 @@
-import { expect, test } from "bun:test";
+import { APIError } from "better-auth/api";
+import { expect, spyOn, test } from "bun:test";
 import { and, eq, like } from "drizzle-orm";
 
 import {
   account,
+  inviteTombstones,
   posts,
   profiles,
   user,
@@ -21,6 +23,7 @@ import { INVITE_TTL_MS } from "@/shared/invites";
 import {
   acceptInvite,
   createInvite,
+  hashInviteToken,
   listPendingInvites,
   reissueInvite,
   removeInvite,
@@ -363,13 +366,13 @@ test("acceptInvite sets a self-chosen credential and keeps onboarding pending", 
     expect(row?.mustChangeCredentials).toBe(true);
     expect(row?.hasUserSetCredentials).toBe(true);
 
-    // Single use: the consumed token is gone.
+    // Single use: the consumed token is gone, tombstone yields 409.
     await expect(
       acceptInvite({
         token: result.invite!.token,
         newPassword: "another-pass-789"
       })
-    ).rejects.toMatchObject({ status: 404 });
+    ).rejects.toMatchObject({ status: 409 });
 
     // Accepted-but-incomplete members are not invitable.
     expect(
@@ -668,6 +671,186 @@ test("an admin-reset onboarded member stays off the invite surface", async () =>
       createInvite({ name: "Reset Member", email }, await adminHeaders())
     ).rejects.toMatchObject({ status: 409 });
   } finally {
+    cleanupUser(email);
+  }
+});
+
+test("re-clicking or re-accepting a consumed link rejects with 409 conflict", async () => {
+  const email = freshEmail("consumed-reclick");
+  const result = await createInvite(
+    { name: "Consumed Member", email },
+    await adminHeaders()
+  );
+  const token = result.invite!.token;
+  await acceptInvite({
+    token,
+    newPassword: "chosen-pass-456"
+  });
+  try {
+    // verifyInvite returns 409
+    expect(() => verifyInvite(token)).toThrow(
+      expect.objectContaining({
+        status: 409,
+        message: "This invite was already used"
+      })
+    );
+
+    // acceptInvite returns 409
+    await expect(
+      acceptInvite({
+        token,
+        newPassword: "another-pass-789"
+      })
+    ).rejects.toMatchObject({
+      status: 409,
+      message: "This invite was already used"
+    });
+
+    // Verification row was deleted and tombstone row was written with tokenHash
+    const tokenHash = hashInviteToken(token);
+    const tombstone = db
+      .select()
+      .from(inviteTombstones)
+      .where(eq(inviteTombstones.tokenHash, tokenHash))
+      .get();
+    expect(tombstone).toBeDefined();
+    expect(tombstone?.userId).toBe(result.user.id);
+  } finally {
+    cleanupUser(email);
+  }
+});
+
+test("acceptInvite handles INVALID_TOKEN catch by checking tombstone", async () => {
+  const email = freshEmail("invalid-token-race");
+  const result = await createInvite(
+    { name: "Race Member", email },
+    await adminHeaders()
+  );
+  const token = result.invite!.token;
+  const tokenHash = hashInviteToken(token);
+  try {
+    // Case 1: resetPassword throws INVALID_TOKEN and tombstone exists -> 409
+    db.insert(inviteTombstones)
+      .values({ tokenHash, userId: result.user.id })
+      .run();
+
+    const resetSpy = spyOn(auth.api, "resetPassword").mockImplementationOnce(
+      (() => {
+        throw new APIError("BAD_REQUEST", {
+          message: "Invalid token",
+          code: "INVALID_TOKEN"
+        });
+      }) as any
+    );
+
+    await expect(
+      acceptInvite({ token, newPassword: "another-pass-789" })
+    ).rejects.toMatchObject({
+      status: 409,
+      message: "This invite was already used"
+    });
+    expect(resetSpy).toHaveBeenCalledTimes(1);
+
+    // Case 2: resetPassword throws INVALID_TOKEN and NO tombstone exists -> 404
+    db.delete(inviteTombstones)
+      .where(eq(inviteTombstones.tokenHash, tokenHash))
+      .run();
+
+    spyOn(auth.api, "resetPassword").mockImplementationOnce((() => {
+      throw new APIError("BAD_REQUEST", {
+        message: "Invalid token",
+        code: "INVALID_TOKEN"
+      });
+    }) as any);
+
+    await expect(
+      acceptInvite({ token, newPassword: "another-pass-789" })
+    ).rejects.toMatchObject({
+      status: 404,
+      message: "Invite not found or expired"
+    });
+  } finally {
+    cleanupUser(email);
+  }
+});
+
+test("no-tombstone unknown and expired tokens reject with 404", async () => {
+  const nonExistentToken = "1".repeat(32);
+  expect(() => verifyInvite(nonExistentToken)).toThrow(
+    expect.objectContaining({
+      status: 404,
+      message: "Invite not found or expired"
+    })
+  );
+  await expect(
+    acceptInvite({
+      token: nonExistentToken,
+      newPassword: "chosen-pass-456"
+    })
+  ).rejects.toMatchObject({
+    status: 404,
+    message: "Invite not found or expired"
+  });
+
+  const email = freshEmail("expired-pin");
+  const result = await createInvite(
+    { name: "Expired Pin", email },
+    await adminHeaders()
+  );
+  try {
+    db.update(verification)
+      .set({ expiresAt: new Date(Date.now() - 1_000) })
+      .where(
+        eq(verification.identifier, `${RESET_PREFIX}${result.invite!.token}`)
+      )
+      .run();
+
+    expect(() => verifyInvite(result.invite!.token)).toThrow(
+      expect.objectContaining({
+        status: 404,
+        message: "Invite not found or expired"
+      })
+    );
+    await expect(
+      acceptInvite({
+        token: result.invite!.token,
+        newPassword: "chosen-pass-456"
+      })
+    ).rejects.toMatchObject({
+      status: 404,
+      message: "Invite not found or expired"
+    });
+  } finally {
+    cleanupUser(email);
+  }
+});
+
+test("acceptInvite succeeds even if tombstone insert fails", async () => {
+  const email = freshEmail("degrade-member");
+  const result = await createInvite(
+    { name: "Degrade Member", email },
+    await adminHeaders()
+  );
+  const token = result.invite!.token;
+
+  // Spy on db.insert to throw when inserting into inviteTombstones
+  const origInsert = db.insert.bind(db);
+  const insertSpy = spyOn(db, "insert").mockImplementation((table: any) => {
+    if (table === inviteTombstones) {
+      throw new Error("Disk full or simulated failure");
+    }
+    return origInsert(table);
+  });
+
+  try {
+    const accepted = await acceptInvite({
+      token,
+      newPassword: "chosen-pass-456"
+    });
+    expect(accepted.email).toBe(email);
+    expect(await signInWorks(email, "chosen-pass-456")).toBe(true);
+  } finally {
+    insertSpy.mockRestore();
     cleanupUser(email);
   }
 });

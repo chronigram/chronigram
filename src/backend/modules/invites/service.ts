@@ -1,10 +1,17 @@
 import { isAPIError } from "better-auth/api";
 import { and, asc, eq, isNull, like } from "drizzle-orm";
 
-import { account, profiles, user, verification } from "@/backend/db/schema";
+import {
+  account,
+  inviteTombstones,
+  profiles,
+  user,
+  verification
+} from "@/backend/db/schema";
 import { auth } from "@/backend/lib/auth";
 import { db } from "@/backend/lib/db";
 import { badRequest, conflict, notFound } from "@/backend/lib/errors";
+import { getLogger } from "@/backend/lib/logger";
 import type { Paginated } from "@/backend/lib/responses";
 import { paginated } from "@/backend/lib/responses";
 import {
@@ -34,6 +41,35 @@ import {
 // only exist for onboarded users once password-reset email ships, so the
 // LIKE-scoped revocations below never touch them.
 const RESET_PASSWORD_IDENTIFIER_PREFIX = "reset-password:";
+const log = getLogger(["app", "invites"]);
+
+export function hashInviteToken(token: string): string {
+  return new Bun.CryptoHasher("sha256").update(token).digest("hex");
+}
+
+function isInviteTombstoned(token: string): boolean {
+  const tokenHash = hashInviteToken(token);
+  const row = db
+    .select({ tokenHash: inviteTombstones.tokenHash })
+    .from(inviteTombstones)
+    .where(eq(inviteTombstones.tokenHash, tokenHash))
+    .get();
+  return row !== undefined;
+}
+
+function recordInviteTombstone(token: string, userId: string): void {
+  try {
+    const tokenHash = hashInviteToken(token);
+    db.insert(inviteTombstones)
+      .values({
+        tokenHash,
+        userId
+      })
+      .run();
+  } catch (error) {
+    log.warn("failed to record invite tombstone", { userId, error });
+  }
+}
 
 type UserRow = typeof user.$inferSelect;
 
@@ -261,32 +297,46 @@ export function listPendingInvites(): Paginated<PendingInvite> {
 
 export function verifyInvite(token: string): InvitePreview {
   const found = findInviteToken(token);
-  if (!found || found.row.expiresAt.getTime() <= Date.now()) {
-    throw notFound("Invite not found or expired");
+  if (found) {
+    if (found.row.expiresAt.getTime() <= Date.now()) {
+      throw notFound("Invite not found or expired");
+    }
+    if (!found.user.mustChangeCredentials) {
+      // The member finished onboarding; a lingering link must not be a takeover
+      // path to their account.
+      revokeInviteTokens(found.user.id);
+      throw conflict("This invite was already used");
+    }
+    return {
+      name: found.user.name,
+      email: found.user.email,
+      expiresAt: found.row.expiresAt.toISOString()
+    };
   }
-  if (!found.user.mustChangeCredentials) {
-    // The member finished onboarding; a lingering link must not be a takeover
-    // path to their account.
-    revokeInviteTokens(found.user.id);
+
+  if (isInviteTombstoned(token)) {
     throw conflict("This invite was already used");
   }
-  return {
-    name: found.user.name,
-    email: found.user.email,
-    expiresAt: found.row.expiresAt.toISOString()
-  };
+  throw notFound("Invite not found or expired");
 }
 
 export async function acceptInvite(
   input: AcceptInviteBody
 ): Promise<{ email: string }> {
   const found = findInviteToken(input.token);
-  if (!found || found.row.expiresAt.getTime() <= Date.now()) {
+  if (found) {
+    if (found.row.expiresAt.getTime() <= Date.now()) {
+      throw notFound("Invite not found or expired");
+    }
+    if (!found.user.mustChangeCredentials) {
+      revokeInviteTokens(found.user.id);
+      throw conflict("This invite was already used");
+    }
+  } else {
+    if (isInviteTombstoned(input.token)) {
+      throw conflict("This invite was already used");
+    }
     throw notFound("Invite not found or expired");
-  }
-  if (!found.user.mustChangeCredentials) {
-    revokeInviteTokens(found.user.id);
-    throw conflict("This invite was already used");
   }
 
   try {
@@ -299,6 +349,9 @@ export async function acceptInvite(
     if (isAPIError(error)) {
       const code = error.body?.code;
       if (code === "INVALID_TOKEN") {
+        if (isInviteTombstoned(input.token)) {
+          throw conflict("This invite was already used");
+        }
         throw notFound("Invite not found or expired");
       }
       if (code === "PASSWORD_TOO_SHORT" || code === "PASSWORD_TOO_LONG") {
@@ -317,5 +370,6 @@ export async function acceptInvite(
   }
 
   markCredentialsUserSet(found.user.id);
+  recordInviteTombstone(input.token, found.user.id);
   return { email: found.user.email };
 }

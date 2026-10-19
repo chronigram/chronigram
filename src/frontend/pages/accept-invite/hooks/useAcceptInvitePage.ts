@@ -10,7 +10,7 @@ import { useServerErrors } from "@/frontend/lib/form/useServerErrors";
 import { newPasswordSchema } from "@/shared/users";
 
 type AcceptInvitePageStatus = "checking" | "invalid" | "ready";
-type DeadEndReason = "expired" | "used" | "network";
+type DeadEndReason = "invalid" | "used" | "network";
 
 export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] || name;
@@ -20,7 +20,7 @@ export function resolveDeadEndReason(
   token: string | null,
   error: unknown
 ): DeadEndReason {
-  if (!token) return "expired";
+  if (!token) return "invalid";
   if (isNetworkFailure(error)) return "network";
   if (
     error != null &&
@@ -30,7 +30,7 @@ export function resolveDeadEndReason(
   ) {
     return "used";
   }
-  return "expired";
+  return "invalid";
 }
 
 export const acceptInviteFormSchema = z

@@ -211,6 +211,20 @@ export const reactions = sqliteTable(
   ]
 );
 
+export const inviteTombstones = sqliteTable(
+  "invite_tombstones",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    consumedAt: integer("consumed_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`)
+  },
+  t => [index("invite_tombstones_user_id_idx").on(t.userId)]
+);
+
 // Generated WebP variant storage keys, keyed by variant name. The original
 // bytes are addressed by media.path; this holds only the derived variants.
 export type MediaVariants = Record<MediaVariant, string>;
@@ -220,3 +234,4 @@ export type Profile = typeof profiles.$inferSelect;
 export type Post = typeof posts.$inferSelect;
 export type Comment = typeof comments.$inferSelect;
 export type Reaction = typeof reactions.$inferSelect;
+export type InviteTombstone = typeof inviteTombstones.$inferSelect;

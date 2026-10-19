@@ -134,7 +134,27 @@ describe("invite routes", () => {
         newPassword: "another-pass-789"
       })
     });
-    expect(reused.status).toBe(404);
+    expect(reused.status).toBe(409);
+
+    const verifyReused = await routeRequest(
+      `/api/invites/verify?token=${invite.token}`
+    );
+    expect(verifyReused.status).toBe(409);
+
+    const verifyMissing = await routeRequest(
+      "/api/invites/verify?token=unknown-token-that-does-not-exist"
+    );
+    expect(verifyMissing.status).toBe(404);
+
+    const acceptMissing = await routeRequest("/api/invites/accept", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        token: "unknown-token-that-does-not-exist",
+        newPassword: "another-pass-789"
+      })
+    });
+    expect(acceptMissing.status).toBe(404);
 
     cleanupInvited(email);
   });

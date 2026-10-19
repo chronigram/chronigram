@@ -74,10 +74,10 @@ export function AcceptInvitePage() {
             </p>
             <p className="text-xs text-muted-foreground">
               {deadEnd === "used"
-                ? "It was already used — each link works once. Ask an admin to send a new one."
+                ? "You've already set your password. Sign in to finish setting up."
                 : deadEnd === "network"
                   ? "Couldn't reach the server. Check your connection and reload the page."
-                  : "It may have expired or already been used. Ask an admin to send a new link."}
+                  : "This link didn't work. It may be invalid or expired. Ask an admin to send a new one."}
             </p>
           </div>
         </Card>
