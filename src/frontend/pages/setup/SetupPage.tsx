@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { cn } from "cn";
 import { Controller, useForm } from "react-hook-form";
 import { Navigate, useNavigate } from "react-router";
 import { z } from "zod";
@@ -10,13 +11,7 @@ import { useCompleteProfile } from "@/frontend/api/users/mutation/useCompletePro
 import { useUser } from "@/frontend/api/users/query/useUser";
 import { PageLayout } from "@/frontend/components/layout/PageLayout";
 import { Button } from "@/frontend/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle
-} from "@/frontend/components/ui/card";
+import { Card, CardContent } from "@/frontend/components/ui/card";
 import {
   Field,
   FieldError,
@@ -107,12 +102,14 @@ export function SetupPage() {
     handleSubmit,
     reset,
     setError,
+    watch,
     formState: { errors, isSubmitting }
   } = useForm<SetupFormInput, unknown, SetupFormOutput>({
     resolver: zodResolver(buildSetupFormSchema(requiresCredentialChange)),
     defaultValues: emptyDefaults
   });
   const handleServerError = useServerErrors(setError);
+  const bioLength = (watch("bio") ?? "").length;
 
   useEffect(() => {
     if (!user) return;
@@ -161,23 +158,37 @@ export function SetupPage() {
 
   if (isLoading || !user) {
     return (
-      <PageLayout className="max-w-md">
+      <PageLayout centered className="max-w-sm">
         <p className="text-sm text-muted-foreground">Loading…</p>
       </PageLayout>
     );
   }
 
   return (
-    <PageLayout className="max-w-md">
-      <Card className="w-full">
-        <CardHeader>
-          <CardTitle>Set up your account</CardTitle>
-          <CardDescription>
+    <PageLayout centered className="max-w-sm">
+      <section className="text-center flex flex-col items-center gap-y-6 mb-6">
+        <div>
+          <img
+            src="/apple-touch-icon.png"
+            alt=""
+            aria-hidden="true"
+            width={32}
+            height={32}
+          />
+        </div>
+        <div>
+          <h1 className="text-2xl font-bold wrap-anywhere">
+            Set up your account
+          </h1>
+          <small className="text-muted-foreground wrap-anywhere">
             {requiresCredentialChange
               ? "Finish your profile and choose your own password."
               : "Finish your profile to join the timeline."}
-          </CardDescription>
-        </CardHeader>
+          </small>
+        </div>
+      </section>
+
+      <Card className="w-full">
         <CardContent>
           <form onSubmit={handleSubmit(onSubmit)}>
             <FieldGroup>
@@ -190,8 +201,43 @@ export function SetupPage() {
                     <Input
                       {...field}
                       id={field.name}
+                      autoComplete="name"
                       aria-invalid={fieldState.invalid}
+                      variant="soft"
                     />
+                    {fieldState.invalid && (
+                      <FieldError errors={[fieldState.error]} />
+                    )}
+                  </Field>
+                )}
+              />
+              <Controller
+                name="username"
+                control={control}
+                render={({ field, fieldState }) => (
+                  <Field data-invalid={fieldState.invalid}>
+                    <FieldLabel htmlFor={field.name}>Username</FieldLabel>
+                    <div
+                      className={cn(
+                        "flex h-10 items-center gap-1 rounded-2xl bg-background pr-3 pl-3.5 text-sm shadow-xs focus-within:ring-2 focus-within:ring-primary/20 dark:bg-input/30",
+                        fieldState.invalid &&
+                          "ring-2 ring-destructive/20 dark:ring-destructive/40"
+                      )}
+                    >
+                      <span className="shrink-0 text-muted-foreground">@</span>
+                      <Input
+                        {...field}
+                        id={field.name}
+                        aria-invalid={fieldState.invalid}
+                        variant="bare"
+                        onChange={e =>
+                          field.onChange(e.target.value.toLowerCase())
+                        }
+                        autoComplete="username"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                      />
+                    </div>
                     {fieldState.invalid && (
                       <FieldError errors={[fieldState.error]} />
                     )}
@@ -210,30 +256,7 @@ export function SetupPage() {
                       type="email"
                       autoComplete="email"
                       aria-invalid={fieldState.invalid}
-                    />
-                    {fieldState.invalid && (
-                      <FieldError errors={[fieldState.error]} />
-                    )}
-                  </Field>
-                )}
-              />
-              <Controller
-                name="username"
-                control={control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>Username</FieldLabel>
-                    <Input
-                      {...field}
-                      id={field.name}
-                      onChange={event =>
-                        field.onChange(event.target.value.toLowerCase())
-                      }
-                      autoComplete="username"
-                      autoCapitalize="none"
-                      autoCorrect="off"
-                      placeholder="lowercase letters, digits, underscore"
-                      aria-invalid={fieldState.invalid}
+                      variant="soft"
                     />
                     {fieldState.invalid && (
                       <FieldError errors={[fieldState.error]} />
@@ -246,13 +269,27 @@ export function SetupPage() {
                 control={control}
                 render={({ field, fieldState }) => (
                   <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>Bio (optional)</FieldLabel>
+                    <FieldLabel htmlFor={field.name}>Bio</FieldLabel>
                     <Textarea
                       {...field}
+                      value={field.value ?? ""}
                       id={field.name}
-                      maxLength={500}
                       aria-invalid={fieldState.invalid}
+                      maxLength={500}
+                      placeholder="Write a short bio…"
+                      variant="soft"
+                      className="min-h-29 resize-none"
                     />
+                    <div className="flex justify-end">
+                      <span
+                        className={cn(
+                          "text-xs tabular-nums text-muted-foreground transition-colors",
+                          bioLength >= 450 && "font-medium text-destructive"
+                        )}
+                      >
+                        {bioLength} / 500
+                      </span>
+                    </div>
                     {fieldState.invalid && (
                       <FieldError errors={[fieldState.error]} />
                     )}
@@ -275,6 +312,7 @@ export function SetupPage() {
                           autoComplete="current-password"
                           placeholder="The password you signed in with"
                           aria-invalid={fieldState.invalid}
+                          variant="soft"
                         />
                         {fieldState.invalid && (
                           <FieldError errors={[fieldState.error]} />
@@ -296,6 +334,7 @@ export function SetupPage() {
                           autoComplete="new-password"
                           placeholder="At least 8 characters"
                           aria-invalid={fieldState.invalid}
+                          variant="soft"
                         />
                         {fieldState.invalid && (
                           <FieldError errors={[fieldState.error]} />
@@ -316,6 +355,7 @@ export function SetupPage() {
                           id={field.name}
                           autoComplete="new-password"
                           aria-invalid={fieldState.invalid}
+                          variant="soft"
                         />
                         {fieldState.invalid && (
                           <FieldError errors={[fieldState.error]} />

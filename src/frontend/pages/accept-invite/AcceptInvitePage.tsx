@@ -29,10 +29,10 @@ export function AcceptInvitePage() {
         </div>
         {status === "ready" && (
           <div>
-            <h1 className="text-2xl font-bold [overflow-wrap:anywhere]">
+            <h1 className="text-2xl font-bold wrap-anywhere">
               Welcome, {greeting}
             </h1>
-            <small className="text-muted-foreground [overflow-wrap:anywhere]">
+            <small className="text-muted-foreground wrap-anywhere">
               {email}
             </small>
           </div>
