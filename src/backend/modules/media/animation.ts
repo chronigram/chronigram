@@ -102,15 +102,6 @@ function isAnimatedPng(bytes: Uint8Array): boolean {
   return false;
 }
 
-export function detectAnimatedImage(bytes: Uint8Array, mime: string): boolean {
-  switch (mime) {
-    case "image/gif":
-      return isAnimatedGif(bytes);
-    case "image/webp":
-      return isAnimatedWebP(bytes);
-    case "image/png":
-      return isAnimatedPng(bytes);
-    default:
-      return false;
-  }
+export function detectAnimatedImage(bytes: Uint8Array): boolean {
+  return isAnimatedGif(bytes) || isAnimatedWebP(bytes) || isAnimatedPng(bytes);
 }

@@ -36,7 +36,7 @@ describe("detectAnimatedImage", () => {
     const staticGif = new TextEncoder().encode(
       "GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;"
     );
-    expect(detectAnimatedImage(staticGif, "image/gif")).toBe(false);
+    expect(detectAnimatedImage(staticGif)).toBe(false);
 
     const animatedGif = concatBytes(
       new TextEncoder().encode("GIF89a"),
@@ -44,7 +44,7 @@ describe("detectAnimatedImage", () => {
       new TextEncoder().encode("NETSCAPE2.0"),
       new Uint8Array([0x03, 0x01, 0x00, 0x00, 0x00, 0x3b])
     );
-    expect(detectAnimatedImage(animatedGif, "image/gif")).toBe(true);
+    expect(detectAnimatedImage(animatedGif)).toBe(true);
   });
 
   test("identifies animated WebP by ANIM or ANMF fourcc", () => {
@@ -57,7 +57,7 @@ describe("detectAnimatedImage", () => {
       new Uint8Array([8, 0, 0, 0]),
       new Uint8Array(8) // VP8 payload
     );
-    expect(detectAnimatedImage(staticWebP, "image/webp")).toBe(false);
+    expect(detectAnimatedImage(staticWebP)).toBe(false);
 
     const animatedWebPWithAnim = concatBytes(
       new TextEncoder().encode("RIFF"),
@@ -66,7 +66,7 @@ describe("detectAnimatedImage", () => {
       new Uint8Array([6, 0, 0, 0]),
       new Uint8Array(6) // ANIM payload
     );
-    expect(detectAnimatedImage(animatedWebPWithAnim, "image/webp")).toBe(true);
+    expect(detectAnimatedImage(animatedWebPWithAnim)).toBe(true);
 
     const animatedWebPWithAnmf = concatBytes(
       new TextEncoder().encode("RIFF"),
@@ -75,7 +75,7 @@ describe("detectAnimatedImage", () => {
       new Uint8Array([6, 0, 0, 0]),
       new Uint8Array(6) // ANMF payload
     );
-    expect(detectAnimatedImage(animatedWebPWithAnmf, "image/webp")).toBe(true);
+    expect(detectAnimatedImage(animatedWebPWithAnmf)).toBe(true);
   });
 
   test("identifies APNG by acTL chunk before IDAT", () => {
@@ -88,7 +88,7 @@ describe("detectAnimatedImage", () => {
     const iendChunk = createPngChunk("IEND");
 
     const plainPng = concatBytes(pngHeader, ihdrChunk, idatChunk, iendChunk);
-    expect(detectAnimatedImage(plainPng, "image/png")).toBe(false);
+    expect(detectAnimatedImage(plainPng)).toBe(false);
 
     const apng = concatBytes(
       pngHeader,
@@ -97,18 +97,57 @@ describe("detectAnimatedImage", () => {
       idatChunk,
       iendChunk
     );
-    expect(detectAnimatedImage(apng, "image/png")).toBe(true);
+    expect(detectAnimatedImage(apng)).toBe(true);
+  });
+
+  test("foreign animation markers in non-matching formats do not trigger false positives", () => {
+    // Static WebP whose payload contains NETSCAPE2.0 must not trigger the GIF sniffer
+    const staticWebPWithNetscape = concatBytes(
+      new TextEncoder().encode("RIFF"),
+      new Uint8Array([28, 0, 0, 0]),
+      new TextEncoder().encode("WEBPVP8 "),
+      new Uint8Array([16, 0, 0, 0]),
+      new TextEncoder().encode("NETSCAPE2.0"),
+      new Uint8Array(5)
+    );
+    expect(detectAnimatedImage(staticWebPWithNetscape)).toBe(false);
+
+    // Static GIF containing ANIM / ANMF fourcc in payload must not trigger the WebP sniffer
+    const staticGifWithAnim = concatBytes(
+      new TextEncoder().encode("GIF89a\x01\x00\x01\x00ANIM"),
+      new TextEncoder().encode("ANMF\x00\x00\x00;")
+    );
+    expect(detectAnimatedImage(staticGifWithAnim)).toBe(false);
+
+    // Animated WebP with NETSCAPE2.0 in payload is still detected via WebP branch
+    const animatedWebPWithNetscape = concatBytes(
+      new TextEncoder().encode("RIFF"),
+      new Uint8Array([42, 0, 0, 0]),
+      new TextEncoder().encode("WEBPANMF"),
+      new Uint8Array([18, 0, 0, 0]),
+      new TextEncoder().encode("NETSCAPE2.0"),
+      new Uint8Array(7)
+    );
+    expect(detectAnimatedImage(animatedWebPWithNetscape)).toBe(true);
   });
 
   test("returns false for AVIF, JPEG, unknown types, and corrupt buffers", () => {
-    expect(detectAnimatedImage(new Uint8Array([1, 2, 3]), "image/avif")).toBe(
-      false
+    const avifHeader = concatBytes(
+      new Uint8Array([0x00, 0x00, 0x00, 0x1c]),
+      new TextEncoder().encode("ftypavif"),
+      new Uint8Array(16)
     );
-    expect(
-      detectAnimatedImage(new Uint8Array([0xff, 0xd8, 0xff]), "image/jpeg")
-    ).toBe(false);
-    expect(detectAnimatedImage(new Uint8Array(0), "image/gif")).toBe(false);
-    expect(detectAnimatedImage(new Uint8Array(4), "image/webp")).toBe(false);
-    expect(detectAnimatedImage(new Uint8Array(6), "image/png")).toBe(false);
+    expect(detectAnimatedImage(avifHeader)).toBe(false);
+
+    const jpegHeader = new Uint8Array([
+      0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46
+    ]);
+    expect(detectAnimatedImage(jpegHeader)).toBe(false);
+
+    expect(detectAnimatedImage(new Uint8Array([1, 2, 3]))).toBe(false);
+    expect(detectAnimatedImage(new Uint8Array([0xff, 0xd8, 0xff]))).toBe(false);
+    expect(detectAnimatedImage(new Uint8Array(0))).toBe(false);
+    expect(detectAnimatedImage(new Uint8Array(4))).toBe(false);
+    expect(detectAnimatedImage(new Uint8Array(6))).toBe(false);
   });
 });

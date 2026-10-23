@@ -38,7 +38,7 @@ export async function uploadMedia(
   const mediaStorage = dependencies.storage ?? storage;
 
   const fileBytes = new Uint8Array(await file.arrayBuffer());
-  const isAnimated = detectAnimatedImage(fileBytes, mimeType);
+  const isAnimated = detectAnimatedImage(fileBytes);
 
   // Bun.Image does no work until a terminal is awaited.
   const img = new Bun.Image(file, { maxPixels: MAX_PIXELS, autoOrient: true });

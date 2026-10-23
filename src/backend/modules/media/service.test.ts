@@ -259,3 +259,26 @@ test("animated WebP upload skips variants and placeholder with animated: true wi
     db.delete(media).where(eq(media.id, result.id)).run();
   }
 });
+
+test("mislabeled animated WebP (declared image/png) is detected as animated and skips variants", async () => {
+  const trackingStorage = new TrackingStorage();
+  const file = new Blob([await animatedWebpBlob().arrayBuffer()], {
+    type: "image/png"
+  });
+  const result = await uploadMedia(
+    uploaderId,
+    { file, mimeType: "image/png" },
+    { storage: trackingStorage }
+  );
+
+  try {
+    expect(result.animated).toBe(true);
+    expect(result.variants).toBeNull();
+    expect(result.placeholder).toBeNull();
+    expect(result.mimeType).toBe("image/png");
+    expect(result.path).toMatch(/\.png$/);
+    expect(trackingStorage.objects.size).toBe(1); // original only
+  } finally {
+    db.delete(media).where(eq(media.id, result.id)).run();
+  }
+});
