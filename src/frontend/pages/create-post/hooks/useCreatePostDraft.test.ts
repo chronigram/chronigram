@@ -4,8 +4,10 @@ import {
   filterSelectedFiles,
   isFullFrame,
   isPristine,
+  resolveUploadFile,
   shouldShowReset,
-  type CropState
+  type CropState,
+  type SelectedImage
 } from "./useCreatePostDraft";
 
 describe("isFullFrame", () => {
@@ -199,5 +201,172 @@ describe("filterSelectedFiles", () => {
     expect(result.accepted.length).toBe(1);
     expect(result.rejected.length).toBe(1);
     expect(result.rejected[0]?.name).toBe("doc.pdf");
+  });
+});
+
+describe("resolveUploadFile", () => {
+  const decodable = new Set(["image/jpeg", "image/png", "image/webp"]);
+  const normalMediaSize = { width: 1000, height: 800 };
+  const oversizedMediaSize = { width: 8000, height: 6000 };
+
+  const makeImage = (options: {
+    type: string;
+    pristine: boolean;
+    mediaSize?: { width: number; height: number };
+    croppedAreaPixels?: {
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    } | null;
+  }): SelectedImage => {
+    const file = new File(["bytes"], "test.img", { type: options.type });
+    const size = options.mediaSize ?? normalMediaSize;
+    return {
+      id: "test-id",
+      originalFile: file,
+      previewUrl: "blob:test",
+      crop: options.pristine
+        ? {
+            mode: "original",
+            zoom: 1,
+            crop: { x: 0, y: 0 },
+            croppedAreaPixels: options.croppedAreaPixels ?? {
+              x: 0,
+              y: 0,
+              width: size.width,
+              height: size.height
+            },
+            mediaSize: size
+          }
+        : {
+            mode: "1:1",
+            zoom: 1.5,
+            crop: { x: 10, y: 10 },
+            croppedAreaPixels: { x: 10, y: 10, width: 400, height: 400 },
+            mediaSize: size
+          }
+    };
+  };
+
+  it("1. pristine, <= MAX_PIXELS, decodable -> returns originalFile directly", async () => {
+    const image = makeImage({ type: "image/jpeg", pristine: true });
+    let cropCalled = false;
+    let reencodeCalled = false;
+
+    const result = await resolveUploadFile({
+      image,
+      mediaSize: normalMediaSize,
+      decodable,
+      cropFile: async () => {
+        cropCalled = true;
+        return new File(["crop"], "cropped.webp");
+      },
+      reencode: async () => {
+        reencodeCalled = true;
+        return new File(["reencode"], "reencoded.webp");
+      }
+    });
+
+    expect(result).toBe(image.originalFile);
+    expect(cropCalled).toBe(false);
+    expect(reencodeCalled).toBe(false);
+  });
+
+  it("2. pristine, <= MAX_PIXELS, undecodable -> delegates to reencode", async () => {
+    const image = makeImage({ type: "image/avif", pristine: true });
+    const reencodedFile = new File(["reencode"], "reencoded.webp", {
+      type: "image/webp"
+    });
+    let reencodeCalledWith: File | null = null;
+
+    const result = await resolveUploadFile({
+      image,
+      mediaSize: normalMediaSize,
+      decodable,
+      reencode: async file => {
+        reencodeCalledWith = file;
+        return reencodedFile;
+      }
+    });
+
+    expect(result).toBe(reencodedFile);
+    expect(reencodeCalledWith!).toBe(image.originalFile);
+  });
+
+  it("3. pristine, > MAX_PIXELS, decodable -> calls cropFile with full-frame area", async () => {
+    const image = makeImage({
+      type: "image/jpeg",
+      pristine: true,
+      mediaSize: oversizedMediaSize
+    });
+    const croppedFile = new File(["crop"], "downscaled.webp", {
+      type: "image/webp"
+    });
+    let croppedArea: unknown = null;
+
+    const result = await resolveUploadFile({
+      image,
+      mediaSize: oversizedMediaSize,
+      decodable,
+      cropFile: async (_url, area) => {
+        croppedArea = area;
+        return croppedFile;
+      }
+    });
+
+    expect(result).toBe(croppedFile);
+    expect(croppedArea).toEqual({
+      x: 0,
+      y: 0,
+      width: oversizedMediaSize.width,
+      height: oversizedMediaSize.height
+    });
+  });
+
+  it("4. pristine, > MAX_PIXELS, undecodable -> delegates to reencode", async () => {
+    const image = makeImage({
+      type: "image/avif",
+      pristine: true,
+      mediaSize: oversizedMediaSize
+    });
+    const reencodedFile = new File(["reencode"], "reencoded.webp", {
+      type: "image/webp"
+    });
+    let reencodeCalled = false;
+
+    const result = await resolveUploadFile({
+      image,
+      mediaSize: oversizedMediaSize,
+      decodable,
+      reencode: async () => {
+        reencodeCalled = true;
+        return reencodedFile;
+      }
+    });
+
+    expect(result).toBe(reencodedFile);
+    expect(reencodeCalled).toBe(true);
+  });
+
+  it("5. non-pristine -> calls cropFile with croppedAreaPixels", async () => {
+    const image = makeImage({ type: "image/jpeg", pristine: false });
+    const croppedFile = new File(["crop"], "cropped.webp", {
+      type: "image/webp"
+    });
+    let croppedArea: unknown = null;
+
+    const result = await resolveUploadFile({
+      image,
+      mediaSize: normalMediaSize,
+      decodable,
+      cropFile: async (_url, area) => {
+        croppedArea = area;
+        return croppedFile;
+      }
+    });
+
+    expect(result).toBe(croppedFile);
+    expect(croppedArea).toEqual({ x: 10, y: 10, width: 400, height: 400 });
   });
 });

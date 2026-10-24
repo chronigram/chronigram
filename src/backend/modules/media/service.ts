@@ -54,6 +54,11 @@ export async function uploadMedia(
         `Image is too large — the maximum is about ${MAX_IMAGE_MEGAPIXELS} megapixels. Resize or crop it and try again.`
       );
     }
+    if (message.includes("format not supported")) {
+      throw badRequest(
+        `This server can't decode ${mimeType} images — try a JPEG, PNG, GIF, or WebP.`
+      );
+    }
     throw badRequest(
       `Unsupported or corrupt image: ${message || "decode failed"}`
     );

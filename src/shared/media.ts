@@ -9,6 +9,13 @@ export const ACCEPTED_IMAGE_TYPES = [
 ] as const;
 export type AcceptedImageType = (typeof ACCEPTED_IMAGE_TYPES)[number];
 
+export const DEFAULT_DECODABLE_IMAGE_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp"
+] as const;
+
 export const MAX_IMAGE_SIZE_BYTES = 25 * 1024 * 1024;
 export const IMAGE_FILE_MESSAGE =
   "File must be a JPEG, PNG, GIF, WebP, or AVIF image up to 25 MB";

@@ -116,6 +116,31 @@ test("uploadMedia rejects a non-image payload with badRequest", async () => {
   ).rejects.toThrow(/Unsupported or corrupt image/);
 });
 
+test("uploadMedia rejects an unsupported format with a friendly message", async () => {
+  const OriginalImage = Bun.Image;
+  try {
+    // @ts-expect-error mocking for test
+    Bun.Image = class MockImage {
+      metadata() {
+        return Promise.reject(
+          new Error(
+            "Image: format not supported on this machine (HEIC/AVIF/TIFF require the OS codec)"
+          )
+        );
+      }
+    };
+
+    const file = new Blob([new Uint8Array([0, 1, 2])], { type: "image/avif" });
+    await expect(
+      uploadMedia(uploaderId, { file, mimeType: "image/avif" })
+    ).rejects.toThrow(
+      "This server can't decode image/avif images — try a JPEG, PNG, GIF, or WebP."
+    );
+  } finally {
+    Bun.Image = OriginalImage;
+  }
+});
+
 test("uploadMedia rejects an image over the pixel cap with a megapixel hint", async () => {
   await expect(
     uploadMedia(uploaderId, {

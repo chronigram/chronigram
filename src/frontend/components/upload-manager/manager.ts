@@ -24,7 +24,7 @@ export interface UploadItem {
 
 export function validateImageFile(file: File): string | null {
   if (!(ACCEPTED_IMAGE_TYPES as readonly string[]).includes(file.type)) {
-    return "Unsupported image format — use a JPEG, PNG, GIF, WebP, or AVIF.";
+    return "Unsupported image format. Use a JPEG, PNG, GIF, WebP, or AVIF.";
   }
   if (file.size > MAX_IMAGE_SIZE_BYTES) {
     const sizeMb = (file.size / (1024 * 1024)).toFixed(1);

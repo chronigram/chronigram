@@ -4,6 +4,7 @@ import type { Area, Point } from "react-easy-crop";
 import { useNavigate } from "react-router";
 
 import { useSession } from "@/frontend/api/auth";
+import { useMediaCapabilities } from "@/frontend/api/media/query/useMediaCapabilities";
 import { useUser } from "@/frontend/api/users/query/useUser";
 import type { AspectRatioMode } from "@/frontend/components/crop/constants";
 import {
@@ -13,6 +14,7 @@ import {
 import type { CropCommit } from "@/frontend/components/crop/CropOverlay";
 import { validateImageFile } from "@/frontend/components/upload-manager/manager";
 import { postQueue } from "@/frontend/components/upload-manager/post-queue";
+import { ensureServerDecodable } from "@/frontend/components/upload-manager/reencode";
 import { MAX_PIXELS } from "@/shared/media";
 import { MAX_MEDIA_PER_POST } from "@/shared/posts";
 
@@ -93,10 +95,68 @@ export function filterSelectedFiles(
   return { accepted, rejected };
 }
 
+type ResolveUploadFileInput = {
+  image: SelectedImage;
+  mediaSize: { width: number; height: number };
+  decodable: ReadonlySet<string>;
+  cropFile?: (
+    sourceUrl: string,
+    pixelCrop: Area,
+    sourceName: string
+  ) => Promise<File>;
+  reencode?: (file: File, decodable: ReadonlySet<string>) => Promise<File>;
+};
+
+export async function resolveUploadFile({
+  image,
+  mediaSize,
+  decodable,
+  cropFile = getCroppedFile,
+  reencode = ensureServerDecodable
+}: ResolveUploadFileInput): Promise<File> {
+  const effectiveCrop: CropState = image.crop.mediaSize
+    ? image.crop
+    : { ...image.crop, mediaSize };
+  const pristine = isPristine(effectiveCrop);
+  const isOversized = mediaSize.width * mediaSize.height > MAX_PIXELS;
+  const isDecodable = decodable.has(image.originalFile.type);
+
+  if (pristine && !isDecodable) {
+    return await reencode(image.originalFile, decodable);
+  }
+
+  if (pristine && !isOversized) {
+    return image.originalFile;
+  }
+
+  if (pristine && isOversized) {
+    const fullFrameArea: Area = {
+      x: 0,
+      y: 0,
+      width: mediaSize.width,
+      height: mediaSize.height
+    };
+    return await cropFile(
+      image.previewUrl,
+      fullFrameArea,
+      image.originalFile.name
+    );
+  }
+
+  const cropArea: Area = image.crop.croppedAreaPixels ?? {
+    x: 0,
+    y: 0,
+    width: mediaSize.width,
+    height: mediaSize.height
+  };
+  return await cropFile(image.previewUrl, cropArea, image.originalFile.name);
+}
+
 export function useCreatePostDraft() {
   const navigate = useNavigate();
   const { data: session } = useSession();
   const { data: user } = useUser();
+  const decodable = useMediaCapabilities();
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [images, setImages] = useState<SelectedImage[]>([]);
@@ -387,41 +447,12 @@ export function useCreatePostDraft() {
           mediaSize = await loadImageSize(image.previewUrl);
         }
 
-        const effectiveCrop: CropState = image.crop.mediaSize
-          ? image.crop
-          : { ...image.crop, mediaSize };
-        const pristine = isPristine(effectiveCrop);
-        const isOversized = mediaSize.width * mediaSize.height > MAX_PIXELS;
-
-        if (pristine && !isOversized) {
-          filesToUpload.push(image.originalFile);
-        } else if (pristine && isOversized) {
-          const fullFrameArea: Area = {
-            x: 0,
-            y: 0,
-            width: mediaSize.width,
-            height: mediaSize.height
-          };
-          const cropped = await getCroppedFile(
-            image.previewUrl,
-            fullFrameArea,
-            image.originalFile.name
-          );
-          filesToUpload.push(cropped);
-        } else {
-          const cropArea: Area = image.crop.croppedAreaPixels ?? {
-            x: 0,
-            y: 0,
-            width: mediaSize.width,
-            height: mediaSize.height
-          };
-          const cropped = await getCroppedFile(
-            image.previewUrl,
-            cropArea,
-            image.originalFile.name
-          );
-          filesToUpload.push(cropped);
-        }
+        const file = await resolveUploadFile({
+          image,
+          mediaSize,
+          decodable
+        });
+        filesToUpload.push(file);
       }
 
       postQueue.submitPost(session.user.id, caption, filesToUpload);

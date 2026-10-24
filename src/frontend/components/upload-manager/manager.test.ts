@@ -351,7 +351,7 @@ test("validateImageFile accepts supported types and rejects the rest", () => {
   expect(validateImageFile(imageFile("b.avif", "image/avif"))).toBeNull();
   expect(validateImageFile(imageFile("d.gif", "image/gif"))).toBeNull();
   expect(validateImageFile(imageFile("c.heic", "image/heic"))).toBe(
-    "Unsupported image format — use a JPEG, PNG, GIF, WebP, or AVIF."
+    "Unsupported image format. Use a JPEG, PNG, GIF, WebP, or AVIF."
   );
 
   const oversize = new File([new Uint8Array(30 * 1024 * 1024)], "big.png", {

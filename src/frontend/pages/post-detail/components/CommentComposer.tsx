@@ -32,6 +32,7 @@ export function CommentComposer({
     uploadError,
     isUploading,
     isPosting,
+    isPreparing,
     canSubmit,
     fileInputRef,
     textareaRef,
@@ -101,7 +102,7 @@ export function CommentComposer({
                   alt="Attachment preview"
                   className="size-full object-cover"
                 />
-                {isUploading && (
+                {(isUploading || isPreparing) && (
                   <div className="absolute inset-0 flex items-center justify-center bg-black/40 text-white backdrop-blur-[1px]">
                     <Loader2 className="size-4 animate-spin" />
                   </div>
@@ -142,7 +143,7 @@ export function CommentComposer({
               variant="ghost"
               size="icon-xs"
               className="size-8 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
-              disabled={Boolean(attachment) || isUploading}
+              disabled={Boolean(attachment) || isUploading || isPreparing}
               onClick={() => fileInputRef.current?.click()}
               aria-label="Attach image"
             >

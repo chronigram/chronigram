@@ -63,6 +63,11 @@ export const UploadBodySchema = z
   .strict();
 export type UploadBody = z.infer<typeof UploadBodySchema>;
 
+export const MediaCapabilitiesSchema = z.object({
+  decodableImageTypes: z.array(z.enum(ACCEPTED_IMAGE_TYPES))
+});
+export type MediaCapabilities = z.infer<typeof MediaCapabilitiesSchema>;
+
 export type MediaCleanupCandidate = {
   mediaId: string;
   objectKeys: string[];

@@ -220,8 +220,8 @@ export function CropOverlay(props: CropOverlayProps) {
             onCropComplete={(_, areaPixels) => setCroppedAreaPixels(areaPixels)}
             onMediaLoaded={mediaSize => {
               setLoadedMediaSize({
-                width: mediaSize.width,
-                height: mediaSize.height
+                width: mediaSize.naturalWidth,
+                height: mediaSize.naturalHeight
               });
             }}
           />

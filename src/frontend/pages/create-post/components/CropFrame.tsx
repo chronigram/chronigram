@@ -128,8 +128,8 @@ export function CropFrame({
         onCropComplete={(_, areaPixels) => onCropComplete(areaPixels)}
         onMediaLoaded={mediaSize => {
           onMediaLoaded({
-            width: mediaSize.width,
-            height: mediaSize.height
+            width: mediaSize.naturalWidth,
+            height: mediaSize.naturalHeight
           });
         }}
       />

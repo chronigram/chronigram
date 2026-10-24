@@ -5,7 +5,9 @@ import type { CommentView } from "@/backend/modules/comments/model";
 import { useSession } from "@/frontend/api/auth";
 import { useCreateComment } from "@/frontend/api/comments/mutation/useCreateComment";
 import { useUploadMedia } from "@/frontend/api/media/mutation/useUploadMedia";
+import { useMediaCapabilities } from "@/frontend/api/media/query/useMediaCapabilities";
 import { validateImageFile } from "@/frontend/components/upload-manager/manager";
+import { ensureServerDecodable } from "@/frontend/components/upload-manager/reencode";
 import { apiErrorMessage } from "@/frontend/lib/api-error";
 import { extractPastedImage } from "@/frontend/lib/clipboard";
 
@@ -38,10 +40,13 @@ export function useCommentComposer({
   onPosted?: (comment: CommentView) => void;
 }) {
   const { data: session } = useSession();
+  const decodable = useMediaCapabilities();
   const [body, setBody] = useState("");
   const [attachment, setAttachment] = useState<CommentAttachment | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [isPreparing, setIsPreparing] = useState(false);
 
+  const isProcessingRef = useRef(false);
   const previewUrlRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -55,7 +60,7 @@ export function useCommentComposer({
   const canSubmit = canSubmitComment(
     body,
     attachment?.mediaId,
-    isUploading || isPosting
+    isUploading || isPosting || isPreparing
   );
 
   useEffect(() => {
@@ -73,6 +78,8 @@ export function useCommentComposer({
   }, [replyTarget]);
 
   function clearAttachment() {
+    isProcessingRef.current = false;
+    setIsPreparing(false);
     if (previewUrlRef.current) {
       URL.revokeObjectURL(previewUrlRef.current);
       previewUrlRef.current = null;
@@ -84,7 +91,11 @@ export function useCommentComposer({
     }
   }
 
-  function handleFileSelect(file: File) {
+  async function handleFileSelect(file: File) {
+    if (isProcessingRef.current || attachment || isUploading) {
+      return;
+    }
+
     const validationError = validateImageFile(file);
     if (validationError) {
       setUploadError(validationError);
@@ -109,25 +120,53 @@ export function useCommentComposer({
     setAttachment({ file, previewUrl, mediaId: null });
     setUploadError(null);
 
-    uploadMediaMutation.mutate(
-      { file, expectedUploaderId: userId },
-      {
-        onSuccess: media => {
-          setAttachment(prev => (prev ? { ...prev, mediaId: media.id } : null));
-        },
-        onError: err => {
-          setUploadError(apiErrorMessage(err, "Upload failed"));
-          clearAttachment();
-        }
+    isProcessingRef.current = true;
+    setIsPreparing(true);
+
+    try {
+      const prepared = await ensureServerDecodable(file, decodable);
+
+      if (previewUrlRef.current !== previewUrl) {
+        return;
       }
-    );
+
+      setAttachment(prev => (prev ? { ...prev, file: prepared } : null));
+
+      uploadMediaMutation.mutate(
+        { file: prepared, expectedUploaderId: userId },
+        {
+          onSuccess: media => {
+            setAttachment(prev =>
+              prev ? { ...prev, mediaId: media.id } : null
+            );
+          },
+          onError: err => {
+            setUploadError(apiErrorMessage(err, "Upload failed"));
+            clearAttachment();
+          }
+        }
+      );
+    } catch (err) {
+      if (previewUrlRef.current !== previewUrl) {
+        return;
+      }
+      const message =
+        err instanceof Error ? err.message : "Failed to process image";
+      setUploadError(message);
+      clearAttachment();
+    } finally {
+      if (previewUrlRef.current === previewUrl) {
+        isProcessingRef.current = false;
+        setIsPreparing(false);
+      }
+    }
   }
 
   function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
     const file = extractPastedImage(event.clipboardData);
     if (!file) return;
     event.preventDefault();
-    if (attachment || isUploading) {
+    if (attachment || isUploading || isPreparing || isProcessingRef.current) {
       setUploadError("Remove the attached image first");
       return;
     }
@@ -161,6 +200,7 @@ export function useCommentComposer({
     uploadError,
     isUploading,
     isPosting,
+    isPreparing,
     canSubmit,
     fileInputRef,
     textareaRef,

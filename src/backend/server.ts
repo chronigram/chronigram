@@ -17,6 +17,7 @@ import { installSignalHandlers, runShutdownHooks } from "./lib/shutdown";
 import { commentsModule } from "./modules/comments";
 import { invitesModule } from "./modules/invites";
 import { mediaModule, mediaServeModule } from "./modules/media";
+import { probeImageDecodeSupport } from "./modules/media/capabilities";
 import { startMediaCleanupWorker } from "./modules/media/cleanup";
 import { membersModule } from "./modules/members";
 import { postsModule } from "./modules/posts";
@@ -93,6 +94,12 @@ async function main(): Promise<void> {
   await loggerConfigured;
   runMigrations();
   await seedBootstrapAdmin();
+  const capabilities = await probeImageDecodeSupport();
+  const mediaLog = getLogger(["app", "media"]);
+  const probeSummary = Object.entries(capabilities)
+    .map(([type, ok]) => `${type.replace("image/", "")}=${ok}`)
+    .join(", ");
+  mediaLog.info(`image decode capabilities probed: ${probeSummary}`);
   // Deletion → hook → jobs table → worker: start in-process background worker
   startMediaCleanupWorker();
 
