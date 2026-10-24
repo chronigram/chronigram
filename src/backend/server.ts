@@ -92,7 +92,7 @@ export const app = new Elysia()
 async function main(): Promise<void> {
   // Order: logger → migrations → seed (schema must be live before seeding).
   await loggerConfigured;
-  runMigrations();
+  await runMigrations();
   await seedBootstrapAdmin();
   const capabilities = await probeImageDecodeSupport();
   const mediaLog = getLogger(["app", "media"]);

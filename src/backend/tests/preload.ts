@@ -5,7 +5,7 @@ process.env.BETTER_AUTH_SECRET = "test-secret-not-for-production";
 process.env.BETTER_AUTH_URL = "http://localhost:3000";
 
 const { runMigrations } = await import("@/backend/lib/db");
-runMigrations();
+await runMigrations();
 
 const { seedBootstrapAdmin } = await import("@/backend/lib/bootstrap");
 await seedBootstrapAdmin();

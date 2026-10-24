@@ -7,7 +7,7 @@
     "dev": "bun --hot src/backend/server.ts",
     "start": "NODE_ENV=production bun  src/backend/server.ts",
     "build": "bun run build.ts",
-    "db:generate": "drizzle-kit generate",
+    "db:generate": "drizzle-kit generate && bun src/backend/db/gen-migrations.ts",
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
     "auth:generate": "bunx --bun better-auth generate --config src/backend/lib/auth.ts --output src/backend/db/schema/auth.ts --yes",

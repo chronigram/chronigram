@@ -1,13 +1,21 @@
 import { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
-import { migrate } from "drizzle-orm/bun-sqlite/migrator";
+import type { MigrationMeta } from "drizzle-orm/migrator";
+import type { SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
+import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 
+import { migrationsManifest } from "@/backend/db/migrations.generated";
 import * as schema from "@/backend/db/schema";
 
 import { getLogger } from "./logger";
 import { registerShutdown } from "./shutdown";
+
+interface MigratableDatabase {
+  dialect: SQLiteSyncDialect;
+  session: Parameters<SQLiteSyncDialect["migrate"]>[1];
+}
 
 const dbPath = process.env.DATABASE_URL ?? "./data/chronigram.db";
 
@@ -30,8 +38,23 @@ export const db = drizzle(sqlite, { schema });
 const log = getLogger(["app", "db"]);
 
 // Applied at boot (see server.ts) so deploys need no manual migration step.
-export function runMigrations(): void {
-  migrate(db, { migrationsFolder: "./drizzle" });
+export async function runMigrations(): Promise<void> {
+  // Sanity: manifest is generated from the journal; only hand-edits can desync it.
+  const tags = new Set(migrationsManifest.map(m => m.tag));
+  if (tags.size === 0 || tags.size !== migrationsManifest.length) {
+    throw new Error("migrations manifest is empty or has duplicate tags");
+  }
+  const entries: MigrationMeta[] = migrationsManifest.map(m => ({
+    sql: m.sql.split("--> statement-breakpoint"),
+    bps: m.breakpoints,
+    folderMillis: m.when,
+    hash: createHash("sha256").update(m.sql).digest("hex")
+  }));
+  const migratable = db as unknown as MigratableDatabase;
+  await migratable.dialect.migrate(entries, migratable.session, {
+    migrationsFolder: "",
+    migrationsTable: "__drizzle_migrations"
+  });
   log.info("migrations applied");
 }
 

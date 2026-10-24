@@ -41,7 +41,7 @@ export async function drainMediaCleanup(options?: {
 }
 
 if (import.meta.main) {
-  runMigrations();
+  await runMigrations();
   const result = await drainMediaCleanup();
   if (result.retried > 0) {
     process.exit(1);

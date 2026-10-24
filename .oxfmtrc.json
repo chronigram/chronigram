@@ -6,7 +6,7 @@
   "tabWidth": 2,
   "bracketSpacing": true,
   "arrowParens": "avoid",
-  "ignorePatterns": [],
+  "ignorePatterns": ["src/backend/db/migrations.generated.ts"],
   "sortImports": {
     "newlinesBetween": true,
     "customGroups": [
