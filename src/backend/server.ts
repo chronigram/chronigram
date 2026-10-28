@@ -1,4 +1,4 @@
-import { fromTypes, openapi } from "@elysia/openapi";
+import { openapi } from "@elysia/openapi";
 import { elysiaLogger } from "@logtape/elysia";
 import { isAPIError as isBetterAuthAPIError } from "better-auth/api";
 import { Elysia, type ValidationError } from "elysia";
@@ -12,6 +12,7 @@ import { runMigrations } from "./lib/db";
 import { AppError } from "./lib/errors";
 import { getLogger, loggerConfigured } from "./lib/logger";
 import { mapElysiaValidation } from "./lib/map-validation";
+import { publicAssetRoutes } from "./lib/public-assets";
 import { apiError } from "./lib/responses";
 import { installSignalHandlers, runShutdownHooks } from "./lib/shutdown";
 import { commentsModule } from "./modules/comments";
@@ -80,12 +81,7 @@ export const app = new Elysia()
   .use(mediaServeModule)
   .use(
     openapi({
-      mapJsonSchema: { zod: z.toJSONSchema },
-      references: fromTypes(
-        process.env.NODE_ENV === "production"
-          ? "dist/server.d.ts"
-          : "src/backend/server.ts"
-      )
+      mapJsonSchema: { zod: z.toJSONSchema }
     })
   );
 
@@ -109,24 +105,10 @@ async function main(): Promise<void> {
     routes: {
       "/api/*": (req): Response | Promise<Response> => app.fetch(req),
       "/media/*": (req): Response | Promise<Response> => app.fetch(req),
+      "/openapi": (req): Response | Promise<Response> => app.fetch(req),
+      "/openapi/*": (req): Response | Promise<Response> => app.fetch(req),
 
-      // Static assets in public/ referenced by index.html. Bun.file resolves
-      // relative to cwd, which is the repo root in both dev and prod.
-      "/favicon.ico": () => new Response(Bun.file("public/favicon.ico")),
-      "/favicon-32x32.png": () =>
-        new Response(Bun.file("public/favicon-32x32.png")),
-      "/favicon-16x16.png": () =>
-        new Response(Bun.file("public/favicon-16x16.png")),
-      "/apple-touch-icon.png": () =>
-        new Response(Bun.file("public/apple-touch-icon.png")),
-      "/android-chrome-192x192.png": () =>
-        new Response(Bun.file("public/android-chrome-192x192.png")),
-      "/android-chrome-512x512.png": () =>
-        new Response(Bun.file("public/android-chrome-512x512.png")),
-      "/site.webmanifest": () =>
-        new Response(Bun.file("public/site.webmanifest")),
-      "/letterbox-preview.jpg": () =>
-        new Response(Bun.file("public/letterbox-preview.jpg")),
+      ...publicAssetRoutes,
 
       "/*": index
     },
