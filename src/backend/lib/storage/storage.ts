@@ -1,3 +1,5 @@
+import { LocalStorage } from "./local";
+
 // Storage backend boundary: STORAGE_DRIVER selects drivers without changing
 // upload logic. Keys are opaque and server-generated, never client filenames.
 
@@ -24,12 +26,10 @@ export type StorageObject = {
   contentType?: string;
 };
 
-const driver = process.env.STORAGE_DRIVER ?? "local";
-
-export async function createStorage(): Promise<Storage> {
+export function createStorage(): Storage {
+  const driver = process.env.STORAGE_DRIVER ?? "local";
   switch (driver) {
     case "local": {
-      const { LocalStorage } = await import("./local");
       return new LocalStorage();
     }
     // case "s3": { ... } — extension point.
@@ -39,4 +39,4 @@ export async function createStorage(): Promise<Storage> {
 }
 
 // Application-wide singleton; callers should not construct separate drivers.
-export const storage: Storage = await createStorage();
+export const storage: Storage = createStorage();

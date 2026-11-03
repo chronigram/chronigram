@@ -1,0 +1,16 @@
+# Chronigram: self-hosted private photo timeline.
+# Quick start: docker compose up -d  →  http://localhost:3000
+services:
+  chronigram:
+    image: ghcr.io/chronigram/chronigram:latest
+    container_name: chronigram
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/data
+    # environment:
+    #   # Sessions secret (auto-generated in /data/secret.key on first boot if unset).
+    #   BETTER_AUTH_SECRET: ""
+    #   # Set when running behind a reverse proxy, e.g. "https://photos.example.com".
+    #   TRUSTED_ORIGINS: ""

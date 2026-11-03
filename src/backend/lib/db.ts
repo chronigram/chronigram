@@ -10,6 +10,7 @@ import { migrationsManifest } from "@/backend/db/migrations.generated";
 import * as schema from "@/backend/db/schema";
 
 import { getLogger } from "./logger";
+import { resolveDbPath } from "./paths";
 import { registerShutdown } from "./shutdown";
 
 interface MigratableDatabase {
@@ -17,9 +18,11 @@ interface MigratableDatabase {
   session: Parameters<SQLiteSyncDialect["migrate"]>[1];
 }
 
-const dbPath = process.env.DATABASE_URL ?? "./data/chronigram.db";
+const dbPath = resolveDbPath();
 
-mkdirSync(path.dirname(dbPath), { recursive: true });
+if (dbPath !== ":memory:") {
+  mkdirSync(path.dirname(dbPath), { recursive: true });
+}
 
 // One handle for the whole process — bun:sqlite serializes writes internally,
 // so a pool would add coordination cost without benefit.

@@ -1,0 +1,20 @@
+[Unit]
+Description=Chronigram photo timeline
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/chronigram serve
+Environment=CHRONIGRAM_DATA_DIR=/var/lib/chronigram
+User=chronigram
+Group=chronigram
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/chronigram
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,25 @@
+# LOCAL-BUILD variant of compose.yaml. Not for normal installs.
+#
+# To install Chronigram, use compose.yaml (the supported path). It pulls the
+# published image and needs nothing but docker:
+#   docker compose up -d
+#
+# This file exists to deploy from SOURCE: pre-release checkouts, custom forks,
+# patched trees, when you specifically want this checkout's code.
+#
+# Usage: docker compose -f compose.prod.yaml up -d --build
+services:
+  chronigram:
+    build: .
+    image: chronigram:local
+    container_name: chronigram
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/data
+    # environment:
+    #   # Sessions secret (auto-generated in /data/secret.key on first boot if unset).
+    #   BETTER_AUTH_SECRET: ""
+    #   # Set when running behind a reverse proxy, e.g. "https://photos.example.com".
+    #   TRUSTED_ORIGINS: ""

@@ -6,18 +6,21 @@ A self-hosted, private, shared photo timeline for families and small communities
 
 Bun fullstack monorepo. One Elysia server serves both the API and the built SPA.
 
-```text#src/
-├── backend/
-│   ├── server.ts              # composition root + listen
-│   ├── lib/                   # cross-cutting infra
-│   └── modules/<feature>/     # index.ts routes · service.ts logic · model.ts schemas
-├── frontend/
-│   ├── frontend.tsx           # React root (QueryClientProvider)
-│   ├── pages/<feature>/       # page + its <Route> fragment (incl. guard) · components/ · hooks/
-│   ├── api/                   # Eden Treaty client + TanStack Query data hooks
-│   ├── hooks/                 # hooks shared across pages
-│   └── components/ui/         # shadcn/ui primitives
-└── shared/                    # contracts shared by backend and frontend
+```text
+├── cli.ts                     # CLI entry (serve · migrate · version)
+└── src/
+    ├── backend/
+    │   ├── commands.ts        # CLI command surface
+    │   ├── server.ts          # composition root + listen
+    │   ├── lib/               # cross-cutting infra
+    │   └── modules/<feature>/ # index.ts routes · service.ts logic · model.ts schemas
+    ├── frontend/
+    │   ├── frontend.tsx       # React root (QueryClientProvider)
+    │   ├── pages/<feature>/   # page + its <Route> fragment (incl. guard) · components/ · hooks/
+    │   ├── api/               # Eden Treaty client + TanStack Query data hooks
+    │   ├── hooks/             # hooks shared across pages
+    │   └── components/ui/     # shadcn/ui primitives
+    └── shared/                # contracts shared by backend and frontend
 ```
 
 - Backend modules follow `index.ts` (routes) + `service.ts` (logic) + `model.ts` (Zod schemas and inferred types). Keep backend-only response schemas and service-boundary contracts in the owning module's `model.ts`; keep parsing, persistence, and contextual business rules in `service.ts`. Modules may carry additional infra files (`constants.ts` and `drain.ts` already do); media's `cleanup.ts` is the durable queue's home alongside index/service/model.
@@ -30,7 +33,7 @@ Bun fullstack monorepo. One Elysia server serves both the API and the built SPA.
 - Extract a page-local hook when a page or component accumulates non-UI orchestration — multi-step interaction state, effects, cache choreography. Markup, early returns, and colocated skeletons stay in the component. Don't wrap for wrapping's sake: an api-layer data hook whose results feed only rendering is called directly in the component; fold queries into the page-local hook only when their results feed logic (sentinel wiring, derivations, mutations sharing the same id) and return a view model.
 - Hook extractions are behavior-identical moves: the hook is called unconditionally before any early return, hook order is preserved, and pure helpers worth testing are exported next to their hook. Reference implementations: `usePostDetailActions` and `useCommentList` in `src/frontend/pages/post-detail/hooks/`.
 - Errors funnel through one global `onError` into the `apiError()` contract; lists use `paginated()`.
-- Entry point: `bun --hot src/backend/server.ts` (dev), `NODE_ENV=production bun src/backend/server.ts` (prod).
+- Entry point: `bun --hot cli.ts` (dev; fallback `bun --hot src/backend/server.ts`), `NODE_ENV=production bun cli.ts serve` (prod).
 
 ## APIs
 

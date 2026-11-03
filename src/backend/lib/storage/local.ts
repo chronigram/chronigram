@@ -2,12 +2,13 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 
 import type { Storage, StorageObject } from "./storage";
+import { resolveMediaDir } from "../paths";
 
 // Sharded keys keep large media collections out of a single directory.
 export class LocalStorage implements Storage {
   private readonly root: string;
 
-  constructor(dir = process.env.STORAGE_LOCAL_DIR ?? "./data/media") {
+  constructor(dir = resolveMediaDir()) {
     this.root = path.resolve(dir);
     mkdirSync(this.root, { recursive: true });
   }

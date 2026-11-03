@@ -12,6 +12,7 @@ import { runMigrations } from "./lib/db";
 import { AppError } from "./lib/errors";
 import { getLogger, loggerConfigured } from "./lib/logger";
 import { mapElysiaValidation } from "./lib/map-validation";
+import { resolveDataDir, resolveDbPath, resolveMediaDir } from "./lib/paths";
 import { publicAssetRoutes } from "./lib/public-assets";
 import { apiError } from "./lib/responses";
 import { installSignalHandlers, runShutdownHooks } from "./lib/shutdown";
@@ -77,6 +78,10 @@ export const app = new Elysia()
       apiError(ErrorCode.INTERNAL, "Something went wrong", { traceId })
     );
   })
+  .get("/health", () => ({
+    status: "ok",
+    version: process.env.CHRONIGRAM_VERSION ?? "dev"
+  }))
   .use(api)
   .use(mediaServeModule)
   .use(
@@ -85,7 +90,13 @@ export const app = new Elysia()
     })
   );
 
-async function main(): Promise<void> {
+export interface StartServerOptions {
+  secretNotice?: string;
+}
+
+export async function startServer(
+  opts?: StartServerOptions
+): Promise<ReturnType<typeof Bun.serve>> {
   // Order: logger → migrations → seed (schema must be live before seeding).
   await loggerConfigured;
   await runMigrations();
@@ -100,9 +111,15 @@ async function main(): Promise<void> {
   startMediaCleanupWorker();
 
   const port = Number(process.env.PORT ?? 3000);
+  const version = process.env.CHRONIGRAM_VERSION ?? "dev";
+  const dataDir = resolveDataDir();
+  const dbPath = resolveDbPath();
+  const mediaDir = resolveMediaDir();
+
   const server = Bun.serve({
     port,
     routes: {
+      "/health": (req): Response | Promise<Response> => app.fetch(req),
       "/api/*": (req): Response | Promise<Response> => app.fetch(req),
       "/media/*": (req): Response | Promise<Response> => app.fetch(req),
       "/openapi": (req): Response | Promise<Response> => app.fetch(req),
@@ -119,8 +136,18 @@ async function main(): Promise<void> {
   log.info("listening", {
     url: server.url,
     port: server.port,
-    env: process.env.NODE_ENV ?? "development"
+    version,
+    env: process.env.NODE_ENV ?? "development",
+    dataDir,
+    dbPath,
+    mediaDir
   });
+
+  if (opts?.secretNotice) {
+    log.warn(
+      `BETTER_AUTH_SECRET was unset; generated random secret key written to ${opts.secretNotice}. In production, set the BETTER_AUTH_SECRET environment variable.`
+    );
+  }
 
   // A second signal or a SHUTDOWN_TIMEOUT overrun force-exits (handled in
   // installSignalHandlers).
@@ -130,10 +157,15 @@ async function main(): Promise<void> {
     timeoutMs: Number(process.env.SHUTDOWN_TIMEOUT ?? 10_000),
     log
   });
+
+  return server;
 }
 
 if (import.meta.main) {
-  await main();
+  void startServer().catch(err => {
+    log.error("server failed to start", { err });
+    process.exit(1);
+  });
 }
 
 export type App = typeof app;
