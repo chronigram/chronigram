@@ -26,7 +26,7 @@ export function EditProfilePage() {
         <PageHeader
           title="Edit profile"
           showBackButton
-          backFallback={user.username ? `/u/${user.username}` : "/"}
+          backFallback="/settings"
         />
       }
     >
@@ -36,7 +36,7 @@ export function EditProfilePage() {
         submitting={updateProfile.isPending}
         onSubmit={onSubmit}
         onCancel={() =>
-          navigate(user.username ? `/u/${user.username}` : "/", {
+          navigate("/settings", {
             replace: true
           })
         }

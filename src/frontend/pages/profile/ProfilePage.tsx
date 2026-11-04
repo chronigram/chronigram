@@ -73,7 +73,7 @@ export function ProfilePage() {
             <p className="text-sm text-muted-foreground">@{profile.username}</p>
             {own && (
               <Button asChild variant="secondary" size="sm" className="mt-1">
-                <Link to="/accounts/edit">Edit profile</Link>
+                <Link to="/settings/account/edit">Edit profile</Link>
               </Button>
             )}
           </div>

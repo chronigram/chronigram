@@ -1,33 +1,38 @@
-import { Home, PlusCircle, Search, Settings } from "lucide-react";
+import { Home, PlusCircle, Search, Settings, UserRound } from "lucide-react";
 
 import { matchesPath } from "@/frontend/lib/path";
 
 export const hiddenPaths = ["/sign-in", "/setup", "/p", "/accept-invite"];
 
-export const leadingItems = [
+export const navItems = [
   {
     label: "Home",
-    to: "/" as const,
+    to: "/",
     icon: Home,
-    matches: (pathname: string) => matchesPath(pathname, "/")
+    matches: (p: string) => matchesPath(p, "/")
   },
   {
     label: "Search",
-    to: "/search" as const,
+    to: "/search",
     icon: Search,
-    matches: (pathname: string) => matchesPath(pathname, "/search")
+    matches: (p: string) => matchesPath(p, "/search")
   },
   {
     label: "Create",
-    to: "/create" as const,
+    to: "/create",
     icon: PlusCircle,
-    matches: (pathname: string) => matchesPath(pathname, "/create")
+    matches: (p: string) => matchesPath(p, "/create")
+  },
+  // Profile has no static `to`: it targets the signed-in user's page and is resolved in BottomNavigation
+  {
+    label: "Profile",
+    icon: UserRound,
+    matches: (p: string) => matchesPath(p, "/u")
+  },
+  {
+    label: "Settings",
+    to: "/settings",
+    icon: Settings,
+    matches: (p: string) => matchesPath(p, "/settings")
   }
 ];
-
-export const settingsItem = {
-  label: "Settings",
-  to: "/settings" as const,
-  icon: Settings,
-  matches: (pathname: string) => matchesPath(pathname, "/settings")
-};

@@ -1,12 +1,11 @@
 import { cn } from "cn";
-import { UserRound } from "lucide-react";
 import { Link, useLocation } from "react-router";
 
 import { useSession } from "@/frontend/api/auth";
 import { useUser } from "@/frontend/api/users/query/useUser";
 import { matchesPath } from "@/frontend/lib/path";
 
-import { hiddenPaths, leadingItems, settingsItem } from "./constants";
+import { hiddenPaths, navItems } from "./constants";
 
 export function BottomNavigation() {
   const { data: session } = useSession();
@@ -22,18 +21,15 @@ export function BottomNavigation() {
 function AuthenticatedBottomNavigation() {
   const { data: user } = useUser();
   const { pathname } = useLocation();
-  const profilePath = user?.username ? `/u/${user.username}` : "/accounts/edit";
+  const profilePath = user?.username
+    ? `/u/${user.username}`
+    : "/settings/account/edit";
 
-  const items = [
-    ...leadingItems.map(item => ({ ...item, active: item.matches(pathname) })),
-    {
-      label: "Profile",
-      to: profilePath,
-      icon: UserRound,
-      active: matchesPath(pathname, "/u")
-    },
-    { ...settingsItem, active: settingsItem.matches(pathname) }
-  ];
+  const items = navItems.map(({ to, ...item }) => ({
+    ...item,
+    to: to ?? profilePath,
+    active: item.matches(pathname)
+  }));
 
   return (
     <nav

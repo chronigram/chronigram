@@ -5,7 +5,6 @@ import { ErrorBoundary } from "@/frontend/components/error/ErrorBoundary";
 import { Layout } from "@/frontend/components/layout/Layout";
 import { ScrollManager } from "@/frontend/components/scroll-manager/ScrollManager";
 import { acceptInviteRoutes } from "@/frontend/pages/accept-invite";
-import { editRoutes } from "@/frontend/pages/accounts-edit";
 import { createPostRoutes } from "@/frontend/pages/create-post";
 import { homeRoutes } from "@/frontend/pages/home";
 import { notFoundRoutes } from "@/frontend/pages/not-found";
@@ -30,7 +29,6 @@ function NavigationContent() {
           {signInRoutes}
           {acceptInviteRoutes}
           {setupRoutes}
-          {editRoutes}
           {createPostRoutes}
           {profileRoutes}
           {postDetailRoutes}
