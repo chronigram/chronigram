@@ -2,6 +2,7 @@ import type { PostView } from "@/backend/modules/posts/model";
 import { api } from "@/frontend/api/eden";
 import { queryClient } from "@/frontend/api/query-client";
 import { apiErrorMessage } from "@/frontend/lib/api-error";
+import { randomId } from "@/frontend/lib/random";
 
 import { uploadManager, type UploadItem, type UploadManager } from "./manager";
 
@@ -149,7 +150,7 @@ export function createPostQueue({
     submitPost(ownerId: string, caption: string, files: File[]): PendingPost {
       const created = manager.enqueue(ownerId, files);
       const post: PendingPost = {
-        id: crypto.randomUUID(),
+        id: randomId(),
         caption,
         ownerId,
         uploadItemIds: created.map(item => item.id),

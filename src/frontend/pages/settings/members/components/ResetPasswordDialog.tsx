@@ -12,7 +12,7 @@ import { Button } from "@/frontend/components/ui/button";
 import { Input } from "@/frontend/components/ui/input";
 import { Label } from "@/frontend/components/ui/label";
 import { PasswordInput } from "@/frontend/components/ui/password-input";
-import { generatePassword } from "@/frontend/lib/password";
+import { randomPassword } from "@/frontend/lib/random";
 import { newPasswordSchema } from "@/shared/users";
 
 export type IssuedReset = {
@@ -99,7 +99,7 @@ export function ResetPasswordDialog({
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => onPasswordChange(generatePassword())}
+                  onClick={() => onPasswordChange(randomPassword())}
                 >
                   Generate
                 </Button>

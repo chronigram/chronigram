@@ -15,6 +15,7 @@ import type { CropCommit } from "@/frontend/components/crop/CropOverlay";
 import { validateImageFile } from "@/frontend/components/upload-manager/manager";
 import { postQueue } from "@/frontend/components/upload-manager/post-queue";
 import { ensureServerDecodable } from "@/frontend/components/upload-manager/reencode";
+import { randomId } from "@/frontend/lib/random";
 import { MAX_PIXELS } from "@/shared/media";
 import { MAX_MEDIA_PER_POST } from "@/shared/posts";
 
@@ -199,7 +200,7 @@ export function useCreatePostDraft() {
     setRejections(rejected);
     if (accepted.length > 0) {
       const newImages: SelectedImage[] = accepted.map(file => ({
-        id: crypto.randomUUID(),
+        id: randomId(),
         originalFile: file,
         previewUrl: URL.createObjectURL(file),
         crop: {

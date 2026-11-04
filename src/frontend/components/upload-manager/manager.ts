@@ -2,6 +2,7 @@ import type { MediaView } from "@/backend/modules/media/model";
 import { getSessionUserId } from "@/frontend/api/auth";
 import { api } from "@/frontend/api/eden";
 import { apiErrorMessage } from "@/frontend/lib/api-error";
+import { randomId } from "@/frontend/lib/random";
 import { ErrorCode } from "@/shared/errors";
 import { ACCEPTED_IMAGE_TYPES, MAX_IMAGE_SIZE_BYTES } from "@/shared/media";
 
@@ -136,7 +137,7 @@ export function createUploadManager({
       const created = files.map(file => {
         const invalidReason = validateImageFile(file);
         return {
-          id: crypto.randomUUID(),
+          id: randomId(),
           ownerId,
           file,
           fileName: file.name,
