@@ -38,7 +38,7 @@ function AuthenticatedBottomNavigation() {
   return (
     <nav
       aria-label="Primary navigation"
-      className="fixed inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 mx-auto w-[calc(100%-2.5rem)] max-w-xs"
+      className="pointer-events-auto mx-auto w-full max-w-xs"
     >
       <div className="relative overflow-hidden rounded-[1.4rem] border border-white/60 bg-white/55 p-1 shadow-[0_18px_45px_-16px_rgb(15_23_42/0.45),inset_0_1px_0_rgb(255_255_255/0.85)] backdrop-blur-2xl backdrop-saturate-150 dark:border-white/15 dark:bg-zinc-950/55 dark:shadow-[0_18px_45px_-16px_rgb(0_0_0/0.9),inset_0_1px_0_rgb(255_255_255/0.12)]">
         <div

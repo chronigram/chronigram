@@ -1,5 +1,7 @@
-import { BrowserRouter, Routes } from "react-router";
+import { BrowserRouter, Routes, useLocation } from "react-router";
 
+import { CrashScreen } from "@/frontend/components/error/CrashScreen";
+import { ErrorBoundary } from "@/frontend/components/error/ErrorBoundary";
 import { Layout } from "@/frontend/components/layout/Layout";
 import { ScrollManager } from "@/frontend/components/scroll-manager/ScrollManager";
 import { acceptInviteRoutes } from "@/frontend/pages/accept-invite";
@@ -14,11 +16,15 @@ import { settingsRoutes } from "@/frontend/pages/settings";
 import { setupRoutes } from "@/frontend/pages/setup";
 import { signInRoutes } from "@/frontend/pages/sign-in";
 
-export function Navigation() {
+function NavigationContent() {
+  const location = useLocation();
+
   return (
-    <BrowserRouter>
-      <ScrollManager />
-      <Layout>
+    <Layout>
+      <ErrorBoundary
+        resetKeys={[location.pathname]}
+        fallback={e => <CrashScreen error={e} />}
+      >
         <Routes>
           {homeRoutes}
           {signInRoutes}
@@ -32,7 +38,16 @@ export function Navigation() {
           {settingsRoutes}
           {notFoundRoutes}
         </Routes>
-      </Layout>
+      </ErrorBoundary>
+    </Layout>
+  );
+}
+
+export function Navigation() {
+  return (
+    <BrowserRouter>
+      <ScrollManager />
+      <NavigationContent />
     </BrowserRouter>
   );
 }

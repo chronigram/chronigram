@@ -73,7 +73,7 @@ export function UploadOverlay() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed inset-x-0 bottom-24 z-50 mx-auto flex w-[calc(100%-2.5rem)] max-w-xs flex-col-reverse gap-2"
+      className="pointer-events-auto mx-auto flex w-full max-w-xs flex-col-reverse gap-2"
     >
       <div className="flex items-center gap-1 rounded-[1.4rem] border border-white/60 bg-white/55 p-1.5 shadow-[0_18px_45px_-16px_rgb(15_23_42/0.45)] backdrop-blur-2xl backdrop-saturate-150 dark:border-white/15 dark:bg-zinc-950/55">
         <span className="grid size-8 shrink-0 place-items-center">
