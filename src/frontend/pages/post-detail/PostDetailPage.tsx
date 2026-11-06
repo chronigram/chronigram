@@ -96,7 +96,7 @@ export function PostDetailPage() {
       header={<PageHeader title="Post" showBackButton />}
       className="max-w-5xl md:max-w-[calc(100svh+233px)]"
     >
-      <article className="grid grid-cols-1 w-full overflow-hidden rounded-xl border bg-card md:h-[calc(100svh-201px)] md:grid-cols-[minmax(0,1fr)_400px] md:grid-rows-[minmax(0,1fr)]">
+      <article className="grid grid-cols-1 w-full overflow-clip rounded-xl border bg-card md:h-[calc(100svh-201px)] md:grid-cols-[minmax(0,1fr)_400px] md:grid-rows-[minmax(0,1fr)] md:overflow-hidden">
         <MediaCarousel
           key={post.id}
           media={post.media}
@@ -191,11 +191,15 @@ export function PostDetailPage() {
           </div>
 
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 scrollbar-none [&::-webkit-scrollbar]:hidden">
-            <div ref={setTopSentinel} aria-hidden="true" className="h-px" />
+            <div
+              ref={setTopSentinel}
+              aria-hidden="true"
+              className="h-px scroll-mt-16 md:scroll-mt-0"
+            />
             <CommentList postId={post.id} onReply={onReply} />
           </div>
 
-          <div className="px-4 py-3">
+          <div className="sticky bottom-0 z-10 bg-transparent px-4 pb-3 pt-0 md:static md:py-3">
             <PostedCommentsAck comments={unacked} onView={handleViewAck} />
             <CommentComposer
               postId={post.id}

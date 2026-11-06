@@ -73,7 +73,7 @@ export function CommentComposer({
         }}
       />
 
-      <div className="relative rounded-2xl border border-input/60 bg-muted/30 focus-within:bg-background focus-within:border-ring/50 focus-within:ring-2 focus-within:ring-ring/20 transition-all duration-150 overflow-hidden">
+      <div className="relative rounded-2xl border border-input/60 bg-card/90 backdrop-blur focus-within:bg-background/90 focus-within:border-ring/50 focus-within:ring-2 focus-within:ring-ring/20 transition-all duration-150 overflow-hidden">
         {replyTarget && (
           <div className="flex items-center justify-between border-b border-border/40 px-3 py-1.5 text-xs text-muted-foreground bg-muted/20">
             <div className="flex items-center gap-1.5 truncate">

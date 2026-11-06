@@ -70,7 +70,11 @@ export function ThreadReplies({
       {rendered.length > 0 && (
         <ul className="flex flex-col gap-3">
           {rendered.map(reply => (
-            <li key={reply.id} data-comment-id={reply.id}>
+            <li
+              key={reply.id}
+              data-comment-id={reply.id}
+              className="scroll-mt-16 scroll-mb-24 md:scroll-mt-0 md:scroll-mb-0"
+            >
               <ReplyRow
                 reply={reply}
                 replies={rendered}
