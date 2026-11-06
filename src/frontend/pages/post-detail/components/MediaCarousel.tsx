@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { MediaView } from "@/backend/modules/media/model";
 import { letterboxTreatment } from "@/frontend/components/media/letterbox";
 import { Button } from "@/frontend/components/ui/button";
-import { mediaUrl } from "@/frontend/lib/media";
+import { mediaAspectRatio, mediaUrl } from "@/frontend/lib/media";
 import type { LetterboxStyle } from "@/shared/media";
 
 export function MediaCarousel({
@@ -19,6 +19,8 @@ export function MediaCarousel({
   const [active, setActive] = useState(0);
   const trackRef = useRef<HTMLDivElement>(null);
   const treatment = letterboxTreatment(letterbox);
+  const activeItem = media[active];
+  const frameRatio = activeItem ? mediaAspectRatio(activeItem) : "1 / 1";
 
   const goTo = (index: number) => {
     const track = trackRef.current;
@@ -31,7 +33,10 @@ export function MediaCarousel({
 
   return (
     <div className="relative w-full">
-      <div className="group relative aspect-square w-full md:aspect-auto md:h-full">
+      <div
+        className="group relative w-full max-h-[75vh] md:h-full md:max-h-none"
+        style={{ aspectRatio: frameRatio }}
+      >
         <div
           ref={trackRef}
           onScroll={event => {
