@@ -71,11 +71,18 @@ export function ProfilePage() {
               {profile.name}
             </h2>
             <p className="text-sm text-muted-foreground">@{profile.username}</p>
-            {own && (
-              <Button asChild variant="secondary" size="sm" className="mt-1">
-                <Link to="/settings/account/edit">Edit profile</Link>
-              </Button>
-            )}
+            <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
+              {own && (
+                <Button asChild variant="secondary" size="sm">
+                  <Link to="/settings/account/edit">Edit profile</Link>
+                </Button>
+              )}
+              {postCount > 0 && (
+                <Button asChild variant="outline" size="sm">
+                  <Link to={`/immersive?user=${username}`}>Immersive mode</Link>
+                </Button>
+              )}
+            </div>
           </div>
 
           {profile.bio && (

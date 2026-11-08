@@ -7,11 +7,12 @@ import { ThemeProvider } from "next-themes";
 import { queryClient } from "./api/query-client";
 import { CrashScreen } from "./components/error/CrashScreen";
 import { ErrorBoundary } from "./components/error/ErrorBoundary";
+import { TooltipProvider } from "./components/ui/tooltip";
 import { startUploadSessionGuard } from "./components/upload-manager/session-guard";
 import { startGlobalErrorReporting } from "./lib/global-errors";
-import { Navigation } from "./Navigation";
 
 import "./index.css";
+import { Navigation } from "./Navigation";
 
 startUploadSessionGuard();
 startGlobalErrorReporting();
@@ -27,7 +28,9 @@ const app = (
         disableTransitionOnChange
       >
         <QueryClientProvider client={queryClient}>
-          <Navigation />
+          <TooltipProvider>
+            <Navigation />
+          </TooltipProvider>
         </QueryClientProvider>
       </ThemeProvider>
     </ErrorBoundary>

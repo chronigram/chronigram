@@ -1,4 +1,4 @@
-import { Camera } from "lucide-react";
+import { Camera, Presentation } from "lucide-react";
 import { Link } from "react-router";
 
 import { useTimeline } from "@/frontend/api/posts/query/useTimeline";
@@ -20,6 +20,11 @@ import {
   EmptyTitle
 } from "@/frontend/components/ui/empty";
 import { Skeleton } from "@/frontend/components/ui/skeleton";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger
+} from "@/frontend/components/ui/tooltip";
 import { useElementWidth } from "@/frontend/hooks/useElementWidth";
 import { useInfiniteScroll } from "@/frontend/hooks/useInfiniteScroll";
 import { useViewportHeight } from "@/frontend/hooks/useViewportHeight";
@@ -36,7 +41,32 @@ export function HomePage() {
   const viewportHeight = useViewportHeight();
 
   return (
-    <PageLayout header={<PageHeader title="Chronigram" />}>
+    <PageLayout
+      header={
+        <PageHeader
+          title="Chronigram"
+          trailing={
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  asChild
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Immersive Mode"
+                >
+                  <Link to="/immersive?feed=timeline">
+                    <Presentation aria-hidden="true" />
+                  </Link>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" align="end" sideOffset={6}>
+                Immersive Mode
+              </TooltipContent>
+            </Tooltip>
+          }
+        />
+      }
+    >
       {timeline.isPending ? (
         <TimelineSkeleton />
       ) : timeline.isError ? (
