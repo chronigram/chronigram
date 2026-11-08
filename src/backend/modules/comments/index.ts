@@ -20,7 +20,7 @@ import {
 
 // /api/comments — the comment surface:
 //   POST   /api/comments             → comment on a post
-//   GET    /api/comments             → cursor-paginated comments for a post
+//   GET    /api/comments             → cursor-paginated comments for a post (newest first; ?order=asc for oldest first)
 //   GET    /api/comments/replies     → cursor-paginated replies for a thread
 //   DELETE /api/comments/:commentId  → delete a comment or reply
 export const commentsModule = new Elysia({ prefix: "/comments" })
@@ -42,7 +42,8 @@ export const commentsModule = new Elysia({ prefix: "/comments" })
         query.post,
         {
           cursor: query.cursor,
-          limit: query.limit
+          limit: query.limit,
+          order: query.order
         },
         session.user.id
       ),

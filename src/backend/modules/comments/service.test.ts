@@ -266,6 +266,101 @@ test("listComments cursors page roots, never stranding replies", () => {
   }
 });
 
+test("listComments order=asc pages oldest-first with forward cursor chaining", () => {
+  const authorId = insertTestUser("commentauthor");
+  const readerId = insertTestUser("commentreader");
+  const mediaId = insertOwnedMedia(authorId);
+  const post = createPost(authorId, { caption: "", mediaIds: [mediaId] });
+  const base = new Date("2026-01-01T00:00:00Z").getTime();
+
+  const oldestRoot = insertDatedComment(post.id, readerId, new Date(base));
+  insertDatedComment(post.id, authorId, new Date(base + 1000), oldestRoot);
+  const middleRoot = insertDatedComment(
+    post.id,
+    authorId,
+    new Date(base + 2000)
+  );
+  const newestRoot = insertDatedComment(
+    post.id,
+    readerId,
+    new Date(base + 3000)
+  );
+
+  try {
+    const firstPage = listComments(
+      post.id,
+      { limit: 2, order: "asc" },
+      authorId
+    );
+    expect(firstPage.total).toBe(3);
+    expect(firstPage.items.map(item => item.id)).toEqual([
+      oldestRoot,
+      middleRoot
+    ]);
+
+    const secondPage = listComments(
+      post.id,
+      {
+        limit: 2,
+        order: "asc",
+        cursor: firstPage.nextCursor
+      },
+      authorId
+    );
+    expect(secondPage.items.map(item => item.id)).toEqual([newestRoot]);
+    expect(secondPage.total).toBe(3);
+    expect(secondPage.nextCursor).toBeUndefined();
+  } finally {
+    deleteUsersWithUsername("commentauthor");
+    deleteUsersWithUsername("commentreader");
+  }
+});
+
+test("listComments asc and desc walk the same roots in mirror order across a same-second tie", () => {
+  const authorId = insertTestUser("commentauthor");
+  const mediaId = insertOwnedMedia(authorId);
+  const post = createPost(authorId, { caption: "", mediaIds: [mediaId] });
+  const base = new Date("2026-01-01T00:00:00Z").getTime();
+
+  insertDatedComment(post.id, authorId, new Date(base));
+  insertDatedComment(post.id, authorId, new Date(base + 10000));
+  insertDatedComment(post.id, authorId, new Date(base + 10000));
+  insertDatedComment(post.id, authorId, new Date(base + 10000));
+  insertDatedComment(post.id, authorId, new Date(base + 20000));
+
+  try {
+    const walkRoots = (order: "asc" | "desc") => {
+      const ids: string[] = [];
+      let cursor: string | undefined;
+      let pages = 0;
+      do {
+        const page = listComments(
+          post.id,
+          { limit: 2, order, cursor },
+          authorId
+        );
+        ids.push(...page.items.map(item => item.id));
+        cursor = page.nextCursor;
+        pages += 1;
+      } while (cursor && pages < 50);
+
+      expect(cursor).toBeUndefined();
+      return ids;
+    };
+
+    const ascIds = walkRoots("asc");
+    const descIds = walkRoots("desc");
+
+    expect(ascIds).toHaveLength(5);
+    expect(new Set(ascIds).size).toBe(5);
+    expect(descIds).toHaveLength(5);
+    expect(new Set(descIds).size).toBe(5);
+    expect(ascIds).toEqual([...descIds].reverse());
+  } finally {
+    deleteUsersWithUsername("commentauthor");
+  }
+});
+
 test("listComments lists tombstoned root with deletedAt and replies intact", () => {
   const authorId = insertTestUser("commentauthor");
   const mediaId = insertOwnedMedia(authorId);

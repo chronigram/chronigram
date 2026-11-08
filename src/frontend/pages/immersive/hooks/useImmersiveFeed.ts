@@ -123,15 +123,12 @@ export function useImmersiveFeed() {
   const currentPostId = currentSlide?.postId ?? null;
 
   const commentsQuery = useInfiniteQuery({
-    ...postCommentsOptions(currentPostId ?? ""),
+    ...postCommentsOptions(currentPostId ?? "", "asc"),
     enabled: Boolean(currentPostId)
   });
   const commentsQueue = useMemo<StreamComment[]>(() => {
     if (!currentPostId || !commentsQuery.data) return [];
-    const allComments = commentsQuery.data.pages
-      .slice()
-      .reverse()
-      .flatMap(p => p.items.slice().reverse());
+    const allComments = commentsQuery.data.pages.flatMap(p => p.items);
 
     return allComments
       .filter(

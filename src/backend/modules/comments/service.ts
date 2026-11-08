@@ -32,6 +32,7 @@ import { getUserSummaries } from "@/backend/modules/users/service";
 
 import { DEFAULT_PAGE_SIZE } from "./constants";
 import type {
+  CommentOrder,
   CommentView,
   CreateCommentBody,
   DeleteCommentResult,
@@ -44,6 +45,15 @@ function keysetAfter(cursor: string) {
   return or(
     gt(comments.createdAt, createdAt),
     and(eq(comments.createdAt, createdAt), gt(comments.id, i))
+  )!;
+}
+
+function keysetBefore(cursor: string) {
+  const { c, i } = decodeKeysetCursor(cursor);
+  const createdAt = new Date(c * 1000);
+  return or(
+    lt(comments.createdAt, createdAt),
+    and(eq(comments.createdAt, createdAt), lt(comments.id, i))
   )!;
 }
 
@@ -161,21 +171,17 @@ export function createComment(
 
 export function listComments(
   postId: string,
-  opts: { cursor?: string; limit?: number } = {},
+  opts: { cursor?: string; limit?: number; order?: CommentOrder } = {},
   viewerId: string
 ): Paginated<CommentView> {
   const limit = opts.limit ?? DEFAULT_PAGE_SIZE;
+  const order = opts.order ?? "desc";
   requirePost(postId);
 
   const conditions = [eq(comments.postId, postId), isNull(comments.parentId)];
   if (opts.cursor) {
-    const cursor = decodeKeysetCursor(opts.cursor);
-    const createdAt = new Date(cursor.c * 1000);
     conditions.push(
-      or(
-        lt(comments.createdAt, createdAt),
-        and(eq(comments.createdAt, createdAt), lt(comments.id, cursor.i))
-      )!
+      order === "asc" ? keysetAfter(opts.cursor) : keysetBefore(opts.cursor)
     );
   }
 
@@ -183,7 +189,11 @@ export function listComments(
     .select()
     .from(comments)
     .where(and(...conditions))
-    .orderBy(desc(comments.createdAt), desc(comments.id))
+    .orderBy(
+      ...(order === "asc"
+        ? [asc(comments.createdAt), asc(comments.id)]
+        : [desc(comments.createdAt), desc(comments.id)])
+    )
     .limit(limit + 1)
     .all();
   const hasMore = rows.length > limit;

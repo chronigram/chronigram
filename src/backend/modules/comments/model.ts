@@ -42,9 +42,11 @@ export const CreateCommentBodySchema = z
 export type CreateCommentBody = z.infer<typeof CreateCommentBodySchema>;
 
 export const ListCommentsQuerySchema = paginationQuery().extend({
-  post: z.string().min(1)
+  post: z.string().min(1),
+  order: z.enum(["asc", "desc"]).optional()
 });
 export type ListCommentsQuery = z.infer<typeof ListCommentsQuerySchema>;
+export type CommentOrder = NonNullable<ListCommentsQuery["order"]>;
 
 export const ListRepliesQuerySchema = paginationQuery().extend({
   parent: z.string().min(1)

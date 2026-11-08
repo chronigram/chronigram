@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
-import { user } from "@/backend/db/schema";
+import { comments, user } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 import { insertOwnedMedia } from "@/backend/tests/helpers";
 import {
@@ -214,6 +214,78 @@ describe("GET /api/comments", () => {
       { headers: { cookie: author.cookie } }
     );
     expect(badLimit.status).toBe(422);
+  });
+
+  test("accepts valid order params and rejects invalid order with 422", async () => {
+    const author = await createRouteUser();
+    const mediaId = insertOwnedMedia(author.id);
+    const post = createPost(author.id, { caption: "", mediaIds: [mediaId] });
+
+    const base = new Date("2026-01-01T00:00:00Z").getTime();
+    const olderId = crypto.randomUUID();
+    const newerId = crypto.randomUUID();
+    db.insert(comments)
+      .values([
+        {
+          id: olderId,
+          postId: post.id,
+          authorId: author.id,
+          body: "older",
+          createdAt: new Date(base)
+        },
+        {
+          id: newerId,
+          postId: post.id,
+          authorId: author.id,
+          body: "newer",
+          createdAt: new Date(base + 10000)
+        }
+      ])
+      .run();
+
+    // Default (no order param) returns newest first
+    const defaultRes = await routeRequest(`/api/comments?post=${post.id}`, {
+      headers: { cookie: author.cookie }
+    });
+    expect(defaultRes.status).toBe(200);
+    const defaultBody = (await defaultRes.json()) as {
+      items: { id: string; body: string }[];
+      total: number;
+    };
+    expect(defaultBody.total).toBe(2);
+    expect(defaultBody.items.map(item => item.id)).toEqual([newerId, olderId]);
+
+    // order=asc returns oldest first
+    const ascRes = await routeRequest(
+      `/api/comments?post=${post.id}&order=asc`,
+      { headers: { cookie: author.cookie } }
+    );
+    expect(ascRes.status).toBe(200);
+    const ascBody = (await ascRes.json()) as {
+      items: { id: string; body: string }[];
+      total: number;
+    };
+    expect(ascBody.total).toBe(2);
+    expect(ascBody.items.map(item => item.id)).toEqual([olderId, newerId]);
+
+    // order=desc returns newest first
+    const descRes = await routeRequest(
+      `/api/comments?post=${post.id}&order=desc`,
+      { headers: { cookie: author.cookie } }
+    );
+    expect(descRes.status).toBe(200);
+    const descBody = (await descRes.json()) as {
+      items: { id: string; body: string }[];
+      total: number;
+    };
+    expect(descBody.total).toBe(2);
+    expect(descBody.items.map(item => item.id)).toEqual([newerId, olderId]);
+
+    const badRes = await routeRequest(
+      `/api/comments?post=${post.id}&order=sideways`,
+      { headers: { cookie: author.cookie } }
+    );
+    expect(badRes.status).toBe(422);
   });
 });
 
