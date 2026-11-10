@@ -116,8 +116,14 @@ export async function startServer(
   const dbPath = resolveDbPath();
   const mediaDir = resolveMediaDir();
 
+  const tlsCert = process.env.CHRONIGRAM_TLS_CERT;
+  const tlsKey = process.env.CHRONIGRAM_TLS_KEY;
+
   const server = Bun.serve({
     port,
+    ...(tlsCert && tlsKey
+      ? { tls: { cert: Bun.file(tlsCert), key: Bun.file(tlsKey) } }
+      : {}),
     routes: {
       "/health": (req): Response | Promise<Response> => app.fetch(req),
       "/api/*": (req): Response | Promise<Response> => app.fetch(req),
