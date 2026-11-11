@@ -61,6 +61,18 @@ class TrackingStorage implements Storage {
   async exists(key: string): Promise<boolean> {
     return this.objects.has(key);
   }
+
+  getTempPath(filename: string): string {
+    return `/tmp/${filename}`;
+  }
+
+  async moveFromTemp(tempPath: string, destKey: string): Promise<void> {
+    const file = Bun.file(tempPath);
+    const bytes = await file.arrayBuffer();
+    this.objects.set(destKey, new Blob([bytes]));
+    const { rm } = await import("node:fs/promises");
+    await rm(tempPath, { force: true });
+  }
 }
 
 test("uploadMedia writes the original + two WebP variants and a media row", async () => {

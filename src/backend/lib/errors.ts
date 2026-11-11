@@ -46,3 +46,25 @@ export const badRequest = (
     message,
     violations ? { violations } : undefined
   );
+
+export const payloadTooLarge = (
+  message = "Payload too large",
+  violations?: Violation[]
+): AppError =>
+  new AppError(
+    413,
+    ErrorCode.PAYLOAD_TOO_LARGE,
+    message,
+    violations ? { violations } : undefined
+  );
+
+export const unsupportedMedia = (
+  message = "Unsupported media type",
+  violations?: Violation[]
+): AppError =>
+  new AppError(
+    415,
+    ErrorCode.UNSUPPORTED_MEDIA,
+    message,
+    violations ? { violations } : undefined
+  );

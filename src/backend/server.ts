@@ -5,6 +5,7 @@ import { Elysia, type ValidationError } from "elysia";
 import { z } from "zod";
 
 import { ErrorCode } from "@/shared/errors";
+import { MAX_VIDEO_SIZE_BYTES } from "@/shared/media";
 
 import { authPlugin } from "./lib/auth-plugin";
 import { seedBootstrapAdmin } from "./lib/bootstrap";
@@ -121,6 +122,7 @@ export async function startServer(
 
   const server = Bun.serve({
     port,
+    maxRequestBodySize: MAX_VIDEO_SIZE_BYTES + 1024 * 1024,
     ...(tlsCert && tlsKey
       ? { tls: { cert: Bun.file(tlsCert), key: Bun.file(tlsKey) } }
       : {}),

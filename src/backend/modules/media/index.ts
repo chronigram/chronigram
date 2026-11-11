@@ -1,9 +1,10 @@
 import { Elysia } from "elysia";
 
 import { authMacro } from "@/backend/lib/auth-plugin";
-import { AppError, notFound } from "@/backend/lib/errors";
+import { AppError, notFound, unsupportedMedia } from "@/backend/lib/errors";
 import { storage } from "@/backend/lib/storage/storage";
 import { ErrorCode } from "@/shared/errors";
+import { VIDEO_FILE_MESSAGE } from "@/shared/media";
 
 import { getDecodableImageTypes } from "./capabilities";
 import { MEDIA_CACHE_CONTROL, type AcceptedImageType } from "./constants";
@@ -13,7 +14,11 @@ import {
   ServeParamsSchema,
   UploadBodySchema
 } from "./model";
-import { findMediaViewByStorageKey, uploadMedia } from "./service";
+import {
+  findMediaViewByStorageKey,
+  uploadMedia,
+  uploadVideoMedia
+} from "./service";
 
 //   GET  /api/media/capabilities → probed decodable image formats
 //   POST /api/media              → multipart upload → image pipeline
@@ -52,6 +57,30 @@ export const mediaModule = new Elysia({ prefix: "/media" })
     {
       auth: true,
       body: UploadBodySchema,
+      response: { 201: MediaSchema }
+    }
+  )
+  .post(
+    "/video",
+    async ({ session, request, status }) => {
+      const contentLengthHeader = request.headers.get("content-length");
+      const contentLength = contentLengthHeader
+        ? Number(contentLengthHeader)
+        : null;
+
+      if (!request.body) {
+        throw unsupportedMedia(VIDEO_FILE_MESSAGE);
+      }
+
+      const media = await uploadVideoMedia(
+        session.user.id,
+        request.body,
+        contentLength
+      );
+      return status(201, media);
+    },
+    {
+      auth: true,
       response: { 201: MediaSchema }
     }
   );

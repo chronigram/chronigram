@@ -20,7 +20,7 @@ import {
   type AnySQLiteColumn
 } from "drizzle-orm/sqlite-core";
 
-import type { LetterboxStyle, MediaVariant } from "@/shared/media";
+import type { LetterboxStyle, MediaKind, MediaVariant } from "@/shared/media";
 
 // Import `user` as a local binding so domain tables can FK to it; the
 // generated auth.ts also exports it for the rest of the app via the `export *`
@@ -41,6 +41,10 @@ export const media = sqliteTable("media", {
   sizeBytes: integer("size_bytes").notNull(),
   width: integer("width"),
   height: integer("height"),
+  kind: text("kind").$type<MediaKind>().notNull().default("image"),
+  durationMs: integer("duration_ms"),
+  codec: text("codec"),
+  rotation: integer("rotation"),
   animated: integer("animated", { mode: "boolean" }).notNull().default(false),
   // Pre-generated WebP variants: { thumb: "<id>-thumb.webp", small: "<id>-small.webp" }
   variants: text("variants", { mode: "json" }).$type<MediaVariants>(),

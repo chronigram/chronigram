@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { MEDIA_VARIANTS, type MediaVariant } from "@/shared/media";
+import { MEDIA_KINDS, MEDIA_VARIANTS, type MediaVariant } from "@/shared/media";
 
 import {
   ACCEPTED_IMAGE_TYPES,
@@ -34,6 +34,10 @@ export const MediaSchema = z.object({
   sizeBytes: z.int(),
   width: z.int().nullable(),
   height: z.int().nullable(),
+  kind: z.enum(MEDIA_KINDS),
+  durationMs: z.int().nullable(),
+  codec: z.string().nullable(),
+  rotation: z.int().nullable(),
   animated: z.boolean(),
   variants: variantsSchema.nullable(),
   placeholder: z.string().nullable(),

@@ -1,9 +1,14 @@
 import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { rm } from "node:fs/promises";
 
 import { media, type Media, type MediaVariants } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
-import { badRequest } from "@/backend/lib/errors";
+import { badRequest, payloadTooLarge } from "@/backend/lib/errors";
 import { storage, type Storage } from "@/backend/lib/storage/storage";
+import {
+  MAX_VIDEO_SIZE_BYTES,
+  VIDEO_PAYLOAD_TOO_LARGE_MESSAGE
+} from "@/shared/media";
 
 import { detectAnimatedImage } from "./animation";
 import {
@@ -13,6 +18,12 @@ import {
   type AcceptedImageType
 } from "./constants";
 import { extForMime, type MediaView } from "./model";
+import {
+  readVideoFacts,
+  streamToFileWithLimit,
+  validateVideoFacts,
+  type ValidatedVideoFacts
+} from "./video";
 
 type UploadInput = {
   file: Blob;
@@ -113,6 +124,7 @@ export async function uploadMedia(
         sizeBytes: file.size,
         width: meta.width,
         height: meta.height,
+        kind: "image",
         animated: isAnimated,
         variants,
         placeholder
@@ -126,6 +138,76 @@ export async function uploadMedia(
       writtenKeys.reverse().map(key => mediaStorage.delete(key))
     );
     throw error;
+  }
+}
+
+export async function uploadVideoMedia(
+  uploaderId: string,
+  stream: ReadableStream<Uint8Array>,
+  contentLength: number | null,
+  dependencies: UploadDependencies = {}
+): Promise<MediaView> {
+  if (
+    contentLength !== null &&
+    !Number.isNaN(contentLength) &&
+    contentLength > MAX_VIDEO_SIZE_BYTES
+  ) {
+    throw payloadTooLarge(VIDEO_PAYLOAD_TOO_LARGE_MESSAGE);
+  }
+
+  const mediaStorage = dependencies.storage ?? storage;
+  const id = crypto.randomUUID();
+  const tempPath = mediaStorage.getTempPath(id);
+
+  const bytesWritten = await streamToFileWithLimit(
+    stream,
+    tempPath,
+    MAX_VIDEO_SIZE_BYTES
+  );
+
+  let facts: ValidatedVideoFacts;
+  try {
+    const rawFacts = await readVideoFacts(tempPath);
+    facts = validateVideoFacts(rawFacts);
+  } catch (err) {
+    await rm(tempPath, { force: true });
+    throw err;
+  }
+
+  const originalKey = storageKey(id, `${id}.${facts.ext}`);
+  try {
+    await mediaStorage.moveFromTemp(tempPath, originalKey);
+  } catch (err) {
+    await rm(tempPath, { force: true });
+    throw err;
+  }
+
+  try {
+    const row = db
+      .insert(media)
+      .values({
+        id,
+        uploaderId,
+        path: originalKey,
+        mimeType: facts.mimeType,
+        sizeBytes: bytesWritten,
+        width: facts.width,
+        height: facts.height,
+        kind: "video",
+        durationMs: facts.durationMs,
+        codec: facts.codec,
+        rotation: facts.rotation,
+        animated: false,
+        variants: null,
+        placeholder: null
+      })
+      .returning()
+      .get();
+
+    return toMediaView(row);
+  } catch (err) {
+    await mediaStorage.delete(originalKey);
+    throw err;
   }
 }
 
@@ -152,6 +234,10 @@ export function toMediaView(row: Media): MediaView {
     sizeBytes: row.sizeBytes,
     width: row.width,
     height: row.height,
+    kind: row.kind,
+    durationMs: row.durationMs,
+    codec: row.codec,
+    rotation: row.rotation,
     animated: Boolean(row.animated),
     variants: row.variants,
     placeholder: row.placeholder,

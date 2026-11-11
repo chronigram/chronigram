@@ -53,5 +53,11 @@ export const migrationsManifest: ReadonlyArray<{
     "when": 1792370692114,
     "breakpoints": true,
     "sql": "CREATE TABLE `invite_tombstones` (\n\t`token_hash` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`consumed_at` integer DEFAULT (unixepoch()) NOT NULL,\n\tFOREIGN KEY (`user_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE INDEX `invite_tombstones_user_id_idx` ON `invite_tombstones` (`user_id`);"
+  },
+  {
+    "tag": "0008_video_support",
+    "when": 1794389676388,
+    "breakpoints": true,
+    "sql": "ALTER TABLE `media` ADD `kind` text DEFAULT 'image' NOT NULL;--> statement-breakpoint\nALTER TABLE `media` ADD `duration_ms` integer;--> statement-breakpoint\nALTER TABLE `media` ADD `codec` text;--> statement-breakpoint\nALTER TABLE `media` ADD `rotation` integer;"
   }
 ];

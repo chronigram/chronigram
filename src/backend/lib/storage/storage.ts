@@ -17,6 +17,10 @@ export interface Storage {
   delete(key: string): Promise<void>;
 
   exists(key: string): Promise<boolean>;
+
+  getTempPath(filename: string): string;
+
+  moveFromTemp(tempPath: string, destKey: string): Promise<void>;
 }
 
 export type StorageObject = {

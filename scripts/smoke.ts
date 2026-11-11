@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 
 import pkg from "../package.json";
+import { migrationsManifest } from "../src/backend/db/migrations.generated";
 
 export function getFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -89,17 +90,21 @@ export async function runSmoke(
       );
     }
 
-    // Check 8 migration rows
+    // Check migration rows
     const db = new Database(path.join(scratchDir, "chronigram.db"));
     try {
       const rows = db.query("SELECT id FROM __drizzle_migrations").all();
-      if (rows.length !== 8) {
-        throw new Error(`Expected 8 migrations, got ${rows.length}`);
+      if (rows.length !== migrationsManifest.length) {
+        throw new Error(
+          `Expected ${migrationsManifest.length} migrations, got ${rows.length}`
+        );
       }
     } finally {
       db.close();
     }
-    console.log("✓ migrate: 8 migrations applied, cwd clean");
+    console.log(
+      `✓ migrate: ${migrationsManifest.length} migrations applied, cwd clean`
+    );
 
     // 3. bare serve + /health + SIGTERM
     const port1 = await getFreePort();
@@ -141,6 +146,55 @@ export async function runSmoke(
       throw new Error(
         "Bundled frontend script contains unresolved import.meta.env"
       );
+    }
+
+    // Verify authenticated video upload on real socket
+    const loginRes = await fetch(
+      `http://127.0.0.1:${port1}/api/auth/sign-in/email`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email: "admin@chronigram.local",
+          password: "admin123"
+        })
+      }
+    );
+    if (!loginRes.ok) {
+      throw new Error(`Smoke login failed with status ${loginRes.status}`);
+    }
+    const cookie = loginRes.headers.get("set-cookie");
+    const fixturePath = path.resolve(
+      import.meta.dir,
+      "../src/backend/modules/media/fixtures/video/h264.mp4"
+    );
+    const videoFile = Bun.file(fixturePath);
+    if (await videoFile.exists()) {
+      const videoBytes = await videoFile.arrayBuffer();
+      const videoRes = await fetch(
+        `http://127.0.0.1:${port1}/api/media/video`,
+        {
+          method: "POST",
+          headers: {
+            cookie: cookie ?? "",
+            "content-type": "video/mp4",
+            "content-length": String(videoBytes.byteLength)
+          },
+          body: videoBytes
+        }
+      );
+      if (videoRes.status !== 201) {
+        throw new Error(
+          `POST /api/media/video returned status ${videoRes.status}: ${await videoRes.text()}`
+        );
+      }
+      const videoBody = (await videoRes.json()) as any;
+      if (videoBody.kind !== "video" || videoBody.width !== 1280) {
+        throw new Error(
+          `Unexpected video response body: ${JSON.stringify(videoBody)}`
+        );
+      }
+      console.log("✓ video upload: accepts h264.mp4 with 201 on real socket");
     }
 
     serveProc1.kill("SIGTERM");

@@ -1,4 +1,5 @@
 import { mkdirSync } from "node:fs";
+import { rename, rm } from "node:fs/promises";
 import path from "node:path";
 
 import type { Storage, StorageObject } from "./storage";
@@ -44,16 +45,25 @@ export class LocalStorage implements Storage {
   async delete(key: string): Promise<void> {
     const abs = this.abs(key);
     const file = Bun.file(abs);
-    if (await file.exists()) await unlink(abs);
+    if (await file.exists()) await rm(abs, { force: true });
   }
 
   async exists(key: string): Promise<boolean> {
     return Bun.file(this.abs(key)).exists();
   }
-}
 
-// BunFile.delete() throws for missing files; use rm.
-async function unlink(absPath: string): Promise<void> {
-  const { rm } = await import("node:fs/promises");
-  await rm(absPath, { force: true });
+  getTempPath(filename: string): string {
+    if (filename.includes("..") || path.isAbsolute(filename)) {
+      throw new Error(`Invalid temp filename: "${filename}"`);
+    }
+    const tmpDir = path.join(this.root, ".tmp");
+    mkdirSync(tmpDir, { recursive: true });
+    return path.join(tmpDir, filename);
+  }
+
+  async moveFromTemp(tempPath: string, destKey: string): Promise<void> {
+    const dest = this.abs(destKey);
+    mkdirSync(path.dirname(dest), { recursive: true });
+    await rename(tempPath, dest);
+  }
 }
