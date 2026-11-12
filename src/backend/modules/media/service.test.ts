@@ -146,7 +146,7 @@ test("uploadMedia rejects an unsupported format with a friendly message", async 
     await expect(
       uploadMedia(uploaderId, { file, mimeType: "image/avif" })
     ).rejects.toThrow(
-      "This server can't decode image/avif images — try a JPEG, PNG, GIF, or WebP."
+      "This server can't decode image/avif images. Try a JPEG, PNG, GIF, or WebP."
     );
   } finally {
     Bun.Image = OriginalImage;

@@ -1,9 +1,15 @@
-import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { rm } from "node:fs/promises";
 
 import { media, type Media, type MediaVariants } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
-import { badRequest, payloadTooLarge } from "@/backend/lib/errors";
+import {
+  badRequest,
+  conflict,
+  forbidden,
+  notFound,
+  payloadTooLarge
+} from "@/backend/lib/errors";
 import { storage, type Storage } from "@/backend/lib/storage/storage";
 import {
   MAX_VIDEO_SIZE_BYTES,
@@ -40,6 +46,81 @@ function storageKey(id: string, name: string): string {
   return `${shard}/${name}`;
 }
 
+async function decodeImage(
+  file: Blob,
+  mimeType: AcceptedImageType
+): Promise<{ img: Bun.Image; meta: { width: number; height: number } }> {
+  const img = new Bun.Image(file, { maxPixels: MAX_PIXELS, autoOrient: true });
+  try {
+    const meta = await img.metadata();
+    return { img, meta };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "";
+    if (message.includes("maxPixels")) {
+      throw badRequest(
+        `Image is too large. The maximum is about ${MAX_IMAGE_MEGAPIXELS} megapixels. Resize or crop it and try again.`
+      );
+    }
+    if (message.includes("format not supported")) {
+      throw badRequest(
+        `This server can't decode ${mimeType} images. Try a JPEG, PNG, GIF, or WebP.`
+      );
+    }
+    throw badRequest(
+      `Unsupported or corrupt image: ${message || "decode failed"}`
+    );
+  }
+}
+
+async function storeVariant(
+  mediaStorage: Storage,
+  img: Bun.Image,
+  key: string,
+  edge: number,
+  quality: number
+): Promise<void> {
+  // WebP is cross-platform; Bun rejects AVIF/HEIC encoding on Linux.
+  const bytes = await img
+    .resize(edge, edge, { fit: "inside" })
+    .webp({ quality })
+    .bytes();
+  await mediaStorage.put(key, bytes, "image/webp");
+}
+
+async function storeVariantsAndPlaceholder(
+  mediaStorage: Storage,
+  img: Bun.Image,
+  id: string,
+  writtenKeys: string[]
+): Promise<{ variants: MediaVariants; placeholder: string }> {
+  const variants: MediaVariants = {
+    thumb: storageKey(id, `${id}-thumb.webp`),
+    small: storageKey(id, `${id}-small.webp`)
+  };
+
+  await storeVariant(
+    mediaStorage,
+    img,
+    variants.thumb,
+    VARIANTS.thumb.edge,
+    VARIANTS.thumb.quality
+  );
+  writtenKeys.push(variants.thumb);
+
+  await storeVariant(
+    mediaStorage,
+    img,
+    variants.small,
+    VARIANTS.small.edge,
+    VARIANTS.small.quality
+  );
+  writtenKeys.push(variants.small);
+
+  // placeholder() uses the source, preserving its aspect ratio and colour.
+  const placeholder = await img.placeholder();
+  return { variants, placeholder };
+}
+
 export async function uploadMedia(
   uploaderId: string,
   input: UploadInput,
@@ -51,39 +132,12 @@ export async function uploadMedia(
   const fileBytes = new Uint8Array(await file.arrayBuffer());
   const isAnimated = detectAnimatedImage(fileBytes);
 
-  // Bun.Image does no work until a terminal is awaited.
-  const img = new Bun.Image(file, { maxPixels: MAX_PIXELS, autoOrient: true });
-
-  // Metadata is the cheapest terminal and surfaces invalid input first.
-  let meta;
-  try {
-    meta = await img.metadata();
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "";
-    if (message.includes("maxPixels")) {
-      throw badRequest(
-        `Image is too large — the maximum is about ${MAX_IMAGE_MEGAPIXELS} megapixels. Resize or crop it and try again.`
-      );
-    }
-    if (message.includes("format not supported")) {
-      throw badRequest(
-        `This server can't decode ${mimeType} images — try a JPEG, PNG, GIF, or WebP.`
-      );
-    }
-    throw badRequest(
-      `Unsupported or corrupt image: ${message || "decode failed"}`
-    );
-  }
+  const { img, meta } = await decodeImage(file, mimeType);
 
   const id = crypto.randomUUID();
   const ext = extForMime(mimeType);
   const originalKey = storageKey(id, `${id}.${ext}`);
-  const variants: MediaVariants | null = isAnimated
-    ? null
-    : {
-        thumb: storageKey(id, `${id}-thumb.webp`),
-        small: storageKey(id, `${id}-small.webp`)
-      };
+  let variants: MediaVariants | null = null;
   let placeholder: string | null = null;
   const writtenKeys: string[] = [];
 
@@ -91,27 +145,15 @@ export async function uploadMedia(
     await mediaStorage.put(originalKey, file, mimeType);
     writtenKeys.push(originalKey);
 
-    if (variants) {
-      await storeVariant(
+    if (!isAnimated) {
+      const generated = await storeVariantsAndPlaceholder(
         mediaStorage,
         img,
-        variants.thumb,
-        VARIANTS.thumb.edge,
-        VARIANTS.thumb.quality
+        id,
+        writtenKeys
       );
-      writtenKeys.push(variants.thumb);
-
-      await storeVariant(
-        mediaStorage,
-        img,
-        variants.small,
-        VARIANTS.small.edge,
-        VARIANTS.small.quality
-      );
-      writtenKeys.push(variants.small);
-
-      // placeholder() uses the source, preserving its aspect ratio and colour.
-      placeholder = await img.placeholder();
+      variants = generated.variants;
+      placeholder = generated.placeholder;
     }
 
     const row = db
@@ -133,6 +175,69 @@ export async function uploadMedia(
       .get();
 
     return toMediaView(row);
+  } catch (error) {
+    await Promise.allSettled(
+      writtenKeys.reverse().map(key => mediaStorage.delete(key))
+    );
+    throw error;
+  }
+}
+
+export async function attachVideoPoster(
+  mediaId: string,
+  uploaderId: string,
+  input: UploadInput,
+  dependencies: UploadDependencies = {}
+): Promise<MediaView> {
+  const row = db.select().from(media).where(eq(media.id, mediaId)).get();
+  if (!row) {
+    throw notFound("Media not found");
+  }
+  if (row.uploaderId !== uploaderId) {
+    throw forbidden("Not allowed to attach poster to this media");
+  }
+  if (row.kind !== "video") {
+    throw badRequest("Poster can only be attached to video");
+  }
+  if (row.variants !== null) {
+    throw conflict("Poster already attached");
+  }
+
+  const { file, mimeType } = input;
+  const mediaStorage = dependencies.storage ?? storage;
+  const { img } = await decodeImage(file, mimeType);
+
+  const writtenKeys: string[] = [];
+
+  try {
+    const { variants, placeholder } = await storeVariantsAndPlaceholder(
+      mediaStorage,
+      img,
+      mediaId,
+      writtenKeys
+    );
+
+    const updatedRow = db
+      .update(media)
+      .set({
+        variants,
+        placeholder
+      })
+      .where(
+        and(
+          eq(media.id, mediaId),
+          eq(media.uploaderId, uploaderId),
+          isNull(media.variants)
+        )
+      )
+      .returning()
+      .get();
+
+    if (!updatedRow) {
+      throw conflict("Poster already attached");
+    }
+
+    return toMediaView(updatedRow);
   } catch (error) {
     await Promise.allSettled(
       writtenKeys.reverse().map(key => mediaStorage.delete(key))
@@ -209,21 +314,6 @@ export async function uploadVideoMedia(
     await mediaStorage.delete(originalKey);
     throw err;
   }
-}
-
-async function storeVariant(
-  mediaStorage: Storage,
-  img: Bun.Image,
-  key: string,
-  edge: number,
-  quality: number
-): Promise<void> {
-  // WebP is cross-platform; Bun rejects AVIF/HEIC encoding on Linux.
-  const bytes = await img
-    .resize(edge, edge, { fit: "inside" })
-    .webp({ quality })
-    .bytes();
-  await mediaStorage.put(key, bytes, "image/webp");
 }
 
 export function toMediaView(row: Media): MediaView {

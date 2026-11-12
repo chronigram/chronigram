@@ -12,11 +12,17 @@ import {
   loadImageSize
 } from "@/frontend/components/crop/crop-image";
 import type { CropCommit } from "@/frontend/components/crop/CropOverlay";
-import { validateImageFile } from "@/frontend/components/upload-manager/manager";
+import {
+  isVideoFile,
+  validateImageFile,
+  validateVideoFile,
+  type EnqueueInput
+} from "@/frontend/components/upload-manager/manager";
 import { postQueue } from "@/frontend/components/upload-manager/post-queue";
+import { captureVideoPoster } from "@/frontend/components/upload-manager/poster";
 import { ensureServerDecodable } from "@/frontend/components/upload-manager/reencode";
 import { randomId } from "@/frontend/lib/random";
-import { MAX_PIXELS } from "@/shared/media";
+import { MAX_PIXELS, type MediaKind } from "@/shared/media";
 import { MAX_MEDIA_PER_POST } from "@/shared/posts";
 
 export type CropState = {
@@ -30,10 +36,18 @@ export type CropState = {
 
 export type SelectedImage = {
   id: string;
+  kind: MediaKind;
   originalFile: File;
   previewUrl: string;
+  posterUrl?: string | null;
+  posterFile?: File | null;
+  duration?: number;
   crop: CropState;
 };
+
+export function isVideoItem(image?: SelectedImage | null): boolean {
+  return image?.kind === "video";
+}
 
 type RejectedFile = {
   name: string;
@@ -86,7 +100,8 @@ export function filterSelectedFiles(
     if (currentCount + accepted.length >= maxMedia) {
       break;
     }
-    const reason = validateImageFile(file);
+    const isVideo = isVideoFile(file);
+    const reason = isVideo ? validateVideoFile(file) : validateImageFile(file);
     if (reason) {
       rejected.push({ name: file.name, reason });
       continue;
@@ -115,6 +130,10 @@ export async function resolveUploadFile({
   cropFile = getCroppedFile,
   reencode = ensureServerDecodable
 }: ResolveUploadFileInput): Promise<File> {
+  if (isVideoItem(image)) {
+    return image.originalFile;
+  }
+
   const effectiveCrop: CropState = image.crop.mediaSize
     ? image.crop
     : { ...image.crop, mediaSize };
@@ -177,6 +196,9 @@ export function useCreatePostDraft() {
     () => () => {
       for (const image of imagesRef.current) {
         URL.revokeObjectURL(image.previewUrl);
+        if (image.posterUrl && image.posterUrl !== image.previewUrl) {
+          URL.revokeObjectURL(image.posterUrl);
+        }
       }
     },
     []
@@ -199,35 +221,79 @@ export function useCreatePostDraft() {
 
     setRejections(rejected);
     if (accepted.length > 0) {
-      const newImages: SelectedImage[] = accepted.map(file => ({
-        id: randomId(),
-        originalFile: file,
-        previewUrl: URL.createObjectURL(file),
-        crop: {
-          mode: "original",
-          zoom: 1,
-          crop: { x: 0, y: 0 },
-          croppedAreaPixels: null,
-          mediaSize: null,
-          interacted: false
-        }
-      }));
+      const newImages: SelectedImage[] = accepted.map(file => {
+        const isVideo = isVideoFile(file);
+        return {
+          id: randomId(),
+          kind: isVideo ? "video" : "image",
+          originalFile: file,
+          previewUrl: URL.createObjectURL(file),
+          posterUrl: null,
+          duration: undefined,
+          crop: {
+            mode: "original",
+            zoom: 1,
+            crop: { x: 0, y: 0 },
+            croppedAreaPixels: null,
+            mediaSize: null,
+            interacted: false
+          }
+        };
+      });
       const nextIndex = imagesRef.current.length;
       setImages(current => [...current, ...newImages]);
       setSelectedIndex(nextIndex);
 
       newImages.forEach(img => {
-        loadImageSize(img.previewUrl)
-          .then(dims => {
-            setImages(current =>
-              current.map(item =>
-                item.id === img.id && item.crop.mediaSize === null
-                  ? { ...item, crop: { ...item.crop, mediaSize: dims } }
-                  : item
-              )
-            );
-          })
-          .catch(() => {});
+        if (img.kind === "video") {
+          captureVideoPoster(img.originalFile)
+            .then(({ poster, meta }) => {
+              const posterUrl = poster ? URL.createObjectURL(poster) : null;
+              setImages(current => {
+                const exists = current.some(item => item.id === img.id);
+                if (!exists) {
+                  if (posterUrl) {
+                    URL.revokeObjectURL(posterUrl);
+                  }
+                  return current;
+                }
+                return current.map(item => {
+                  if (item.id !== img.id) return item;
+                  const next = { ...item };
+                  if (poster && posterUrl) {
+                    URL.revokeObjectURL(item.previewUrl);
+                    next.posterFile = poster;
+                    next.posterUrl = posterUrl;
+                    next.previewUrl = posterUrl;
+                  }
+                  if (meta) {
+                    next.duration = meta.duration;
+                    next.crop = {
+                      ...next.crop,
+                      mediaSize: {
+                        width: meta.width,
+                        height: meta.height
+                      }
+                    };
+                  }
+                  return next;
+                });
+              });
+            })
+            .catch(() => {});
+        } else {
+          loadImageSize(img.previewUrl)
+            .then(dims => {
+              setImages(current =>
+                current.map(item =>
+                  item.id === img.id && item.crop.mediaSize === null
+                    ? { ...item, crop: { ...item.crop, mediaSize: dims } }
+                    : item
+                )
+              );
+            })
+            .catch(() => {});
+        }
       });
     }
   }
@@ -238,7 +304,7 @@ export function useCreatePostDraft() {
   }
 
   function setSelectedAspectMode(mode: AspectRatioMode) {
-    if (isSubmitting) return;
+    if (isSubmitting || isVideoItem(images[selectedIndex])) return;
     setImages(current =>
       current.map((img, i) =>
         i === selectedIndex
@@ -258,7 +324,7 @@ export function useCreatePostDraft() {
   }
 
   function setSelectedZoom(zoom: number) {
-    if (isSubmitting) return;
+    if (isSubmitting || isVideoItem(images[selectedIndex])) return;
     setImages(current =>
       current.map((img, i) =>
         i === selectedIndex
@@ -277,7 +343,7 @@ export function useCreatePostDraft() {
   }
 
   function onCropChange(crop: Point) {
-    if (isSubmitting) return;
+    if (isSubmitting || isVideoItem(images[selectedIndex])) return;
     setImages(current =>
       current.map((img, i) =>
         i === selectedIndex
@@ -294,7 +360,7 @@ export function useCreatePostDraft() {
   }
 
   function onCropComplete(areaPixels: Area) {
-    if (isSubmitting) return;
+    if (isSubmitting || isVideoItem(images[selectedIndex])) return;
     setImages(current =>
       current.map((img, i) => {
         if (i !== selectedIndex) return img;
@@ -328,7 +394,7 @@ export function useCreatePostDraft() {
   }
 
   function markInteracted() {
-    if (isSubmitting) return;
+    if (isSubmitting || isVideoItem(images[selectedIndex])) return;
     setHasInteracted(true);
     setImages(current =>
       current.map((img, i) =>
@@ -350,6 +416,9 @@ export function useCreatePostDraft() {
     const target = images.find(image => image.id === id);
     if (target) {
       URL.revokeObjectURL(target.previewUrl);
+      if (target.posterUrl && target.posterUrl !== target.previewUrl) {
+        URL.revokeObjectURL(target.posterUrl);
+      }
     }
     const removeIndex = images.findIndex(image => image.id === id);
     const nextImages = images.filter(image => image.id !== id);
@@ -368,6 +437,9 @@ export function useCreatePostDraft() {
     if (isSubmitting) return;
     for (const image of images) {
       URL.revokeObjectURL(image.previewUrl);
+      if (image.posterUrl && image.posterUrl !== image.previewUrl) {
+        URL.revokeObjectURL(image.posterUrl);
+      }
     }
     setImages([]);
     setSelectedIndex(0);
@@ -379,7 +451,7 @@ export function useCreatePostDraft() {
   }
 
   function openEditor() {
-    if (isSubmitting) return;
+    if (isSubmitting || isVideoItem(images[selectedIndex])) return;
     setEditorOpen(true);
   }
 
@@ -412,7 +484,7 @@ export function useCreatePostDraft() {
   }
 
   function resetSelectedCrop() {
-    if (isSubmitting) return;
+    if (isSubmitting || isVideoItem(images[selectedIndex])) return;
     setImages(current =>
       current.map((img, i) =>
         i === selectedIndex
@@ -441,8 +513,16 @@ export function useCreatePostDraft() {
     setSubmitError(null);
 
     try {
-      const filesToUpload: File[] = [];
+      const filesToUpload: EnqueueInput[] = [];
       for (const image of images) {
+        if (isVideoItem(image)) {
+          filesToUpload.push({
+            file: image.originalFile,
+            posterFile: image.posterFile
+          });
+          continue;
+        }
+
         let mediaSize = image.crop.mediaSize;
         if (!mediaSize) {
           mediaSize = await loadImageSize(image.previewUrl);

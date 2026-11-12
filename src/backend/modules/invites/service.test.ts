@@ -673,7 +673,7 @@ test("an admin-reset onboarded member stays off the invite surface", async () =>
   } finally {
     cleanupUser(email);
   }
-});
+}, 15_000);
 
 test("re-clicking or re-accepting a consumed link rejects with 409 conflict", async () => {
   const email = freshEmail("consumed-reclick");

@@ -1,18 +1,13 @@
 import type { Area } from "react-easy-crop";
 
 import {
-  IMAGE_FILE_MESSAGE,
-  MAX_IMAGE_SIZE_BYTES,
-  MAX_PIXELS
-} from "@/shared/media";
+  exportCanvasBlob,
+  fileNameForBlobType,
+  WEBP_MAX_EDGE
+} from "@/frontend/lib/canvas";
+import { IMAGE_FILE_MESSAGE, MAX_PIXELS } from "@/shared/media";
 
-export const WEBP_MAX_EDGE = 16383;
-
-const EXTENSION_MAP: Record<string, string> = {
-  "image/webp": ".webp",
-  "image/jpeg": ".jpg",
-  "image/png": ".png"
-};
+export { WEBP_MAX_EDGE, fileNameForBlobType, exportCanvasBlob };
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -31,28 +26,6 @@ export async function loadImageSize(
     width: img.naturalWidth || img.width,
     height: img.naturalHeight || img.height
   };
-}
-
-let cachedWebpSupport: boolean | null = null;
-
-function supportsWebpEncode(): boolean {
-  if (cachedWebpSupport !== null) {
-    return cachedWebpSupport;
-  }
-  if (typeof document === "undefined") {
-    return false;
-  }
-  try {
-    const canvas = document.createElement("canvas");
-    canvas.width = 1;
-    canvas.height = 1;
-    cachedWebpSupport = canvas
-      .toDataURL("image/webp")
-      .startsWith("data:image/webp");
-  } catch {
-    cachedWebpSupport = false;
-  }
-  return cachedWebpSupport;
 }
 
 export function clampCropDimensions(
@@ -74,30 +47,6 @@ export function clampCropDimensions(
     width: Math.max(1, Math.floor(w * scale)),
     height: Math.max(1, Math.floor(h * scale))
   };
-}
-
-export function fileNameForBlobType(name: string, type: string): string {
-  const ext = EXTENSION_MAP[type] ?? ".jpg";
-  const base = name.split("/").pop()?.split("\\").pop()?.trim() ?? "";
-  const lastDot = base.lastIndexOf(".");
-  let nameWithoutExt = base;
-  if (lastDot > 0) {
-    nameWithoutExt = base.slice(0, lastDot);
-  } else if (lastDot === 0) {
-    nameWithoutExt = "";
-  }
-  const finalBase = nameWithoutExt.trim() || "photo";
-  return `${finalBase}${ext}`;
-}
-
-function canvasToBlob(
-  canvas: HTMLCanvasElement,
-  type: string,
-  quality?: number
-): Promise<Blob | null> {
-  return new Promise(resolve => {
-    canvas.toBlob(blob => resolve(blob), type, quality);
-  });
 }
 
 export async function getCroppedFile(
@@ -137,37 +86,7 @@ export async function getCroppedFile(
     height
   );
 
-  let successfulBlob: Blob | null = null;
-
-  if (supportsWebpEncode()) {
-    const webpQualities = [0.9, 0.8, 0.65];
-    for (const quality of webpQualities) {
-      const blob = await canvasToBlob(canvas, "image/webp", quality);
-      if (!blob) {
-        continue;
-      }
-      if (blob.type === "image/png") {
-        // Spec-level silent fallback on Safari/iOS: quality is ignored for PNG, skip to JPEG
-        break;
-      }
-      if (blob.type === "image/webp" && blob.size <= MAX_IMAGE_SIZE_BYTES) {
-        successfulBlob = blob;
-        break;
-      }
-    }
-  }
-
-  if (!successfulBlob) {
-    const jpegBlob = await canvasToBlob(canvas, "image/jpeg", 0.85);
-    if (
-      jpegBlob &&
-      jpegBlob.type === "image/jpeg" &&
-      jpegBlob.size <= MAX_IMAGE_SIZE_BYTES
-    ) {
-      successfulBlob = jpegBlob;
-    }
-  }
-
+  const successfulBlob = await exportCanvasBlob(canvas);
   if (!successfulBlob) {
     throw new Error(IMAGE_FILE_MESSAGE);
   }

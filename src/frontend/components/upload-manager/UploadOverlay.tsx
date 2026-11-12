@@ -7,6 +7,7 @@ import {
   CircleAlert,
   CircleCheck,
   LoaderCircle,
+  Play,
   RotateCw,
   X
 } from "lucide-react";
@@ -182,7 +183,7 @@ function PendingPostRow({ post }: { post: PendingPost }) {
           <RotateCw aria-hidden="true" />
         </Button>
       )}
-      {/* No discard while publishing — the request can't be cancelled. */}
+      {/* No discard while publishing: the request can't be cancelled. */}
       {post.status !== "publishing" && (
         <Button
           variant="ghost"
@@ -198,13 +199,48 @@ function PendingPostRow({ post }: { post: PendingPost }) {
 }
 
 function UploadRow({ item }: { item: UploadItem }) {
+  const [imageFailed, setImageFailed] = useState(false);
+  const isVideo = item.kind === "video";
+  const progress =
+    item.status === "uploading" && typeof item.progress === "number"
+      ? item.progress
+      : null;
+  const statusText =
+    item.status === "error"
+      ? item.error
+      : progress !== null
+        ? `Uploading ${Math.round(progress * 100)}%`
+        : STATUS_LABEL[item.status];
+
   return (
     <li className="flex items-center gap-2 rounded-xl px-2 py-1.5">
-      <img
-        src={item.previewUrl}
-        alt=""
-        className="size-10 shrink-0 rounded-md object-cover"
-      />
+      <div className="relative size-10 shrink-0 overflow-hidden rounded-md bg-muted">
+        {isVideo ? (
+          imageFailed || !item.previewUrl ? (
+            <div className="grid size-full place-items-center bg-zinc-800 text-zinc-400">
+              <Play className="size-4 fill-current text-white/70" />
+            </div>
+          ) : (
+            <>
+              <img
+                src={item.previewUrl}
+                alt=""
+                onError={() => setImageFailed(true)}
+                className="size-full object-cover"
+              />
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/20">
+                <Play className="size-3.5 fill-white text-white drop-shadow-xs" />
+              </div>
+            </>
+          )
+        ) : (
+          <img
+            src={item.previewUrl}
+            alt=""
+            className="size-full object-cover"
+          />
+        )}
+      </div>
       <div className="min-w-0 flex-1">
         <p className="truncate text-xs font-medium">{item.fileName}</p>
         <p
@@ -215,8 +251,16 @@ function UploadRow({ item }: { item: UploadItem }) {
               : "text-muted-foreground"
           )}
         >
-          {item.status === "error" ? item.error : STATUS_LABEL[item.status]}
+          {statusText}
         </p>
+        {progress !== null && (
+          <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-secondary">
+            <div
+              className="h-full bg-primary transition-all duration-150"
+              style={{ width: `${Math.round(progress * 100)}%` }}
+            />
+          </div>
+        )}
       </div>
       {item.status === "error" && item.retryable && (
         <Button

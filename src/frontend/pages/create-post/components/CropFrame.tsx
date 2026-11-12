@@ -1,6 +1,6 @@
-import { useRef } from "react";
+import { useState, useRef } from "react";
 
-import { RotateCcw } from "lucide-react";
+import { Play, RotateCcw } from "lucide-react";
 import Cropper, { type Area, type Point } from "react-easy-crop";
 
 import "react-easy-crop/react-easy-crop.css";
@@ -11,9 +11,11 @@ import {
 } from "@/frontend/components/crop/constants";
 import { CropControls } from "@/frontend/pages/create-post/components/CropControls";
 import {
+  isVideoItem,
   shouldShowReset,
   type SelectedImage
 } from "@/frontend/pages/create-post/hooks/useCreatePostDraft";
+import { formatDuration } from "@/shared/media";
 
 type CropFrameProps = {
   image: SelectedImage;
@@ -46,8 +48,55 @@ export function CropFrame({
   resetSelectedCrop,
   openEditor
 }: CropFrameProps) {
+  const [posterFailed, setPosterFailed] = useState(false);
+  const isVideo = isVideoItem(image);
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
   const isDraggingRef = useRef(false);
+
+  if (isVideo) {
+    const posterSrc = image.posterUrl || image.previewUrl;
+    return (
+      <div
+        role="region"
+        aria-label="Video preview"
+        className="group relative aspect-square w-full select-none overflow-hidden rounded-2xl bg-black flex items-center justify-center"
+      >
+        {posterFailed || !posterSrc ? (
+          <div className="flex size-full flex-col items-center justify-center bg-zinc-900 text-zinc-500">
+            <Play className="size-16 fill-current text-white/50" />
+          </div>
+        ) : (
+          <>
+            <img
+              src={posterSrc}
+              alt=""
+              onError={() => setPosterFailed(true)}
+              className="size-full object-contain"
+            />
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <div className="rounded-full bg-black/60 p-4 text-white shadow-md backdrop-blur-md">
+                <Play className="size-8 fill-current translate-x-0.5" />
+              </div>
+            </div>
+          </>
+        )}
+
+        <span className="pointer-events-none absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-black/60 px-3 py-1 text-xs text-white shadow-xs backdrop-blur-md z-10">
+          {index + 1} of {total} {total === 1 ? "Video" : "Items"}
+        </span>
+
+        {image.duration !== undefined && (
+          <span className="pointer-events-none absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-full border border-white/10 bg-black/60 px-2.5 py-1 text-xs font-medium text-white shadow-xs backdrop-blur-md z-10">
+            {formatDuration(image.duration)}
+          </span>
+        )}
+
+        <span className="pointer-events-none absolute bottom-4 left-2.5 max-w-[70%] truncate rounded-md border border-white/10 bg-black/60 px-2 py-1 text-xs text-white shadow-xs backdrop-blur-md opacity-0 transition-opacity group-hover:opacity-100 z-10">
+          {image.originalFile.name}
+        </span>
+      </div>
+    );
+  }
 
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
     if (e.button === 0 || e.pointerType === "touch") {

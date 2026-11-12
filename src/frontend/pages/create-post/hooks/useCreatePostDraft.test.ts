@@ -4,6 +4,7 @@ import {
   filterSelectedFiles,
   isFullFrame,
   isPristine,
+  isVideoItem,
   resolveUploadFile,
   shouldShowReset,
   type CropState,
@@ -152,6 +153,47 @@ describe("shouldShowReset", () => {
   });
 });
 
+describe("isVideoItem", () => {
+  it("returns true for a video item", () => {
+    const item = {
+      id: "v-1",
+      kind: "video" as const,
+      originalFile: new File(["v"], "vid.mp4", { type: "video/mp4" }),
+      previewUrl: "blob:vid",
+      crop: {
+        mode: "original" as const,
+        zoom: 1,
+        crop: { x: 0, y: 0 },
+        croppedAreaPixels: null,
+        mediaSize: null
+      }
+    };
+    expect(isVideoItem(item)).toBe(true);
+  });
+
+  it("returns false for an image item", () => {
+    const item = {
+      id: "img-1",
+      kind: "image" as const,
+      originalFile: new File(["p"], "pic.jpg", { type: "image/jpeg" }),
+      previewUrl: "blob:pic",
+      crop: {
+        mode: "original" as const,
+        zoom: 1,
+        crop: { x: 0, y: 0 },
+        croppedAreaPixels: null,
+        mediaSize: null
+      }
+    };
+    expect(isVideoItem(item)).toBe(false);
+  });
+
+  it("returns false for null or undefined", () => {
+    expect(isVideoItem(null)).toBe(false);
+    expect(isVideoItem(undefined)).toBe(false);
+  });
+});
+
 describe("filterSelectedFiles", () => {
   it("accepts all valid files when below max limit without rejections", () => {
     const files = [
@@ -202,6 +244,32 @@ describe("filterSelectedFiles", () => {
     expect(result.rejected.length).toBe(1);
     expect(result.rejected[0]?.name).toBe("doc.pdf");
   });
+
+  it("accepts valid video files (mp4, mov) alongside images", () => {
+    const files = [
+      new File(["vid"], "clip.mp4", { type: "video/mp4" }),
+      new File(["mov"], "clip.mov", { type: "video/quicktime" }),
+      new File(["img"], "photo.jpg", { type: "image/jpeg" })
+    ];
+    const result = filterSelectedFiles(files, 0, 10);
+    expect(result.accepted.length).toBe(3);
+    expect(result.rejected.length).toBe(0);
+  });
+
+  it("records rejections for invalid video files", () => {
+    const oversize = new File(["big"], "huge.mp4", { type: "video/mp4" });
+    Object.defineProperty(oversize, "size", { value: 600 * 1024 * 1024 });
+
+    const files = [
+      oversize,
+      new File(["mkv"], "clip.mkv", { type: "video/x-matroska" })
+    ];
+    const result = filterSelectedFiles(files, 0, 10);
+    expect(result.accepted.length).toBe(0);
+    expect(result.rejected.length).toBe(2);
+    expect(result.rejected[0]?.name).toBe("huge.mp4");
+    expect(result.rejected[1]?.name).toBe("clip.mkv");
+  });
 });
 
 describe("resolveUploadFile", () => {
@@ -224,6 +292,7 @@ describe("resolveUploadFile", () => {
     const size = options.mediaSize ?? normalMediaSize;
     return {
       id: "test-id",
+      kind: "image",
       originalFile: file,
       previewUrl: "blob:test",
       crop: options.pristine
@@ -368,5 +437,46 @@ describe("resolveUploadFile", () => {
 
     expect(result).toBe(croppedFile);
     expect(croppedArea).toEqual({ x: 10, y: 10, width: 400, height: 400 });
+  });
+
+  it("6. video item -> returns originalFile directly without cropping or reencoding", async () => {
+    const videoOriginal = new File(["videobytes"], "video.mp4", {
+      type: "video/mp4"
+    });
+    const videoItem: SelectedImage = {
+      id: "vid-1",
+      kind: "video",
+      originalFile: videoOriginal,
+      previewUrl: "blob:video",
+      crop: {
+        mode: "1:1",
+        zoom: 2,
+        crop: { x: 50, y: 50 },
+        croppedAreaPixels: { x: 50, y: 50, width: 400, height: 400 },
+        mediaSize: { width: 1280, height: 720 },
+        interacted: true
+      }
+    };
+
+    let cropCalled = false;
+    let reencodeCalled = false;
+
+    const result = await resolveUploadFile({
+      image: videoItem,
+      mediaSize: { width: 1280, height: 720 },
+      decodable,
+      cropFile: async () => {
+        cropCalled = true;
+        return new File(["crop"], "cropped.webp");
+      },
+      reencode: async () => {
+        reencodeCalled = true;
+        return new File(["reencode"], "reencoded.webp");
+      }
+    });
+
+    expect(result).toBe(videoOriginal);
+    expect(cropCalled).toBe(false);
+    expect(reencodeCalled).toBe(false);
   });
 });

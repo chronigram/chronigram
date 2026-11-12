@@ -67,6 +67,21 @@ export const UploadBodySchema = z
   .strict();
 export type UploadBody = z.infer<typeof UploadBodySchema>;
 
+export const PosterParamsSchema = z
+  .object({
+    id: z.string().min(1)
+  })
+  .strict();
+
+export const PosterBodySchema = z
+  .object({
+    file: z
+      .file(IMAGE_FILE_MESSAGE)
+      .mime([...ACCEPTED_IMAGE_TYPES], IMAGE_FILE_MESSAGE)
+      .max(MAX_IMAGE_SIZE_BYTES, IMAGE_FILE_MESSAGE)
+  })
+  .strict();
+
 export const MediaCapabilitiesSchema = z.object({
   decodableImageTypes: z.array(z.enum(ACCEPTED_IMAGE_TYPES))
 });

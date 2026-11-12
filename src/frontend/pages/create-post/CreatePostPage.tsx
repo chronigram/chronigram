@@ -14,7 +14,7 @@ import { CaptionComposer } from "@/frontend/pages/create-post/components/Caption
 import { CropFrame } from "@/frontend/pages/create-post/components/CropFrame";
 import { PhotoStrip } from "@/frontend/pages/create-post/components/PhotoStrip";
 import { useCreatePostDraft } from "@/frontend/pages/create-post/hooks/useCreatePostDraft";
-import { ACCEPTED_IMAGE_TYPES_ACCEPT } from "@/shared/media";
+import { ACCEPTED_POST_MEDIA_ACCEPT } from "@/shared/media";
 
 export function CreatePostPage() {
   const {
@@ -83,7 +83,7 @@ export function CreatePostPage() {
               ref={inputRef}
               type="file"
               multiple
-              accept={ACCEPTED_IMAGE_TYPES_ACCEPT}
+              accept={ACCEPTED_POST_MEDIA_ACCEPT}
               className="hidden"
               onChange={handleSelect}
             />
@@ -124,7 +124,9 @@ export function CreatePostPage() {
                 className="flex aspect-video w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
               >
                 <ImagePlus aria-hidden="true" className="size-8" />
-                <span className="text-sm font-medium">Add photos</span>
+                <span className="text-sm font-medium">
+                  Add photos or videos
+                </span>
               </button>
             )}
 

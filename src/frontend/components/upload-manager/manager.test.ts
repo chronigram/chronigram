@@ -2,9 +2,19 @@ import { expect, test } from "bun:test";
 
 import type { MediaView } from "@/backend/modules/media/model";
 import { NetworkError, NETWORK_ERROR_MESSAGE } from "@/frontend/lib/api-error";
-import { MAX_IMAGE_SIZE_BYTES } from "@/shared/media";
+import {
+  MAX_IMAGE_SIZE_BYTES,
+  MAX_VIDEO_SIZE_BYTES,
+  VIDEO_FILE_MESSAGE,
+  VIDEO_PAYLOAD_TOO_LARGE_MESSAGE
+} from "@/shared/media";
 
-import { createUploadManager, validateImageFile } from "./manager";
+import {
+  createUploadManager,
+  isVideoFile,
+  validateImageFile,
+  validateVideoFile
+} from "./manager";
 
 const OWNER_ID = "owner-a";
 
@@ -172,7 +182,7 @@ test("an owner flip prevents queued files from being sent", async () => {
   expect(manager.getSnapshot()[2]).toMatchObject({
     ownerId: OWNER_ID,
     status: "error",
-    error: "Not uploaded — your session changed",
+    error: "Not uploaded. Your session changed",
     retryable: false
   });
 });
@@ -185,7 +195,7 @@ test("server owner mismatches are terminal and skipped by retries", async () => 
       return Promise.reject({
         value: {
           code: "upload_owner_mismatch",
-          message: "Not uploaded — your session changed"
+          message: "Not uploaded. Your session changed"
         }
       });
     }
@@ -362,7 +372,7 @@ test("validateImageFile accepts supported types and rejects the rest", () => {
     type: "image/png"
   });
   expect(validateImageFile(oversize)).toBe(
-    "Too large (30.0 MB) — must be 25 MB or smaller"
+    "Too large (30.0 MB). Must be 25 MB or smaller"
   );
 });
 
@@ -400,4 +410,302 @@ test("snapshot identity is stable until state changes", () => {
   unsubscribe();
   manager.enqueue(OWNER_ID, [imageFile("worse.heic", "image/heic")]);
   expect(emissions).toBe(1);
+});
+
+function videoFile(name = "video.mp4", type = "video/mp4", size = 1000): File {
+  return new File([new Uint8Array(size)], name, { type });
+}
+
+function videoMedia(id: string): MediaView {
+  return {
+    id,
+    path: `ab/${id}.mp4`,
+    mimeType: "video/mp4",
+    sizeBytes: 1000,
+    width: 1280,
+    height: 720,
+    kind: "video",
+    durationMs: 3000,
+    codec: "avc1.64001f",
+    rotation: 0,
+    animated: false,
+    variants: null,
+    placeholder: null,
+    createdAt: new Date().toISOString()
+  };
+}
+
+test("isVideoFile and validateVideoFile accept valid videos and reject invalid ones", () => {
+  expect(isVideoFile(videoFile("test.mp4", "video/mp4"))).toBe(true);
+  expect(isVideoFile(videoFile("test.mov", "video/quicktime"))).toBe(true);
+  expect(isVideoFile(videoFile("test.mp4", "application/octet-stream"))).toBe(
+    true
+  );
+  expect(isVideoFile(videoFile("test.mov", ""))).toBe(true);
+  expect(isVideoFile(imageFile("test.jpg", "image/jpeg"))).toBe(false);
+
+  expect(validateVideoFile(videoFile("test.mp4", "video/mp4"))).toBeNull();
+  expect(
+    validateVideoFile(videoFile("test.mov", "video/quicktime"))
+  ).toBeNull();
+
+  expect(
+    validateVideoFile(
+      new File([new Uint8Array(10)], "bad.mkv", { type: "video/x-matroska" })
+    )
+  ).toBe(VIDEO_FILE_MESSAGE);
+
+  const oversize = new File([new Uint8Array(10)], "big.mp4", {
+    type: "video/mp4"
+  });
+  Object.defineProperty(oversize, "size", { value: MAX_VIDEO_SIZE_BYTES + 1 });
+  expect(validateVideoFile(oversize)).toBe(VIDEO_PAYLOAD_TOO_LARGE_MESSAGE);
+});
+
+test("enqueue sets kind appropriately for video and image files", () => {
+  const manager = createUploadManager({
+    upload: neverResolvingUpload(),
+    uploadVideo: () => new Promise(() => {})
+  });
+
+  const [vItem, imgItem] = manager.enqueue(OWNER_ID, [
+    videoFile("clip.mp4"),
+    imageFile("photo.jpg")
+  ]);
+
+  expect(vItem?.kind).toBe("video");
+  expect(imgItem?.kind).toBe("image");
+});
+
+test("video upload flow reports progress and becomes attachable on upload success", async () => {
+  let videoUploaded = false;
+  let observedProgress = 0;
+  let posterCaptured = false;
+  let posterUploaded = false;
+
+  const posterBlobFile = new File(["poster"], "clip.webp", {
+    type: "image/webp"
+  });
+
+  const manager = createUploadManager({
+    uploadVideo: async (file, ownerId, onProgress) => {
+      videoUploaded = true;
+      observedProgress = 0.5;
+      onProgress?.(0.5);
+      observedProgress = 1.0;
+      onProgress?.(1.0);
+      return videoMedia(`v-${file.name}`);
+    },
+    capturePoster: async () => {
+      posterCaptured = true;
+      return posterBlobFile;
+    },
+    uploadPoster: async (mediaId, posterFile) => {
+      posterUploaded = true;
+      expect(mediaId).toBe("v-clip.mp4");
+      expect(posterFile).toBe(posterBlobFile);
+      return videoMedia(mediaId);
+    }
+  });
+
+  const [item] = manager.enqueue(OWNER_ID, [videoFile("clip.mp4")]);
+  if (!item) throw new Error("expected video item");
+
+  await flush();
+  await flush();
+
+  expect(videoUploaded).toBe(true);
+  expect(observedProgress).toBe(1.0);
+  expect(posterCaptured).toBe(true);
+  expect(posterUploaded).toBe(true);
+
+  const snapshot = manager.getSnapshot();
+  const uploadedItem = snapshot.find(it => it.id === item.id);
+  expect(uploadedItem?.status).toBe("done");
+  expect(uploadedItem?.mediaId).toBe("v-clip.mp4");
+  expect(uploadedItem?.progress).toBe(1);
+});
+
+test("video enqueued with pre-captured poster uses it and skips capturePoster", async () => {
+  let captureCalled = false;
+  let uploadedPosterFile: File | null = null;
+
+  const posterBlobFile = new File(["pre-captured"], "poster.webp", {
+    type: "image/webp"
+  });
+
+  const manager = createUploadManager({
+    uploadVideo: async file => videoMedia(`v-${file.name}`),
+    capturePoster: async () => {
+      captureCalled = true;
+      return new File(["unexpected"], "unexpected.webp", {
+        type: "image/webp"
+      });
+    },
+    uploadPoster: async (mediaId, posterFile) => {
+      uploadedPosterFile = posterFile;
+      return videoMedia(mediaId);
+    }
+  });
+
+  const [item] = manager.enqueue(OWNER_ID, [
+    { file: videoFile("clip.mp4"), posterFile: posterBlobFile }
+  ]);
+  if (!item) throw new Error("expected video item");
+
+  await flush();
+  await flush();
+
+  expect(captureCalled).toBe(false);
+  expect(uploadedPosterFile as File | null).toBe(posterBlobFile);
+});
+
+test("video enqueued with null posterFile skips both capturePoster and uploadPoster", async () => {
+  let captureCalled = false;
+  let uploadPosterCalled = false;
+
+  const manager = createUploadManager({
+    uploadVideo: async file => videoMedia(`v-${file.name}`),
+    capturePoster: async () => {
+      captureCalled = true;
+      return null;
+    },
+    uploadPoster: async mediaId => {
+      uploadPosterCalled = true;
+      return videoMedia(mediaId);
+    }
+  });
+
+  const [item] = manager.enqueue(OWNER_ID, [
+    { file: videoFile("clip.mp4"), posterFile: null }
+  ]);
+  if (!item) throw new Error("expected video item");
+
+  await flush();
+  await flush();
+
+  expect(captureCalled).toBe(false);
+  expect(uploadPosterCalled).toBe(false);
+});
+
+test("video enqueued with pre-captured poster uses it and skips capturePoster", async () => {
+  let captureCalled = false;
+  let uploadedPosterFile: File | null = null;
+
+  const posterBlobFile = new File(["pre-captured"], "poster.webp", {
+    type: "image/webp"
+  });
+
+  const manager = createUploadManager({
+    uploadVideo: async file => videoMedia(`v-${file.name}`),
+    capturePoster: async () => {
+      captureCalled = true;
+      return new File(["unexpected"], "unexpected.webp", {
+        type: "image/webp"
+      });
+    },
+    uploadPoster: async (mediaId, posterFile) => {
+      uploadedPosterFile = posterFile;
+      return videoMedia(mediaId);
+    }
+  });
+
+  const [item] = manager.enqueue(OWNER_ID, [
+    { file: videoFile("clip.mp4"), posterFile: posterBlobFile }
+  ]);
+  if (!item) throw new Error("expected video item");
+
+  await flush();
+  await flush();
+
+  expect(captureCalled).toBe(false);
+  expect(uploadedPosterFile as File | null).toBe(posterBlobFile);
+});
+
+test("video enqueued with null posterFile skips both capturePoster and uploadPoster", async () => {
+  let captureCalled = false;
+  let uploadPosterCalled = false;
+
+  const manager = createUploadManager({
+    uploadVideo: async file => videoMedia(`v-${file.name}`),
+    capturePoster: async () => {
+      captureCalled = true;
+      return null;
+    },
+    uploadPoster: async mediaId => {
+      uploadPosterCalled = true;
+      return videoMedia(mediaId);
+    }
+  });
+
+  const [item] = manager.enqueue(OWNER_ID, [
+    { file: videoFile("clip.mp4"), posterFile: null }
+  ]);
+  if (!item) throw new Error("expected video item");
+
+  await flush();
+  await flush();
+
+  expect(captureCalled).toBe(false);
+  expect(uploadPosterCalled).toBe(false);
+});
+
+test("poster capture or upload failure does not break video upload", async () => {
+  const managerWithFailedCapture = createUploadManager({
+    uploadVideo: async file => videoMedia(`v-${file.name}`),
+    capturePoster: async () => {
+      throw new Error("capture exploded");
+    },
+    uploadPoster: async () => {
+      throw new Error("should not be called");
+    }
+  });
+
+  const [item1] = managerWithFailedCapture.enqueue(OWNER_ID, [
+    videoFile("clip1.mp4")
+  ]);
+  await flush();
+  await flush();
+
+  const snapshot1 = managerWithFailedCapture.getSnapshot();
+  expect(snapshot1.find(it => it.id === item1?.id)?.status).toBe("done");
+  expect(snapshot1.find(it => it.id === item1?.id)?.mediaId).toBe(
+    "v-clip1.mp4"
+  );
+
+  const managerWithFailedPosterUpload = createUploadManager({
+    uploadVideo: async file => videoMedia(`v-${file.name}`),
+    capturePoster: async () =>
+      new File(["poster"], "p.webp", { type: "image/webp" }),
+    uploadPoster: async () => {
+      throw new Error("poster network failed");
+    }
+  });
+
+  const [item2] = managerWithFailedPosterUpload.enqueue(OWNER_ID, [
+    videoFile("clip2.mp4")
+  ]);
+  await flush();
+  await flush();
+
+  const snapshot2 = managerWithFailedPosterUpload.getSnapshot();
+  expect(snapshot2.find(it => it.id === item2?.id)?.status).toBe("done");
+  expect(snapshot2.find(it => it.id === item2?.id)?.mediaId).toBe(
+    "v-clip2.mp4"
+  );
+});
+
+test("video upload respects session guard", async () => {
+  const manager = createUploadManager({
+    getCurrentOwnerId: () => "another-user",
+    uploadVideo: () => Promise.resolve(videoMedia("v1"))
+  });
+
+  const [item] = manager.enqueue(OWNER_ID, [videoFile("clip.mp4")]);
+  await flush();
+
+  const current = manager.getSnapshot().find(it => it.id === item?.id);
+  expect(current?.status).toBe("error");
+  expect(current?.error).toBe("Not uploaded. Your session changed");
+  expect(current?.retryable).toBe(false);
 });

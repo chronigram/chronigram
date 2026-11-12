@@ -4,7 +4,12 @@ import { queryClient } from "@/frontend/api/query-client";
 import { apiErrorMessage } from "@/frontend/lib/api-error";
 import { randomId } from "@/frontend/lib/random";
 
-import { uploadManager, type UploadItem, type UploadManager } from "./manager";
+import {
+  uploadManager,
+  type EnqueueInput,
+  type UploadItem,
+  type UploadManager
+} from "./manager";
 
 export type PendingPostStatus =
   | "waiting"
@@ -105,7 +110,7 @@ export function createPostQueue({
     for (const post of [...pendingPosts]) {
       const items = trackedItems(post);
 
-      // Every upload was removed — nothing left to publish or show. This also
+      // Every upload was removed; nothing left to publish or show. This also
       // clears published rows when their uploads are dismissed. A publishing
       // row can't drop: the request has no cancel, so it waits to settle.
       if (items.length === 0) {
@@ -113,7 +118,7 @@ export function createPostQueue({
         continue;
       }
 
-      // A failed publish recovers only through retryPublish — unrelated
+      // A failed publish recovers only through retryPublish: unrelated
       // manager events must not re-fire it.
       if (
         post.status === "publishing" ||
@@ -147,7 +152,11 @@ export function createPostQueue({
   manager.subscribe(() => evaluate());
 
   return {
-    submitPost(ownerId: string, caption: string, files: File[]): PendingPost {
+    submitPost(
+      ownerId: string,
+      caption: string,
+      files: EnqueueInput[]
+    ): PendingPost {
       const created = manager.enqueue(ownerId, files);
       const post: PendingPost = {
         id: randomId(),

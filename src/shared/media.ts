@@ -55,11 +55,20 @@ export const MAX_PIXELS = 6144 * 6144;
 export const MAX_IMAGE_MEGAPIXELS = Math.round(MAX_PIXELS / 1_000_000);
 
 export const ACCEPTED_IMAGE_TYPES_ACCEPT = ACCEPTED_IMAGE_TYPES.join(",");
-export const ACCEPTED_VIDEO_TYPES_ACCEPT = [
+export const ACCEPTED_POST_MEDIA_ACCEPT = [
+  ...ACCEPTED_IMAGE_TYPES,
   ...ACCEPTED_VIDEO_TYPES,
   ".mp4",
   ".mov"
 ].join(",");
+
+export function formatDuration(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+  const totalSeconds = Math.floor(seconds);
+  const minutes = Math.floor(totalSeconds / 60);
+  const remainingSeconds = totalSeconds % 60;
+  return `${minutes}:${remainingSeconds.toString().padStart(2, "0")}`;
+}
 
 export const MEDIA_VARIANTS = ["thumb", "small"] as const;
 export type MediaVariant = (typeof MEDIA_VARIANTS)[number];

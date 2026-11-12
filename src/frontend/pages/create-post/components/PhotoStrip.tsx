@@ -1,7 +1,13 @@
-import { cn } from "cn";
-import { ImagePlus, X } from "lucide-react";
+import { useState } from "react";
 
-import type { SelectedImage } from "@/frontend/pages/create-post/hooks/useCreatePostDraft";
+import { cn } from "cn";
+import { ImagePlus, Play, X } from "lucide-react";
+
+import {
+  isVideoItem,
+  type SelectedImage
+} from "@/frontend/pages/create-post/hooks/useCreatePostDraft";
+import { formatDuration } from "@/shared/media";
 import { MAX_MEDIA_PER_POST } from "@/shared/posts";
 
 type PhotoStripProps = {
@@ -23,47 +29,17 @@ export function PhotoStrip({
     <div className="grid grid-cols-4 gap-3">
       {images.map((image, index) => {
         const isSelected = index === selectedIndex;
+        const isVideo = isVideoItem(image);
         return (
-          <div
+          <PhotoStripItem
             key={image.id}
-            className={cn(
-              "group relative aspect-square overflow-hidden rounded-lg shadow-xs transition-shadow hover:shadow-sm",
-              isSelected && "ring-2 ring-primary ring-offset-2 ring-offset-card"
-            )}
-          >
-            <button
-              type="button"
-              onClick={() => onSelect(index)}
-              aria-label={`Preview ${image.originalFile.name}`}
-              aria-current={isSelected ? "true" : undefined}
-              className="size-full cursor-pointer focus-visible:outline-hidden"
-            >
-              <img
-                src={image.previewUrl}
-                alt=""
-                className="size-full object-cover"
-              />
-            </button>
-
-            {index === 0 && (
-              <span className="pointer-events-none absolute top-1.5 left-1.5 rounded-[4px] bg-primary px-1.5 py-0.5 text-[10px] font-medium tracking-wider text-primary-foreground uppercase shadow-xs">
-                Cover
-              </span>
-            )}
-
-            <button
-              type="button"
-              aria-label={`Remove ${image.originalFile.name}`}
-              title="Remove"
-              onClick={e => {
-                e.stopPropagation();
-                onRemove(image.id);
-              }}
-              className="absolute top-1.5 right-1.5 flex size-6 cursor-pointer items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition-all hover:bg-destructive focus-visible:opacity-100 group-hover:opacity-100"
-            >
-              <X className="size-3" />
-            </button>
-          </div>
+            image={image}
+            index={index}
+            isSelected={isSelected}
+            isVideo={isVideo}
+            onSelect={onSelect}
+            onRemove={onRemove}
+          />
         );
       })}
 
@@ -71,17 +47,104 @@ export function PhotoStrip({
         <button
           type="button"
           onClick={onAdd}
-          aria-label="Add photos"
+          aria-label="Add media"
           className="group flex aspect-square cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg bg-secondary p-2 text-center transition-colors hover:bg-secondary/80"
         >
           <span className="flex size-8 items-center justify-center rounded-full bg-accent text-primary transition-transform group-hover:scale-105">
             <ImagePlus className="size-5" />
           </span>
           <span className="text-[11px] font-semibold leading-tight">
-            Add photos
+            Add media
           </span>
         </button>
       )}
+    </div>
+  );
+}
+
+function PhotoStripItem({
+  image,
+  index,
+  isSelected,
+  isVideo,
+  onSelect,
+  onRemove
+}: {
+  image: SelectedImage;
+  index: number;
+  isSelected: boolean;
+  isVideo: boolean;
+  onSelect: (index: number) => void;
+  onRemove: (id: string) => void;
+}) {
+  const [posterFailed, setPosterFailed] = useState(false);
+  const posterSrc = image.posterUrl || image.previewUrl;
+
+  return (
+    <div
+      className={cn(
+        "group relative aspect-square overflow-hidden rounded-lg shadow-xs transition-shadow hover:shadow-sm",
+        isSelected && "ring-2 ring-primary ring-offset-2 ring-offset-card"
+      )}
+    >
+      <button
+        type="button"
+        onClick={() => onSelect(index)}
+        aria-label={`Preview ${image.originalFile.name}`}
+        aria-current={isSelected ? "true" : undefined}
+        className="size-full cursor-pointer focus-visible:outline-hidden"
+      >
+        {isVideo ? (
+          posterFailed || !posterSrc ? (
+            <div className="grid size-full place-items-center bg-zinc-800 text-zinc-400">
+              <Play className="size-5 fill-current text-white/70" />
+            </div>
+          ) : (
+            <>
+              <img
+                src={posterSrc}
+                alt=""
+                onError={() => setPosterFailed(true)}
+                className="size-full object-cover"
+              />
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/20">
+                <Play className="size-4 fill-white text-white drop-shadow-xs" />
+              </div>
+            </>
+          )
+        ) : (
+          <img
+            src={image.previewUrl}
+            alt=""
+            className="size-full object-cover"
+          />
+        )}
+      </button>
+
+      {index === 0 && (
+        <span className="pointer-events-none absolute top-1.5 left-1.5 rounded-[4px] bg-primary px-1.5 py-0.5 text-[10px] font-medium tracking-wider text-primary-foreground uppercase shadow-xs">
+          Cover
+        </span>
+      )}
+
+      {isVideo && image.duration !== undefined && (
+        <span className="pointer-events-none absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1 py-0.5 text-[9px] font-medium text-white shadow-xs backdrop-blur-xs">
+          {formatDuration(image.duration)}
+        </span>
+      )}
+
+      <button
+        type="button"
+        aria-label={`Remove ${image.originalFile.name}`}
+        title="Remove"
+        onClick={e => {
+          e.stopPropagation();
+          onRemove(image.id);
+        }}
+        className="absolute top-1.5 right-1.5 flex size-6 cursor-pointer items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition-all hover:bg-destructive focus-visible:opacity-100 group-hover:opacity-100"
+      >
+        <X className="size-3" />
+      </button>
     </div>
   );
 }

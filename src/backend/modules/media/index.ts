@@ -11,10 +11,13 @@ import { MEDIA_CACHE_CONTROL, type AcceptedImageType } from "./constants";
 import {
   MediaCapabilitiesSchema,
   MediaSchema,
+  PosterBodySchema,
+  PosterParamsSchema,
   ServeParamsSchema,
   UploadBodySchema
 } from "./model";
 import {
+  attachVideoPoster,
   findMediaViewByStorageKey,
   uploadMedia,
   uploadVideoMedia
@@ -22,6 +25,8 @@ import {
 
 //   GET  /api/media/capabilities → probed decodable image formats
 //   POST /api/media              → multipart upload → image pipeline
+//   POST /api/media/video        → raw binary stream → video ingest
+//   POST /api/media/:id/poster   → multipart upload → poster variants
 //   GET  /media/:shard/:name     → stream a stored object (original or variant)
 
 // Serving lives outside /api (raw bytes, not JSON).
@@ -44,7 +49,7 @@ export const mediaModule = new Elysia({ prefix: "/media" })
         throw new AppError(
           409,
           ErrorCode.UPLOAD_OWNER_MISMATCH,
-          "Not uploaded — your session changed"
+          "Not uploaded. Your session changed"
         );
       }
 
@@ -83,9 +88,25 @@ export const mediaModule = new Elysia({ prefix: "/media" })
       auth: true,
       response: { 201: MediaSchema }
     }
+  )
+  .post(
+    "/:id/poster",
+    async ({ session, params, body, status }) => {
+      const media = await attachVideoPoster(params.id, session.user.id, {
+        file: body.file,
+        mimeType: body.file.type as AcceptedImageType
+      });
+      return status(200, media);
+    },
+    {
+      auth: true,
+      params: PosterParamsSchema,
+      body: PosterBodySchema,
+      response: { 200: MediaSchema }
+    }
   );
 
-// mediaServeModule: top-level (not under /api) — raw bytes, not JSON.
+// mediaServeModule: top-level (not under /api), raw bytes, not JSON.
 export const mediaServeModule = new Elysia().use(authMacro).get(
   "/media/:shard/:name",
   async ({ params, request }) => {

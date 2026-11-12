@@ -167,7 +167,7 @@ describe("media routes", () => {
     expect(mismatch.status).toBe(409);
     expect(await mismatch.json()).toMatchObject({
       code: "upload_owner_mismatch",
-      message: "Not uploaded — your session changed"
+      message: "Not uploaded. Your session changed"
     });
     expect(
       db
@@ -605,6 +605,189 @@ describe("GET /media/:shard/:name range requests for stored video", () => {
     expect(response.headers.get("content-range")).toBe(
       `bytes */${videoBytes.byteLength}`
     );
+  });
+});
+
+describe("POST /api/media/:id/poster route", () => {
+  test("unauthenticated request returns 401", async () => {
+    const user = await createRouteUser();
+    const videoFile = Bun.file(path.join(fixturesDir, "h264.mp4"));
+    const videoRes = await routeRequest("/api/media/video", {
+      method: "POST",
+      headers: {
+        cookie: user.cookie,
+        "content-type": "video/mp4",
+        "content-length": videoFile.size.toString()
+      },
+      body: await videoFile.arrayBuffer()
+    });
+    expect(videoRes.status).toBe(201);
+    const videoMedia = (await videoRes.json()) as any;
+    storedKeys.add(videoMedia.path);
+
+    const form = new FormData();
+    form.set("file", onePixelPngFile());
+
+    const response = await routeRequest(`/api/media/${videoMedia.id}/poster`, {
+      method: "POST",
+      body: form
+    });
+    expect(response.status).toBe(401);
+  });
+
+  test("attaches variants and placeholder to a video row", async () => {
+    const user = await createRouteUser();
+    const videoFile = Bun.file(path.join(fixturesDir, "h264.mp4"));
+    const videoRes = await routeRequest("/api/media/video", {
+      method: "POST",
+      headers: {
+        cookie: user.cookie,
+        "content-type": "video/mp4",
+        "content-length": videoFile.size.toString()
+      },
+      body: await videoFile.arrayBuffer()
+    });
+    expect(videoRes.status).toBe(201);
+    const videoMedia = (await videoRes.json()) as any;
+    storedKeys.add(videoMedia.path);
+
+    const form = new FormData();
+    form.set("file", onePixelPngFile());
+
+    const response = await routeRequest(`/api/media/${videoMedia.id}/poster`, {
+      method: "POST",
+      headers: { cookie: user.cookie },
+      body: form
+    });
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as any;
+
+    expect(body.id).toBe(videoMedia.id);
+    expect(body.kind).toBe("video");
+    expect(body.variants).not.toBeNull();
+    expect(body.variants.thumb).toMatch(/\.webp$/);
+    expect(body.variants.small).toMatch(/\.webp$/);
+    expect(typeof body.placeholder).toBe("string");
+    expect(body.placeholder.length).toBeGreaterThan(0);
+
+    storedKeys.add(body.variants.thumb);
+    storedKeys.add(body.variants.small);
+
+    // Verify variants in storage
+    expect(await storage.exists(body.variants.thumb)).toBe(true);
+    expect(await storage.exists(body.variants.small)).toBe(true);
+
+    // Verify database row
+    const row = db
+      .select()
+      .from(media)
+      .where(eq(media.id, videoMedia.id))
+      .get();
+    expect(row).toBeDefined();
+    expect(row?.variants).toEqual(body.variants);
+    expect(row?.placeholder).toBe(body.placeholder);
+  });
+
+  test("403 for a non-owner", async () => {
+    const owner = await createRouteUser();
+    const nonOwner = await createRouteUser();
+
+    const videoFile = Bun.file(path.join(fixturesDir, "h264.mp4"));
+    const videoRes = await routeRequest("/api/media/video", {
+      method: "POST",
+      headers: {
+        cookie: owner.cookie,
+        "content-type": "video/mp4",
+        "content-length": videoFile.size.toString()
+      },
+      body: await videoFile.arrayBuffer()
+    });
+    expect(videoRes.status).toBe(201);
+    const videoMedia = (await videoRes.json()) as any;
+    storedKeys.add(videoMedia.path);
+
+    const form = new FormData();
+    form.set("file", onePixelPngFile());
+
+    const response = await routeRequest(`/api/media/${videoMedia.id}/poster`, {
+      method: "POST",
+      headers: { cookie: nonOwner.cookie },
+      body: form
+    });
+
+    expect(response.status).toBe(403);
+  });
+
+  test("409 on second call", async () => {
+    const user = await createRouteUser();
+    const videoFile = Bun.file(path.join(fixturesDir, "h264.mp4"));
+    const videoRes = await routeRequest("/api/media/video", {
+      method: "POST",
+      headers: {
+        cookie: user.cookie,
+        "content-type": "video/mp4",
+        "content-length": videoFile.size.toString()
+      },
+      body: await videoFile.arrayBuffer()
+    });
+    expect(videoRes.status).toBe(201);
+    const videoMedia = (await videoRes.json()) as any;
+    storedKeys.add(videoMedia.path);
+
+    const form1 = new FormData();
+    form1.set("file", onePixelPngFile());
+
+    const res1 = await routeRequest(`/api/media/${videoMedia.id}/poster`, {
+      method: "POST",
+      headers: { cookie: user.cookie },
+      body: form1
+    });
+    expect(res1.status).toBe(200);
+    const body1 = (await res1.json()) as any;
+    storedKeys.add(body1.variants.thumb);
+    storedKeys.add(body1.variants.small);
+
+    const form2 = new FormData();
+    form2.set("file", onePixelPngFile());
+
+    const res2 = await routeRequest(`/api/media/${videoMedia.id}/poster`, {
+      method: "POST",
+      headers: { cookie: user.cookie },
+      body: form2
+    });
+    expect(res2.status).toBe(409);
+  });
+
+  test("400 on an image-kind row", async () => {
+    const user = await createRouteUser();
+    const imgId = insertRouteMedia(user.id);
+    storedKeys.add(mediaKey(imgId));
+
+    const form = new FormData();
+    form.set("file", onePixelPngFile());
+
+    const response = await routeRequest(`/api/media/${imgId}/poster`, {
+      method: "POST",
+      headers: { cookie: user.cookie },
+      body: form
+    });
+
+    expect(response.status).toBe(400);
+  });
+
+  test("404 on nonexistent media ID", async () => {
+    const user = await createRouteUser();
+    const form = new FormData();
+    form.set("file", onePixelPngFile());
+
+    const response = await routeRequest(`/api/media/nonexistent-id/poster`, {
+      method: "POST",
+      headers: { cookie: user.cookie },
+      body: form
+    });
+
+    expect(response.status).toBe(404);
   });
 });
 
