@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import type { MediaView } from "@/backend/modules/media/model";
 import { letterboxTreatment } from "@/frontend/components/media/letterbox";
+import { MediaVideo } from "@/frontend/components/media/MediaVideo";
 import { Button } from "@/frontend/components/ui/button";
 import { mediaAspectRatio, mediaUrl } from "@/frontend/lib/media";
 import type { LetterboxStyle } from "@/shared/media";
@@ -62,12 +63,20 @@ export function MediaCarousel({
                   style={{ backgroundImage: `url(${item.placeholder})` }}
                 />
               )}
-              <img
-                src={mediaUrl(item.variants?.small ?? item.path)}
-                alt={`Post photo ${index + 1} of ${media.length}`}
-                loading={index === 0 ? "eager" : "lazy"}
-                className="relative size-full object-contain"
-              />
+              {item.kind === "video" ? (
+                <MediaVideo
+                  media={item}
+                  isActive={index === active}
+                  fit="contain"
+                />
+              ) : (
+                <img
+                  src={mediaUrl(item.variants?.small ?? item.path)}
+                  alt={`Post photo ${index + 1} of ${media.length}`}
+                  loading={index === 0 ? "eager" : "lazy"}
+                  className="relative size-full object-contain"
+                />
+              )}
             </div>
           ))}
         </div>

@@ -10,6 +10,7 @@ import {
   type AspectRatioMode
 } from "@/frontend/components/crop/constants";
 import { CropControls } from "@/frontend/pages/create-post/components/CropControls";
+import { VideoPreviewDialog } from "@/frontend/pages/create-post/components/VideoPreviewDialog";
 import {
   isVideoItem,
   shouldShowReset,
@@ -48,53 +49,73 @@ export function CropFrame({
   resetSelectedCrop,
   openEditor
 }: CropFrameProps) {
-  const [posterFailed, setPosterFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const isVideo = isVideoItem(image);
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
   const isDraggingRef = useRef(false);
 
   if (isVideo) {
     const posterSrc = image.posterUrl || image.previewUrl;
+    const showPlaceholder = !posterSrc || failedSrc === posterSrc;
+
     return (
-      <div
-        role="region"
-        aria-label="Video preview"
-        className="group relative aspect-square w-full select-none overflow-hidden rounded-2xl bg-black flex items-center justify-center"
-      >
-        {posterFailed || !posterSrc ? (
-          <div className="flex size-full flex-col items-center justify-center bg-zinc-900 text-zinc-500">
-            <Play className="size-16 fill-current text-white/50" />
-          </div>
-        ) : (
-          <>
-            <img
-              src={posterSrc}
-              alt=""
-              onError={() => setPosterFailed(true)}
-              className="size-full object-contain"
-            />
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <div className="rounded-full bg-black/60 p-4 text-white shadow-md backdrop-blur-md">
-                <Play className="size-8 fill-current translate-x-0.5" />
-              </div>
+      <>
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label="Play video preview"
+          onClick={() => setIsPreviewOpen(true)}
+          onKeyDown={e => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setIsPreviewOpen(true);
+            }
+          }}
+          className="group relative flex aspect-square w-full cursor-pointer select-none items-center justify-center overflow-hidden rounded-2xl bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
+          {showPlaceholder ? (
+            <div className="flex size-full flex-col items-center justify-center bg-zinc-900 text-zinc-500">
+              <Play className="size-16 fill-current text-white/50" />
             </div>
-          </>
-        )}
+          ) : (
+            <>
+              <img
+                src={posterSrc}
+                alt=""
+                onError={() => setFailedSrc(posterSrc)}
+                className="size-full object-contain"
+              />
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <div className="rounded-full bg-black/60 p-4 text-white shadow-md backdrop-blur-md">
+                  <Play className="size-8 translate-x-0.5 fill-current" />
+                </div>
+              </div>
+            </>
+          )}
 
-        <span className="pointer-events-none absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-black/60 px-3 py-1 text-xs text-white shadow-xs backdrop-blur-md z-10">
-          {index + 1} of {total} {total === 1 ? "Video" : "Items"}
-        </span>
-
-        {image.duration !== undefined && (
-          <span className="pointer-events-none absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-full border border-white/10 bg-black/60 px-2.5 py-1 text-xs font-medium text-white shadow-xs backdrop-blur-md z-10">
-            {formatDuration(image.duration)}
+          <span className="pointer-events-none absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-black/60 px-3 py-1 text-xs text-white shadow-xs backdrop-blur-md">
+            {index + 1} of {total} {total === 1 ? "Video" : "Items"}
           </span>
-        )}
 
-        <span className="pointer-events-none absolute bottom-4 left-2.5 max-w-[70%] truncate rounded-md border border-white/10 bg-black/60 px-2 py-1 text-xs text-white shadow-xs backdrop-blur-md opacity-0 transition-opacity group-hover:opacity-100 z-10">
-          {image.originalFile.name}
-        </span>
-      </div>
+          {image.duration !== undefined && (
+            <span className="pointer-events-none absolute top-2.5 right-2.5 z-10 inline-flex items-center gap-1 rounded-full border border-white/10 bg-black/60 px-2.5 py-1 text-xs font-medium text-white shadow-xs backdrop-blur-md">
+              {formatDuration(image.duration)}
+            </span>
+          )}
+
+          <span className="pointer-events-none absolute bottom-4 left-2.5 z-10 max-w-[70%] truncate rounded-md border border-white/10 bg-black/60 px-2 py-1 text-xs text-white opacity-0 shadow-xs backdrop-blur-md transition-opacity group-hover:opacity-100">
+            {image.originalFile.name}
+          </span>
+        </div>
+
+        <VideoPreviewDialog
+          open={isPreviewOpen}
+          onOpenChange={setIsPreviewOpen}
+          file={image.originalFile}
+          poster={showPlaceholder ? undefined : posterSrc}
+        />
+      </>
     );
   }
 

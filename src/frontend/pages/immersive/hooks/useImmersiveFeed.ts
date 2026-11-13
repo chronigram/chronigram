@@ -206,15 +206,22 @@ export function useImmersiveFeed() {
       if (targetIdx >= 0 && targetIdx < slides.length) {
         const slide = slides[targetIdx];
         if (slide?.media) {
-          const isAnimated = slide.media.animated;
-          if (Math.abs(offset) === 1 || !isAnimated) {
-            const src = mediaUrl(
-              isAnimated
-                ? slide.media.path
-                : (slide.media.variants?.small ?? slide.media.path)
-            );
-            const img = new Image();
-            img.src = src;
+          if (slide.media.kind === "video") {
+            if (slide.media.variants?.small) {
+              const img = new Image();
+              img.src = mediaUrl(slide.media.variants.small);
+            }
+          } else {
+            const isAnimated = slide.media.animated;
+            if (Math.abs(offset) === 1 || !isAnimated) {
+              const src = mediaUrl(
+                isAnimated
+                  ? slide.media.path
+                  : (slide.media.variants?.small ?? slide.media.path)
+              );
+              const img = new Image();
+              img.src = src;
+            }
           }
         }
       }

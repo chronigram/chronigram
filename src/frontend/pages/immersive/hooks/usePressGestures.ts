@@ -53,7 +53,7 @@ export function usePressGestures({
       if (e.button !== 0) return;
       const target = e.target as HTMLElement | null;
       if (!target) return;
-      if (target.closest("button, .reader, [role='dialog']")) return;
+      if (target.closest("button, .reader, [role='dialog'], video")) return;
 
       const { hasRows: rowsExist, onPauseChange: setPause } =
         callbacksRef.current;

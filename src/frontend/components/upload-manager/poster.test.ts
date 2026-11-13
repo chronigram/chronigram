@@ -217,4 +217,709 @@ describe("captureVideoPoster", () => {
       duration: 6
     });
   });
+
+  it("retries draw and succeeds when frame arrives within retry budget", async () => {
+    const file = new File(["videobytes"], "clip.mp4", { type: "video/mp4" });
+
+    const mockVideo = {
+      muted: false,
+      playsInline: false,
+      preload: "",
+      src: "",
+      duration: 6,
+      currentTime: 0,
+      videoWidth: 640,
+      videoHeight: 480,
+      onloadedmetadata: null as any,
+      onseeked: null as any,
+      onerror: null as any,
+      removeAttribute: () => {},
+      load: () => {}
+    } as unknown as HTMLVideoElement;
+
+    const validImageData = new Uint8ClampedArray(640 * 480 * 4);
+    for (let i = 3; i < validImageData.length; i += 4) {
+      validImageData[i] = 255;
+    }
+
+    let getImageDataCalls = 0;
+    const mockCanvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        drawImage: () => {},
+        getImageData: () => {
+          getImageDataCalls++;
+          // First 2 calls return all-zero RGBA (simulating Android Gecko paint latency)
+          if (getImageDataCalls <= 2) {
+            return { data: new Uint8ClampedArray(640 * 480 * 4) };
+          }
+          return { data: validImageData };
+        }
+      }),
+      toBlob: (cb: (blob: Blob | null) => void, type?: string) => {
+        if (type === "image/webp") {
+          cb(new Blob(["webpbytes"], { type: "image/webp" }));
+        } else {
+          cb(null);
+        }
+      }
+    } as unknown as HTMLCanvasElement;
+
+    const promise = captureVideoPoster(file, {
+      timeoutMs: 1000,
+      createVideoElement: () => {
+        setTimeout(() => {
+          mockVideo.onloadedmetadata?.(new Event("loadedmetadata"));
+          setTimeout(() => {
+            mockVideo.onseeked?.(new Event("seeked"));
+          }, 5);
+        }, 5);
+        return mockVideo;
+      },
+      createCanvasElement: () => mockCanvas
+    });
+
+    const result = await promise;
+    expect(result.poster).not.toBeNull();
+    expect(result.poster?.type).toBe("image/webp");
+    expect(result.poster?.name).toBe("clip.webp");
+    expect(getImageDataCalls).toBe(3);
+  });
+
+  it("returns null when frame never arrives and exceeds retry budget", async () => {
+    const file = new File(["videobytes"], "clip.mp4", { type: "video/mp4" });
+
+    const mockVideo = {
+      muted: false,
+      playsInline: false,
+      preload: "",
+      src: "",
+      duration: 10,
+      currentTime: 0,
+      videoWidth: 640,
+      videoHeight: 480,
+      onloadedmetadata: null as any,
+      onseeked: null as any,
+      onerror: null as any,
+      removeAttribute: () => {},
+      load: () => {}
+    } as unknown as HTMLVideoElement;
+
+    let getImageDataCalls = 0;
+    const mockCanvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        drawImage: () => {},
+        getImageData: () => {
+          getImageDataCalls++;
+          return { data: new Uint8ClampedArray(640 * 480 * 4) };
+        }
+      }),
+      toBlob: (_cb: any) => {}
+    } as unknown as HTMLCanvasElement;
+
+    const promise = captureVideoPoster(file, {
+      timeoutMs: 1500,
+      createVideoElement: () => {
+        setTimeout(() => {
+          mockVideo.onloadedmetadata?.(new Event("loadedmetadata"));
+          setTimeout(() => {
+            mockVideo.onseeked?.(new Event("seeked"));
+          }, 5);
+        }, 5);
+        return mockVideo;
+      },
+      createCanvasElement: () => mockCanvas
+    });
+
+    const result = await promise;
+    expect(result.poster).toBeNull();
+    expect(result.meta).toEqual({
+      width: 640,
+      height: 480,
+      duration: 10
+    });
+    // Exactly 6 attempts made before exhausting budget
+    expect(getImageDataCalls).toBe(6);
+  });
+
+  it("pins wait to requestVideoFrameCallback when supported on video element", async () => {
+    const file = new File(["videobytes"], "clip.mp4", { type: "video/mp4" });
+
+    let rvfcCallCount = 0;
+    const mockVideo = {
+      muted: false,
+      playsInline: false,
+      preload: "",
+      src: "",
+      duration: 6,
+      currentTime: 0,
+      videoWidth: 640,
+      videoHeight: 480,
+      onloadedmetadata: null as any,
+      onseeked: null as any,
+      onerror: null as any,
+      removeAttribute: () => {},
+      load: () => {},
+      requestVideoFrameCallback: (cb: (now: number, metadata: any) => void) => {
+        rvfcCallCount++;
+        const timer = setTimeout(() => cb(Date.now(), {}), 5);
+        return timer as any;
+      },
+      cancelVideoFrameCallback: (handle: any) => {
+        clearTimeout(handle);
+      }
+    } as unknown as HTMLVideoElement;
+
+    const validImageData = new Uint8ClampedArray(640 * 480 * 4);
+    for (let i = 3; i < validImageData.length; i += 4) {
+      validImageData[i] = 255;
+    }
+
+    let getImageDataCalls = 0;
+    const mockCanvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        drawImage: () => {},
+        getImageData: () => {
+          getImageDataCalls++;
+          if (getImageDataCalls === 1) {
+            return { data: new Uint8ClampedArray(640 * 480 * 4) };
+          }
+          return { data: validImageData };
+        }
+      }),
+      toBlob: (cb: (blob: Blob | null) => void, type?: string) => {
+        if (type === "image/webp") {
+          cb(new Blob(["webpbytes"], { type: "image/webp" }));
+        } else {
+          cb(null);
+        }
+      }
+    } as unknown as HTMLCanvasElement;
+
+    const promise = captureVideoPoster(file, {
+      timeoutMs: 1000,
+      createVideoElement: () => {
+        setTimeout(() => {
+          mockVideo.onloadedmetadata?.(new Event("loadedmetadata"));
+          setTimeout(() => {
+            mockVideo.onseeked?.(new Event("seeked"));
+          }, 5);
+        }, 5);
+        return mockVideo;
+      },
+      createCanvasElement: () => mockCanvas
+    });
+
+    const result = await promise;
+    expect(result.poster).not.toBeNull();
+    expect(rvfcCallCount).toBe(1);
+    expect(getImageDataCalls).toBe(2);
+  });
+
+  it("falls back to timer when requestVideoFrameCallback never fires", async () => {
+    const file = new File(["videobytes"], "clip.mp4", { type: "video/mp4" });
+
+    let rvfcCallCount = 0;
+    let rvfcCancelCount = 0;
+    const mockVideo = {
+      muted: false,
+      playsInline: false,
+      preload: "",
+      src: "",
+      duration: 6,
+      currentTime: 0,
+      videoWidth: 640,
+      videoHeight: 480,
+      onloadedmetadata: null as any,
+      onseeked: null as any,
+      onerror: null as any,
+      removeAttribute: () => {},
+      load: () => {},
+      requestVideoFrameCallback: () => {
+        rvfcCallCount++;
+        // Never invokes callback (simulating frame already presented prior to registration)
+        return 999 as any;
+      },
+      cancelVideoFrameCallback: () => {
+        rvfcCancelCount++;
+      }
+    } as unknown as HTMLVideoElement;
+
+    const validImageData = new Uint8ClampedArray(640 * 480 * 4);
+    for (let i = 3; i < validImageData.length; i += 4) {
+      validImageData[i] = 255;
+    }
+
+    let getImageDataCalls = 0;
+    const mockCanvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        drawImage: () => {},
+        getImageData: () => {
+          getImageDataCalls++;
+          if (getImageDataCalls === 1) {
+            return { data: new Uint8ClampedArray(640 * 480 * 4) };
+          }
+          return { data: validImageData };
+        }
+      }),
+      toBlob: (cb: (blob: Blob | null) => void, type?: string) => {
+        if (type === "image/webp") {
+          cb(new Blob(["webpbytes"], { type: "image/webp" }));
+        } else {
+          cb(null);
+        }
+      }
+    } as unknown as HTMLCanvasElement;
+
+    const promise = captureVideoPoster(file, {
+      timeoutMs: 1000,
+      rvfcTimeoutMs: 20,
+      createVideoElement: () => {
+        setTimeout(() => {
+          mockVideo.onloadedmetadata?.(new Event("loadedmetadata"));
+          setTimeout(() => {
+            mockVideo.onseeked?.(new Event("seeked"));
+          }, 5);
+        }, 5);
+        return mockVideo;
+      },
+      createCanvasElement: () => mockCanvas
+    });
+
+    const result = await promise;
+    expect(result.poster).not.toBeNull();
+    expect(rvfcCallCount).toBe(1);
+    expect(rvfcCancelCount).toBe(1);
+    expect(getImageDataCalls).toBe(2);
+  });
+
+  it("falls back to requestAnimationFrame when requestVideoFrameCallback is not available", async () => {
+    const file = new File(["videobytes"], "clip.mp4", { type: "video/mp4" });
+
+    const mockVideo = {
+      muted: false,
+      playsInline: false,
+      preload: "",
+      src: "",
+      duration: 6,
+      currentTime: 0,
+      videoWidth: 640,
+      videoHeight: 480,
+      onloadedmetadata: null as any,
+      onseeked: null as any,
+      onerror: null as any,
+      removeAttribute: () => {},
+      load: () => {}
+    } as unknown as HTMLVideoElement;
+
+    const validImageData = new Uint8ClampedArray(640 * 480 * 4);
+    for (let i = 3; i < validImageData.length; i += 4) {
+      validImageData[i] = 255;
+    }
+
+    let getImageDataCalls = 0;
+    const mockCanvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        drawImage: () => {},
+        getImageData: () => {
+          getImageDataCalls++;
+          if (getImageDataCalls === 1) {
+            return { data: new Uint8ClampedArray(640 * 480 * 4) };
+          }
+          return { data: validImageData };
+        }
+      }),
+      toBlob: (cb: (blob: Blob | null) => void, type?: string) => {
+        if (type === "image/webp") {
+          cb(new Blob(["webpbytes"], { type: "image/webp" }));
+        } else {
+          cb(null);
+        }
+      }
+    } as unknown as HTMLCanvasElement;
+
+    let rafCalls = 0;
+    const origRaf = globalThis.requestAnimationFrame;
+    globalThis.requestAnimationFrame = ((cb: () => void) => {
+      rafCalls++;
+      return setTimeout(cb, 5) as unknown as number;
+    }) as any;
+
+    try {
+      const promise = captureVideoPoster(file, {
+        timeoutMs: 1000,
+        createVideoElement: () => {
+          setTimeout(() => {
+            mockVideo.onloadedmetadata?.(new Event("loadedmetadata"));
+            setTimeout(() => {
+              mockVideo.onseeked?.(new Event("seeked"));
+            }, 5);
+          }, 5);
+          return mockVideo;
+        },
+        createCanvasElement: () => mockCanvas
+      });
+
+      const result = await promise;
+      expect(result.poster).not.toBeNull();
+      expect(rafCalls).toBe(1);
+      expect(getImageDataCalls).toBe(2);
+    } finally {
+      globalThis.requestAnimationFrame = origRaf;
+    }
+  });
+
+  it("supports requestAnimationFrame passed via options DI seam", async () => {
+    const file = new File(["videobytes"], "clip.mp4", { type: "video/mp4" });
+
+    const mockVideo = {
+      muted: false,
+      playsInline: false,
+      preload: "",
+      src: "",
+      duration: 6,
+      currentTime: 0,
+      videoWidth: 640,
+      videoHeight: 480,
+      onloadedmetadata: null as any,
+      onseeked: null as any,
+      onerror: null as any,
+      removeAttribute: () => {},
+      load: () => {}
+    } as unknown as HTMLVideoElement;
+
+    const validImageData = new Uint8ClampedArray(640 * 480 * 4);
+    for (let i = 3; i < validImageData.length; i += 4) {
+      validImageData[i] = 255;
+    }
+
+    let getImageDataCalls = 0;
+    const mockCanvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        drawImage: () => {},
+        getImageData: () => {
+          getImageDataCalls++;
+          if (getImageDataCalls === 1) {
+            return { data: new Uint8ClampedArray(640 * 480 * 4) };
+          }
+          return { data: validImageData };
+        }
+      }),
+      toBlob: (cb: (blob: Blob | null) => void, type?: string) => {
+        if (type === "image/webp") {
+          cb(new Blob(["webpbytes"], { type: "image/webp" }));
+        } else {
+          cb(null);
+        }
+      }
+    } as unknown as HTMLCanvasElement;
+
+    let diRafCalls = 0;
+    const promise = captureVideoPoster(file, {
+      timeoutMs: 1000,
+      requestAnimationFrame: cb => {
+        diRafCalls++;
+        setTimeout(cb, 5);
+      },
+      createVideoElement: () => {
+        setTimeout(() => {
+          mockVideo.onloadedmetadata?.(new Event("loadedmetadata"));
+          setTimeout(() => {
+            mockVideo.onseeked?.(new Event("seeked"));
+          }, 5);
+        }, 5);
+        return mockVideo;
+      },
+      createCanvasElement: () => mockCanvas
+    });
+
+    const result = await promise;
+    expect(result.poster).not.toBeNull();
+    expect(diRafCalls).toBe(1);
+    expect(getImageDataCalls).toBe(2);
+  });
+
+  it("captures poster when playback is kicked on blank attempt 0 and pauses immediately on first frame", async () => {
+    const file = new File(["videobytes"], "clip.mp4", { type: "video/mp4" });
+
+    let playCalled = false;
+    let pauseCalled = false;
+    let paintSignalFired = false;
+    let isPaused = true;
+
+    const mockVideo = {
+      muted: false,
+      playsInline: false,
+      preload: "",
+      src: "",
+      duration: 6,
+      currentTime: 1,
+      videoWidth: 640,
+      videoHeight: 480,
+      get paused() {
+        return isPaused;
+      },
+      readyState: 4,
+      onloadedmetadata: null as any,
+      onseeked: null as any,
+      onerror: null as any,
+      removeAttribute: () => {},
+      load: () => {},
+      play: () => {
+        playCalled = true;
+        isPaused = false;
+        return Promise.resolve();
+      },
+      pause: () => {
+        pauseCalled = true;
+        isPaused = true;
+      },
+      requestVideoFrameCallback: (cb: (now: number, metadata: any) => void) => {
+        if (!playCalled) {
+          return 1 as any;
+        }
+        const timer = setTimeout(() => {
+          paintSignalFired = true;
+          cb(Date.now(), {});
+        }, 5);
+        return timer as any;
+      },
+      cancelVideoFrameCallback: (handle: any) => {
+        clearTimeout(handle);
+      }
+    } as unknown as HTMLVideoElement;
+
+    const validImageData = new Uint8ClampedArray(640 * 480 * 4);
+    for (let i = 3; i < validImageData.length; i += 4) {
+      validImageData[i] = 255;
+    }
+
+    let getImageDataCalls = 0;
+    const mockCanvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        drawImage: () => {},
+        getImageData: () => {
+          getImageDataCalls++;
+          if (!playCalled || !paintSignalFired) {
+            return { data: new Uint8ClampedArray(640 * 480 * 4) };
+          }
+          return { data: validImageData };
+        }
+      }),
+      toBlob: (cb: (blob: Blob | null) => void, type?: string) => {
+        if (type === "image/webp") {
+          cb(new Blob(["webpbytes"], { type: "image/webp" }));
+        } else {
+          cb(null);
+        }
+      }
+    } as unknown as HTMLCanvasElement;
+
+    const promise = captureVideoPoster(file, {
+      timeoutMs: 1000,
+      createVideoElement: () => {
+        setTimeout(() => {
+          mockVideo.onloadedmetadata?.(new Event("loadedmetadata"));
+          setTimeout(() => {
+            mockVideo.onseeked?.(new Event("seeked"));
+          }, 5);
+        }, 5);
+        return mockVideo;
+      },
+      createCanvasElement: () => mockCanvas
+    });
+
+    const result = await promise;
+    expect(result.poster).not.toBeNull();
+    expect(result.poster?.type).toBe("image/webp");
+    expect(playCalled).toBe(true);
+    expect(pauseCalled).toBe(true);
+    expect(mockVideo.paused).toBe(true);
+    expect(getImageDataCalls).toBe(2);
+  });
+
+  it("never-paints mock: terminates promptly via playback safety cap and pauses playback", async () => {
+    const file = new File(["videobytes"], "clip.mp4", { type: "video/mp4" });
+
+    let playCalled = false;
+    let pauseCalled = false;
+    let isPaused = true;
+
+    const mockVideo = {
+      muted: false,
+      playsInline: false,
+      preload: "",
+      src: "",
+      duration: 6,
+      currentTime: 1,
+      videoWidth: 640,
+      videoHeight: 480,
+      get paused() {
+        return isPaused;
+      },
+      readyState: 4,
+      onloadedmetadata: null as any,
+      onseeked: null as any,
+      onerror: null as any,
+      removeAttribute: () => {},
+      load: () => {},
+      play: () => {
+        playCalled = true;
+        isPaused = false;
+        return Promise.resolve();
+      },
+      pause: () => {
+        pauseCalled = true;
+        isPaused = true;
+      },
+      requestVideoFrameCallback: (cb: (now: number, metadata: any) => void) => {
+        const timer = setTimeout(() => {
+          cb(Date.now(), {});
+        }, 10);
+        return timer as any;
+      },
+      cancelVideoFrameCallback: (handle: any) => {
+        clearTimeout(handle);
+      }
+    } as unknown as HTMLVideoElement;
+
+    let getImageDataCalls = 0;
+    const mockCanvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        drawImage: () => {},
+        getImageData: () => {
+          getImageDataCalls++;
+          return { data: new Uint8ClampedArray(640 * 480 * 4) };
+        }
+      }),
+      toBlob: (_cb: any) => {}
+    } as unknown as HTMLCanvasElement;
+
+    const startTime = Date.now();
+    const promise = captureVideoPoster(file, {
+      timeoutMs: 8000,
+      playWallCapMs: 60,
+      createVideoElement: () => {
+        setTimeout(() => {
+          mockVideo.onloadedmetadata?.(new Event("loadedmetadata"));
+          setTimeout(() => {
+            mockVideo.onseeked?.(new Event("seeked"));
+          }, 5);
+        }, 5);
+        return mockVideo;
+      },
+      createCanvasElement: () => mockCanvas
+    });
+
+    const result = await promise;
+    const elapsed = Date.now() - startTime;
+
+    expect(result.poster).toBeNull();
+    expect(result.meta).toEqual({
+      width: 640,
+      height: 480,
+      duration: 6
+    });
+    expect(playCalled).toBe(true);
+    expect(pauseCalled).toBe(true);
+    expect(mockVideo.paused).toBe(true);
+    expect(elapsed).toBeLessThan(2000);
+  });
+
+  it("caps playback when currentTime advances more than 1s past seek target while still blank", async () => {
+    const file = new File(["videobytes"], "clip.mp4", { type: "video/mp4" });
+
+    let playCalled = false;
+    let pauseCalled = false;
+    let isPaused = true;
+
+    const mockVideo = {
+      muted: false,
+      playsInline: false,
+      preload: "",
+      src: "",
+      duration: 6,
+      currentTime: 1,
+      videoWidth: 640,
+      videoHeight: 480,
+      get paused() {
+        return isPaused;
+      },
+      readyState: 4,
+      onloadedmetadata: null as any,
+      onseeked: null as any,
+      onerror: null as any,
+      removeAttribute: () => {},
+      load: () => {},
+      play: () => {
+        playCalled = true;
+        isPaused = false;
+        return Promise.resolve();
+      },
+      pause: () => {
+        pauseCalled = true;
+        isPaused = true;
+      },
+      requestVideoFrameCallback: (cb: (now: number, metadata: any) => void) => {
+        const timer = setTimeout(() => {
+          mockVideo.currentTime = 2.5;
+          cb(Date.now(), {});
+        }, 5);
+        return timer as any;
+      },
+      cancelVideoFrameCallback: (handle: any) => {
+        clearTimeout(handle);
+      }
+    } as unknown as HTMLVideoElement;
+
+    let getImageDataCalls = 0;
+    const mockCanvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        drawImage: () => {},
+        getImageData: () => {
+          getImageDataCalls++;
+          return { data: new Uint8ClampedArray(640 * 480 * 4) };
+        }
+      }),
+      toBlob: (_cb: any) => {}
+    } as unknown as HTMLCanvasElement;
+
+    const promise = captureVideoPoster(file, {
+      timeoutMs: 5000,
+      createVideoElement: () => {
+        setTimeout(() => {
+          mockVideo.onloadedmetadata?.(new Event("loadedmetadata"));
+          setTimeout(() => {
+            mockVideo.onseeked?.(new Event("seeked"));
+          }, 5);
+        }, 5);
+        return mockVideo;
+      },
+      createCanvasElement: () => mockCanvas
+    });
+
+    const result = await promise;
+    expect(result.poster).toBeNull();
+    expect(playCalled).toBe(true);
+    expect(pauseCalled).toBe(true);
+    expect(mockVideo.paused).toBe(true);
+    expect(getImageDataCalls).toBe(2);
+  });
 });

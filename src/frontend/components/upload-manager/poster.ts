@@ -15,7 +15,69 @@ type CapturePosterOptions = {
   timeoutMs?: number;
   createVideoElement?: () => HTMLVideoElement;
   createCanvasElement?: () => HTMLCanvasElement;
+  requestAnimationFrame?: (callback: () => void) => number | void;
+  maxAttempts?: number;
+  rvfcTimeoutMs?: number;
+  playWallCapMs?: number;
+  maxPlaySeekAdvance?: number;
+  now?: () => number;
 };
+
+const MAX_ATTEMPTS = 6;
+const RVFC_TIMEOUT_MS = 150;
+
+function nextPaintSignal(
+  video: HTMLVideoElement,
+  options?: CapturePosterOptions
+): Promise<void> {
+  if (typeof (video as any).requestVideoFrameCallback === "function") {
+    const timeoutMs = options?.rvfcTimeoutMs ?? RVFC_TIMEOUT_MS;
+    return new Promise<void>(resolve => {
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let handle: number | undefined;
+
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        if (timer !== undefined) clearTimeout(timer);
+        if (
+          handle !== undefined &&
+          typeof (video as any).cancelVideoFrameCallback === "function"
+        ) {
+          try {
+            (video as any).cancelVideoFrameCallback(handle);
+          } catch {
+            // Ignore cancellation errors
+          }
+        }
+        resolve();
+      };
+
+      try {
+        handle = (video as any).requestVideoFrameCallback(() => done());
+      } catch {
+        // If requestVideoFrameCallback throws, fallback to timer
+      }
+      timer = setTimeout(() => done(), timeoutMs);
+    });
+  }
+
+  const raf =
+    options?.requestAnimationFrame ??
+    (typeof (video as any).requestAnimationFrame === "function"
+      ? (video as any).requestAnimationFrame.bind(video)
+      : typeof requestAnimationFrame === "function"
+        ? requestAnimationFrame
+        : typeof window !== "undefined" &&
+            typeof window.requestAnimationFrame === "function"
+          ? window.requestAnimationFrame.bind(window)
+          : (cb: () => void) => setTimeout(cb, 16));
+
+  return new Promise<void>(resolve => {
+    raf(() => resolve());
+  });
+}
 
 type VideoMetadata = {
   width: number;
@@ -105,9 +167,89 @@ export async function captureVideoPoster(
             return;
           }
 
-          ctx.drawImage(video, 0, 0, width, height);
-          const imageData = ctx.getImageData(0, 0, width, height);
-          if (isBlankFrame(imageData)) {
+          const maxAttempts = options.maxAttempts ?? MAX_ATTEMPTS;
+          const playWallCapMs = options.playWallCapMs ?? 500;
+          const maxPlaySeekAdvance = options.maxPlaySeekAdvance ?? 1.0;
+          const getNow = options.now ?? (() => Date.now());
+
+          let isBlank = true;
+          let played = false;
+          let playStartTime = 0;
+          let seekTargetTime = video.currentTime;
+
+          for (let attempt = 0; attempt < maxAttempts; attempt++) {
+            ctx.drawImage(video, 0, 0, width, height);
+            const imageData = ctx.getImageData(0, 0, width, height);
+            if (!isBlankFrame(imageData)) {
+              isBlank = false;
+              if (
+                (played || !video.paused) &&
+                typeof video.pause === "function"
+              ) {
+                try {
+                  video.pause();
+                } catch {
+                  // Ignore pause error
+                }
+              }
+              break;
+            }
+
+            if (attempt === 0) {
+              // First draw came back blank: kick muted playback so the
+              // decoder presents a frame, then retry on paint signals.
+              played = true;
+              playStartTime = getNow();
+              seekTargetTime = video.currentTime;
+              if (typeof video.play === "function") {
+                try {
+                  const playPromise = video.play();
+                  if (playPromise && typeof playPromise.catch === "function") {
+                    playPromise.catch(() => {
+                      // Autoplay may be blocked; keep retrying anyway
+                    });
+                  }
+                } catch {
+                  // Ignore play error
+                }
+              }
+            } else if (played) {
+              const elapsedWallTime = getNow() - playStartTime;
+              const advancedTime = video.currentTime - seekTargetTime;
+              if (
+                elapsedWallTime >= playWallCapMs ||
+                advancedTime > maxPlaySeekAdvance
+              ) {
+                if (typeof video.pause === "function") {
+                  try {
+                    video.pause();
+                  } catch {
+                    // Ignore pause error
+                  }
+                }
+                resolve({ poster: null, meta });
+                return;
+              }
+            }
+
+            if (attempt < maxAttempts - 1) {
+              await nextPaintSignal(video, options);
+            }
+          }
+
+          if (isBlank) {
+            // Firefox Android cannot expose hw-decoded frames to canvas at
+            // all (Mozilla bug 1479947); accepted known issue, no poster.
+            if (
+              (played || !video.paused) &&
+              typeof video.pause === "function"
+            ) {
+              try {
+                video.pause();
+              } catch {
+                // Ignore pause error
+              }
+            }
             resolve({ poster: null, meta });
             return;
           }
@@ -122,19 +264,42 @@ export async function captureVideoPoster(
           const poster = new File([blob], fileName, { type: blob.type });
           resolve({ poster, meta });
         } catch {
+          if (video && typeof video.pause === "function") {
+            try {
+              video.pause();
+            } catch {
+              // Ignore pause error
+            }
+          }
           resolve({ poster: null, meta });
         }
       };
 
-      video.onerror = () => resolve({ poster: null, meta: null });
+      video.onerror = () => {
+        if (typeof video?.pause === "function") {
+          try {
+            video.pause();
+          } catch {
+            // Ignore pause error
+          }
+        }
+        resolve({ poster: null, meta: null });
+      };
       video.src = url!;
     });
 
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
     const timeoutPromise = new Promise<VideoPosterResult>(resolve => {
-      setTimeout(() => resolve({ poster: null, meta }), timeoutMs);
+      timeoutId = setTimeout(() => {
+        resolve({ poster: null, meta });
+      }, timeoutMs);
     });
 
-    return await Promise.race([capturePromise, timeoutPromise]);
+    const result = await Promise.race([capturePromise, timeoutPromise]);
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId);
+    }
+    return result;
   } catch {
     return { poster: null, meta: null };
   } finally {
@@ -142,6 +307,13 @@ export async function captureVideoPoster(
       URL.revokeObjectURL(url);
     }
     if (video) {
+      if (typeof video.pause === "function") {
+        try {
+          video.pause();
+        } catch {
+          // Ignore pause error
+        }
+      }
       video.onloadedmetadata = null;
       video.onseeked = null;
       video.onerror = null;

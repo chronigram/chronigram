@@ -21,6 +21,8 @@ export function AvatarMediaPickerDialog({
   onSelect,
   onDismiss
 }: AvatarMediaPickerDialogProps) {
+  const imageMedia = media.filter(item => item.kind !== "video");
+
   return (
     <Dialog
       open={open}
@@ -38,7 +40,7 @@ export function AvatarMediaPickerDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="grid max-h-[60vh] grid-cols-3 gap-2 overflow-y-auto p-0.5">
-          {media.map((item, index) => (
+          {imageMedia.map((item, index) => (
             <button
               key={item.id}
               type="button"

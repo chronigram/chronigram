@@ -8,12 +8,13 @@ export function usePostAvatar(media: MediaView[]) {
   const [croppingMedia, setCroppingMedia] = useState<MediaView | null>(null);
 
   const setAvatar = useSetAvatar();
+  const imageMedia = media.filter(item => item.kind !== "video");
 
   function requestAvatar() {
-    const first = media[0];
-    if (media.length === 1 && first) {
+    const first = imageMedia[0];
+    if (imageMedia.length === 1 && first) {
       setCroppingMedia(first);
-    } else if (media.length > 1) {
+    } else if (imageMedia.length > 1) {
       setPickerOpen(true);
     }
   }

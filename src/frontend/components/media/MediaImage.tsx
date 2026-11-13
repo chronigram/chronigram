@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { cn } from "cn";
+import { Play } from "lucide-react";
 
 import { mediaUrl } from "@/frontend/lib/media";
 import { MEDIA_VARIANTS, MEDIA_VARIANT_EDGES } from "@/shared/media";
@@ -24,9 +25,30 @@ export function MediaImage({
   const treatment =
     fit === "contain" ? letterboxTreatment(letterbox) : COVER_TREATMENT;
   const isAnimated = Boolean(media.animated);
+  const isVideo = media.kind === "video";
+
+  if (isVideo && !media.variants?.[variant]) {
+    return (
+      <div
+        role="img"
+        aria-label={alt}
+        className={cn(
+          "relative flex h-full w-full items-center justify-center bg-zinc-900 text-zinc-500",
+          className
+        )}
+      >
+        <Play
+          className="size-8 md:size-12 fill-current text-white/50"
+          aria-hidden="true"
+        />
+      </div>
+    );
+  }
+
   const src = isAnimated
     ? media.path
     : (media.variants?.[variant] ?? media.path);
+
   const candidates =
     !isAnimated && media.variants
       ? MEDIA_VARIANTS.flatMap(name => {

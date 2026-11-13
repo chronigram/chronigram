@@ -64,6 +64,7 @@ export function PostMenu({ post, onDeleted }: PostMenuProps) {
     dismissCrop
   } = usePostAvatar(post.media);
   const updateLetterbox = useUpdatePostLetterbox();
+  const hasImages = post.media.some(item => item.kind !== "video");
 
   async function handleShare() {
     const url = `${window.location.origin}/p/${post.id}`;
@@ -101,12 +102,14 @@ export function PostMenu({ post, onDeleted }: PostMenuProps) {
               <Share aria-hidden="true" />
             </DropdownMenuShortcut>
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={requestAvatar}>
-            Use as profile photo
-            <DropdownMenuShortcut>
-              <UserRound aria-hidden="true" />
-            </DropdownMenuShortcut>
-          </DropdownMenuItem>
+          {hasImages && (
+            <DropdownMenuItem onSelect={requestAvatar}>
+              Use as profile photo
+              <DropdownMenuShortcut>
+                <UserRound aria-hidden="true" />
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+          )}
           {canEdit && (
             <>
               <DropdownMenuSub>
