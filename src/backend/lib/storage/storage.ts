@@ -20,6 +20,8 @@ export interface Storage {
 
   getTempPath(filename: string): string;
 
+  getTempDir(): string;
+
   moveFromTemp(tempPath: string, destKey: string): Promise<void>;
 }
 

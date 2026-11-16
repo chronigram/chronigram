@@ -21,7 +21,10 @@ import { commentsModule } from "./modules/comments";
 import { invitesModule } from "./modules/invites";
 import { mediaModule, mediaServeModule } from "./modules/media";
 import { probeImageDecodeSupport } from "./modules/media/capabilities";
-import { startMediaCleanupWorker } from "./modules/media/cleanup";
+import {
+  startMediaCleanupWorker,
+  startOrphanMediaSweep
+} from "./modules/media/cleanup";
 import { membersModule } from "./modules/members";
 import { postsModule } from "./modules/posts";
 import { reactionsModule } from "./modules/reactions";
@@ -110,6 +113,7 @@ export async function startServer(
   mediaLog.info(`image decode capabilities probed: ${probeSummary}`);
   // Deletion → hook → jobs table → worker: start in-process background worker
   startMediaCleanupWorker();
+  startOrphanMediaSweep();
 
   const port = Number(process.env.PORT ?? 3000);
   const version = process.env.CHRONIGRAM_VERSION ?? "dev";

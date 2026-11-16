@@ -62,6 +62,10 @@ class TrackingStorage implements Storage {
     return this.objects.has(key);
   }
 
+  getTempDir(): string {
+    return "/tmp";
+  }
+
   getTempPath(filename: string): string {
     return `/tmp/${filename}`;
   }

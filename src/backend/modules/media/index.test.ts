@@ -32,9 +32,8 @@ afterAll(async () => {
 });
 
 function listTempFiles(): string[] {
-  const tmpDir = path.dirname(storage.getTempPath("marker"));
   try {
-    return readdirSync(tmpDir).filter(f => f !== "marker");
+    return readdirSync(storage.getTempDir());
   } catch {
     return [];
   }

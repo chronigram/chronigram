@@ -52,13 +52,17 @@ export class LocalStorage implements Storage {
     return Bun.file(this.abs(key)).exists();
   }
 
+  getTempDir(): string {
+    const tmpDir = path.join(this.root, ".tmp");
+    mkdirSync(tmpDir, { recursive: true });
+    return tmpDir;
+  }
+
   getTempPath(filename: string): string {
     if (filename.includes("..") || path.isAbsolute(filename)) {
       throw new Error(`Invalid temp filename: "${filename}"`);
     }
-    const tmpDir = path.join(this.root, ".tmp");
-    mkdirSync(tmpDir, { recursive: true });
-    return path.join(tmpDir, filename);
+    return path.join(this.getTempDir(), filename);
   }
 
   async moveFromTemp(tempPath: string, destKey: string): Promise<void> {

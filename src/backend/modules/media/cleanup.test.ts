@@ -1,5 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { eq, inArray, sql } from "drizzle-orm";
+import { existsSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import path from "node:path";
 
 import {
   comments,
@@ -35,7 +37,9 @@ import {
   processMediaCleanupBatch,
   pruneMediaCleanupJobs,
   retireUnreferencedMedia,
-  startMediaCleanupWorker
+  startMediaCleanupWorker,
+  startOrphanMediaSweep,
+  sweepOrphanMedia
 } from "./cleanup";
 
 class MemoryStorage implements Storage {
@@ -69,6 +73,10 @@ class MemoryStorage implements Storage {
 
   async exists(key: string): Promise<boolean> {
     return this.objects.has(key);
+  }
+
+  getTempDir(): string {
+    return "/tmp";
   }
 
   getTempPath(filename: string): string {
@@ -1241,5 +1249,288 @@ describe("Account Deletion & Media Cleanup Integration", () => {
       .where(eq(mediaCleanupJobs.mediaId, oldMediaId))
       .get();
     expect(jobAfter?.state).toBe("completed");
+  });
+});
+
+describe("Orphan Media Sweep", () => {
+  beforeEach(() => {
+    db.delete(mediaCleanupJobs).run();
+  });
+
+  afterAll(() => {
+    cleanupRouteUsers();
+    db.delete(mediaCleanupJobs).run();
+  });
+
+  test("an old orphan is retired", async () => {
+    const userId = insertTestUser(uniqueUsername());
+    trackRouteUser(userId);
+    const mediaId = crypto.randomUUID();
+    const origKey = `ab/${mediaId}.mp4`;
+    const thumbKey = `ab/${mediaId}-thumb.webp`;
+    const smallKey = `ab/${mediaId}-small.webp`;
+
+    const now = new Date();
+    // 50 hours old (> 48 hours)
+    const oldCreatedAt = new Date(now.getTime() - 50 * 60 * 60 * 1000);
+
+    db.insert(media)
+      .values({
+        id: mediaId,
+        uploaderId: userId,
+        path: origKey,
+        mimeType: "video/mp4",
+        sizeBytes: 1024,
+        kind: "video",
+        durationMs: 3500,
+        codec: "avc1.64001f",
+        variants: { thumb: thumbKey, small: smallKey },
+        createdAt: oldCreatedAt
+      })
+      .run();
+
+    const result = await sweepOrphanMedia({ now });
+    expect(result.retiredMediaIds).toContain(mediaId);
+
+    // Media row is deleted
+    const mediaRow = db.select().from(media).where(eq(media.id, mediaId)).get();
+    expect(mediaRow).toBeUndefined();
+
+    // Cleanup job is enqueued
+    const job = db
+      .select()
+      .from(mediaCleanupJobs)
+      .where(eq(mediaCleanupJobs.mediaId, mediaId))
+      .get();
+    expect(job).toBeDefined();
+    expect(job!.state).toBe("pending");
+    const storedKeys = (
+      typeof job!.objectKeys === "string"
+        ? JSON.parse(job!.objectKeys)
+        : job!.objectKeys
+    ) as string[];
+    expect(storedKeys.sort()).toEqual([origKey, thumbKey, smallKey].sort());
+  });
+
+  test("a recent orphan is kept", async () => {
+    const userId = insertTestUser(uniqueUsername());
+    trackRouteUser(userId);
+    const mediaId = crypto.randomUUID();
+    const origKey = `ab/${mediaId}.png`;
+
+    const now = new Date();
+    // 2 hours old (< 48 hours)
+    const recentCreatedAt = new Date(now.getTime() - 2 * 60 * 60 * 1000);
+
+    db.insert(media)
+      .values({
+        id: mediaId,
+        uploaderId: userId,
+        path: origKey,
+        mimeType: "image/png",
+        sizeBytes: 500,
+        createdAt: recentCreatedAt
+      })
+      .run();
+
+    try {
+      const result = await sweepOrphanMedia({ now });
+      expect(result.retiredMediaIds).not.toContain(mediaId);
+
+      // Media row is kept
+      const mediaRow = db
+        .select()
+        .from(media)
+        .where(eq(media.id, mediaId))
+        .get();
+      expect(mediaRow).toBeDefined();
+
+      // No cleanup job created
+      const job = db
+        .select()
+        .from(mediaCleanupJobs)
+        .where(eq(mediaCleanupJobs.mediaId, mediaId))
+        .get();
+      expect(job).toBeUndefined();
+    } finally {
+      db.delete(media).where(eq(media.id, mediaId)).run();
+    }
+  });
+
+  test("each of the three reference types protects its media", async () => {
+    const userA = insertTestUser(uniqueUsername());
+    const userB = insertTestUser(uniqueUsername());
+    trackRouteUser(userA);
+    trackRouteUser(userB);
+
+    const now = new Date();
+    const oldCreatedAt = new Date(now.getTime() - 50 * 60 * 60 * 1000);
+
+    // 1. Post media reference
+    const postMediaId = crypto.randomUUID();
+    db.insert(media)
+      .values({
+        id: postMediaId,
+        uploaderId: userA,
+        path: `ab/${postMediaId}.png`,
+        mimeType: "image/png",
+        sizeBytes: 100,
+        createdAt: oldCreatedAt
+      })
+      .run();
+
+    const postId = crypto.randomUUID();
+    db.insert(posts)
+      .values({ id: postId, authorId: userA, caption: "Test post" })
+      .run();
+    db.insert(postMedia)
+      .values({ postId, mediaId: postMediaId, position: 0 })
+      .run();
+
+    // 2. Comment media reference
+    const commentMediaId = crypto.randomUUID();
+    db.insert(media)
+      .values({
+        id: commentMediaId,
+        uploaderId: userA,
+        path: `ab/${commentMediaId}.png`,
+        mimeType: "image/png",
+        sizeBytes: 100,
+        createdAt: oldCreatedAt
+      })
+      .run();
+
+    const commentId = crypto.randomUUID();
+    db.insert(comments)
+      .values({
+        id: commentId,
+        postId,
+        authorId: userA,
+        body: "Comment with media",
+        mediaId: commentMediaId
+      })
+      .run();
+
+    // 3. Profile avatar reference
+    const avatarMediaId = crypto.randomUUID();
+    db.insert(media)
+      .values({
+        id: avatarMediaId,
+        uploaderId: userA,
+        path: `ab/${avatarMediaId}.png`,
+        mimeType: "image/png",
+        sizeBytes: 100,
+        createdAt: oldCreatedAt
+      })
+      .run();
+
+    db.update(profiles)
+      .set({ avatarMediaId })
+      .where(eq(profiles.userId, userB))
+      .run();
+
+    try {
+      const result = await sweepOrphanMedia({ now });
+      expect(result.retiredMediaIds).not.toContain(postMediaId);
+      expect(result.retiredMediaIds).not.toContain(commentMediaId);
+      expect(result.retiredMediaIds).not.toContain(avatarMediaId);
+
+      // All three media rows still exist
+      const remaining = db
+        .select({ id: media.id })
+        .from(media)
+        .where(inArray(media.id, [postMediaId, commentMediaId, avatarMediaId]))
+        .all();
+      expect(remaining.map(r => r.id).sort()).toEqual(
+        [postMediaId, commentMediaId, avatarMediaId].sort()
+      );
+    } finally {
+      db.update(profiles)
+        .set({ avatarMediaId: null })
+        .where(eq(profiles.userId, userB))
+        .run();
+      db.delete(comments).where(eq(comments.id, commentId)).run();
+      db.delete(postMedia).where(eq(postMedia.postId, postId)).run();
+      db.delete(posts).where(eq(posts.id, postId)).run();
+      db.delete(media)
+        .where(inArray(media.id, [postMediaId, commentMediaId, avatarMediaId]))
+        .run();
+    }
+  });
+
+  test("a stale temp file is removed", async () => {
+    const localStorage = new LocalStorage();
+    const tempDir = localStorage.getTempDir();
+    const staleFilename = `stale-upload-${crypto.randomUUID()}.tmp`;
+    const stalePath = path.join(tempDir, staleFilename);
+
+    writeFileSync(stalePath, "stale temp content");
+
+    const now = new Date();
+    // Make it 2 hours old (> 1 hour)
+    const twoHoursAgo = new Date(now.getTime() - 2 * 60 * 60 * 1000);
+    utimesSync(stalePath, twoHoursAgo, twoHoursAgo);
+
+    expect(existsSync(stalePath)).toBe(true);
+
+    const result = await sweepOrphanMedia({ now, storage: localStorage });
+    expect(result.deletedTempFiles).toContain(staleFilename);
+    expect(existsSync(stalePath)).toBe(false);
+  });
+
+  test("a fresh temp file is kept", async () => {
+    const localStorage = new LocalStorage();
+    const tempDir = localStorage.getTempDir();
+    const freshFilename = `fresh-upload-${crypto.randomUUID()}.tmp`;
+    const freshPath = path.join(tempDir, freshFilename);
+
+    writeFileSync(freshPath, "fresh temp content");
+
+    const now = new Date();
+    // 5 minutes old (< 1 hour)
+    const fiveMinutesAgo = new Date(now.getTime() - 5 * 60 * 1000);
+    utimesSync(freshPath, fiveMinutesAgo, fiveMinutesAgo);
+
+    try {
+      expect(existsSync(freshPath)).toBe(true);
+
+      const result = await sweepOrphanMedia({ now, storage: localStorage });
+      expect(result.deletedTempFiles).not.toContain(freshFilename);
+      expect(existsSync(freshPath)).toBe(true);
+    } finally {
+      if (existsSync(freshPath)) {
+        rmSync(freshPath, { force: true });
+      }
+    }
+  });
+
+  test("startOrphanMediaSweep starts, can be stopped cleanly, and registers shutdown hook", async () => {
+    const localStorage = new LocalStorage();
+    const warnings: string[] = [];
+    const origWarn = console.warn;
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args.map(String).join(" "));
+      origWarn(...args);
+    };
+
+    let stopSweep: (() => void) | undefined;
+    try {
+      stopSweep = startOrphanMediaSweep({
+        intervalMs: 60_000,
+        initialDelayMs: 0,
+        storage: localStorage
+      });
+    } finally {
+      console.warn = origWarn;
+    }
+
+    expect(warnings.some(w => w.includes("duplicate shutdown hook"))).toBe(
+      false
+    );
+    expect(typeof stopSweep).toBe("function");
+
+    // Allow the immediate runSweep() to complete
+    await new Promise(resolve => setTimeout(resolve, 50));
+    stopSweep();
   });
 });

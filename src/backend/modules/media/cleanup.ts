@@ -1,4 +1,5 @@
 import { eq, sql } from "drizzle-orm";
+import { readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 
 import {
@@ -21,7 +22,11 @@ import {
   CLEANUP_MAX_BACKOFF_MS,
   CLEANUP_POLL_INTERVAL_MS,
   CLEANUP_PRUNE_BATCH_SIZE,
-  CLEANUP_RETENTION_MS
+  CLEANUP_RETENTION_MS,
+  CLEANUP_SWEEP_INITIAL_DELAY_MS,
+  CLEANUP_SWEEP_INTERVAL_MS,
+  CLEANUP_SWEEP_ORPHAN_AGE_MS,
+  CLEANUP_SWEEP_TEMP_FILE_AGE_MS
 } from "./constants";
 import type { MediaCleanupCandidate, MediaCleanupResult } from "./model";
 
@@ -139,7 +144,7 @@ export function enqueueOwnedMediaCleanup(
 export function retireUnreferencedMedia(
   tx: Transaction,
   mediaId: string,
-  options?: { enqueueDelayMs?: number }
+  options?: { enqueueDelayMs?: number; now?: Date }
 ): MediaCleanupCandidate | null {
   const mediaRow = tx.select().from(media).where(eq(media.id, mediaId)).get();
 
@@ -178,7 +183,7 @@ export function retireUnreferencedMedia(
   }
 
   const objectKeys = extractMediaKeys(mediaRow);
-  const now = new Date();
+  const now = options?.now ?? new Date();
   const notBefore = new Date(
     now.getTime() + (options?.enqueueDelayMs ?? CLEANUP_ENQUEUE_DELAY_MS)
   );
@@ -463,6 +468,179 @@ export function startMediaCleanupWorker(options?: {
   };
 
   const unregister = registerShutdown("media-cleanup-worker", stop);
+  return () => {
+    stop();
+    unregister();
+  };
+}
+
+async function sweepStaleTempFiles(options?: {
+  now?: Date;
+  tempFileAgeMs?: number;
+  storage?: Storage;
+  tempDir?: string;
+}): Promise<string[]> {
+  const currentTime = options?.now ?? new Date();
+  const tempFileAgeMs =
+    options?.tempFileAgeMs ?? CLEANUP_SWEEP_TEMP_FILE_AGE_MS;
+  const mediaStorage = options?.storage ?? storage;
+
+  const targetDir = options?.tempDir ?? mediaStorage.getTempDir();
+
+  const deleted: string[] = [];
+  try {
+    const entries = await readdir(targetDir);
+    for (const entry of entries) {
+      const filePath = path.join(targetDir, entry);
+      try {
+        const fileStat = await stat(filePath);
+        if (fileStat.isFile()) {
+          const ageMs = currentTime.getTime() - fileStat.mtimeMs;
+          if (ageMs >= tempFileAgeMs) {
+            await rm(filePath, { force: true });
+            deleted.push(entry);
+            cleanupLog.info("stale temp file removed", {
+              filename: entry,
+              ageMs
+            });
+          }
+        }
+      } catch (err) {
+        cleanupLog.warn("failed to clean temp file", { filePath, err });
+      }
+    }
+  } catch (err: any) {
+    if (err?.code !== "ENOENT") {
+      cleanupLog.warn("failed to read temp directory", { targetDir, err });
+    }
+  }
+
+  return deleted;
+}
+
+interface SweepOptions {
+  now?: Date;
+  orphanAgeMs?: number;
+  tempFileAgeMs?: number;
+  storage?: Storage;
+}
+
+interface SweepOrphanMediaResult {
+  retiredMediaIds: string[];
+  deletedTempFiles: string[];
+}
+
+// Hourly sweep deletes unreferenced media of any kind older than 48 hours,
+// plus stale upload temp files older than 1 hour.
+export async function sweepOrphanMedia(
+  options?: SweepOptions
+): Promise<SweepOrphanMediaResult> {
+  const now = options?.now ?? new Date();
+  const orphanAgeMs = options?.orphanAgeMs ?? CLEANUP_SWEEP_ORPHAN_AGE_MS;
+  const cutoffSec = Math.floor((now.getTime() - orphanAgeMs) / 1000);
+
+  // 1. Select unreferenced media older than 48 hours
+  const candidates = db.all<{ id: string }>(sql`
+    SELECT id FROM media
+    WHERE created_at <= ${cutoffSec}
+      AND NOT EXISTS (SELECT 1 FROM post_media WHERE post_media.media_id = media.id)
+      AND NOT EXISTS (SELECT 1 FROM comments WHERE comments.media_id = media.id)
+      AND NOT EXISTS (SELECT 1 FROM profiles WHERE profiles.avatar_media_id = media.id)
+    LIMIT ${CLEANUP_BATCH_SIZE}
+  `);
+
+  const retiredMediaIds: string[] = [];
+  for (const candidate of candidates) {
+    try {
+      const retired = db.transaction(tx => {
+        return retireUnreferencedMedia(tx, candidate.id, { now });
+      });
+      if (retired) {
+        retiredMediaIds.push(candidate.id);
+      }
+    } catch (err) {
+      cleanupLog.error("failed to retire orphan media", {
+        mediaId: candidate.id,
+        err
+      });
+    }
+  }
+
+  // 2. Clean stale temp files older than 1 hour in <storage root>/.tmp/
+  const deletedTempFiles = await sweepStaleTempFiles({
+    now,
+    tempFileAgeMs: options?.tempFileAgeMs,
+    storage: options?.storage
+  });
+
+  if (retiredMediaIds.length > 0 || deletedTempFiles.length > 0) {
+    cleanupLog.info("orphan media sweep completed", {
+      retiredCount: retiredMediaIds.length,
+      deletedTempCount: deletedTempFiles.length
+    });
+  }
+
+  return { retiredMediaIds, deletedTempFiles };
+}
+
+// In-process timer: runs shortly after boot, then every hour, and stops on shutdown.
+export function startOrphanMediaSweep(options?: {
+  intervalMs?: number;
+  initialDelayMs?: number;
+  orphanAgeMs?: number;
+  tempFileAgeMs?: number;
+  storage?: Storage;
+}): () => void {
+  const intervalMs = options?.intervalMs ?? CLEANUP_SWEEP_INTERVAL_MS;
+  const initialDelayMs =
+    options?.initialDelayMs ?? CLEANUP_SWEEP_INITIAL_DELAY_MS;
+  const sweepStorage = options?.storage ?? storage;
+
+  cleanupLog.info("orphan media sweep worker started", {
+    intervalMs,
+    initialDelayMs
+  });
+
+  let initialTimer: Timer | null = null;
+  const runSweep = async () => {
+    try {
+      await sweepOrphanMedia({
+        now: new Date(),
+        orphanAgeMs: options?.orphanAgeMs,
+        tempFileAgeMs: options?.tempFileAgeMs,
+        storage: sweepStorage
+      });
+    } catch (err) {
+      cleanupLog.error("orphan media sweep error", { err });
+    }
+  };
+
+  if (initialDelayMs > 0) {
+    initialTimer = setTimeout(() => {
+      initialTimer = null;
+      void runSweep();
+    }, initialDelayMs);
+    if (initialTimer.unref) initialTimer.unref();
+  } else {
+    void runSweep();
+  }
+
+  const timer = setInterval(() => {
+    void runSweep();
+  }, intervalMs);
+
+  if (timer.unref) timer.unref();
+
+  const stop = () => {
+    if (initialTimer) {
+      clearTimeout(initialTimer);
+      initialTimer = null;
+    }
+    clearInterval(timer);
+    cleanupLog.info("orphan media sweep worker stopped");
+  };
+
+  const unregister = registerShutdown("orphan-media-sweep", stop);
   return () => {
     stop();
     unregister();

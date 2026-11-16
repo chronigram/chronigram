@@ -25,3 +25,8 @@ export const CLEANUP_LEASE_DURATION_MS = 5 * 60 * 1000; // 5 minutes
 export const CLEANUP_ENQUEUE_DELAY_MS = 60_000; // 60 seconds
 export const CLEANUP_RETENTION_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 export const CLEANUP_PRUNE_BATCH_SIZE = 100;
+
+export const CLEANUP_SWEEP_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
+export const CLEANUP_SWEEP_INITIAL_DELAY_MS = 60 * 1000; // 1 minute
+export const CLEANUP_SWEEP_ORPHAN_AGE_MS = 48 * 60 * 60 * 1000; // 48 hours
+export const CLEANUP_SWEEP_TEMP_FILE_AGE_MS = 60 * 60 * 1000; // 1 hour
