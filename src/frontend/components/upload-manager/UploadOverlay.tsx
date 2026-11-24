@@ -199,8 +199,10 @@ function PendingPostRow({ post }: { post: PendingPost }) {
 }
 
 function UploadRow({ item }: { item: UploadItem }) {
-  const [imageFailed, setImageFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const isVideo = item.kind === "video";
+  const previewSrc = item.previewUrl;
+  const showVideoPlaceholder = !previewSrc || failedSrc === previewSrc;
   const progress =
     item.status === "uploading" && typeof item.progress === "number"
       ? item.progress
@@ -216,16 +218,16 @@ function UploadRow({ item }: { item: UploadItem }) {
     <li className="flex items-center gap-2 rounded-xl px-2 py-1.5">
       <div className="relative size-10 shrink-0 overflow-hidden rounded-md bg-muted">
         {isVideo ? (
-          imageFailed || !item.previewUrl ? (
+          showVideoPlaceholder ? (
             <div className="grid size-full place-items-center bg-zinc-800 text-zinc-400">
               <Play className="size-4 fill-current text-white/70" />
             </div>
           ) : (
             <>
               <img
-                src={item.previewUrl}
+                src={previewSrc}
                 alt=""
-                onError={() => setImageFailed(true)}
+                onError={() => setFailedSrc(previewSrc)}
                 className="size-full object-cover"
               />
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/20">

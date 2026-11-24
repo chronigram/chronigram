@@ -3,6 +3,7 @@ import {
   fileNameForBlobType,
   isBlankFrame
 } from "@/frontend/lib/canvas";
+import { toVideoBlob } from "@/frontend/lib/media";
 
 export { isBlankFrame };
 
@@ -103,7 +104,7 @@ export async function captureVideoPoster(
   let video: HTMLVideoElement | null = null;
 
   try {
-    url = URL.createObjectURL(file);
+    url = URL.createObjectURL(toVideoBlob(file));
     video = options.createVideoElement
       ? options.createVideoElement()
       : document.createElement("video");

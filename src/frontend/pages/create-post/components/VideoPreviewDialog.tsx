@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 import { cn } from "cn";
 
@@ -7,6 +7,7 @@ import {
   DialogContent,
   DialogTitle
 } from "@/frontend/components/ui/dialog";
+import { toVideoBlob } from "@/frontend/lib/media";
 
 type VideoPreviewDialogProps = {
   open: boolean;
@@ -26,7 +27,7 @@ export function VideoPreviewDialog({
   const [hasError, setHasError] = useState(false);
   const [failedPoster, setFailedPoster] = useState<string | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setHasFrame(false);
     setHasError(false);
     setFailedPoster(null);
@@ -34,7 +35,7 @@ export function VideoPreviewDialog({
       setSrc(null);
       return;
     }
-    const url = URL.createObjectURL(file);
+    const url = URL.createObjectURL(toVideoBlob(file));
     setSrc(url);
     return () => {
       URL.revokeObjectURL(url);

@@ -94,6 +94,32 @@ describe("captureVideoPoster", () => {
     }
   });
 
+  it("relabels typeless files as video/mp4 when creating object URL", async () => {
+    const file = new File(["videobytes"], "clip.mp4", { type: "" });
+    const originalCreateObjectURL = URL.createObjectURL;
+    let createdBlob: Blob | undefined;
+    URL.createObjectURL = (blob: Blob | MediaSource) => {
+      if (blob instanceof Blob) {
+        createdBlob = blob;
+      }
+      return originalCreateObjectURL(blob);
+    };
+
+    try {
+      await captureVideoPoster(file, {
+        timeoutMs: 10,
+        createVideoElement: () => {
+          const video = document.createElement("video");
+          return video;
+        }
+      });
+
+      expect(createdBlob?.type).toBe("video/mp4");
+    } finally {
+      URL.createObjectURL = originalCreateObjectURL;
+    }
+  });
+
   it("returns null when canvas imageData is detected as blank", async () => {
     const file = new File(["videobytes"], "clip.mp4", { type: "video/mp4" });
 

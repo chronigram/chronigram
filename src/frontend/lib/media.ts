@@ -1,3 +1,5 @@
+import { ACCEPTED_VIDEO_TYPES } from "@/shared/media";
+
 export function mediaUrl(key: string): string {
   return `/media/${key}`;
 }
@@ -15,4 +17,16 @@ export function mediaHeight(
   maxHeight = 240
 ): number {
   return media.height ? Math.min(media.height, maxHeight) : maxHeight;
+}
+
+/**
+ * A <video> picks its decoder from the MIME type of its object URL, and some
+ * pickers hand over files with no usable type. Files that already carry an
+ * accepted type are returned as is; anything else is relabelled as MP4 so the
+ * element gets a decodable URL.
+ */
+export function toVideoBlob(file: File): Blob {
+  return (ACCEPTED_VIDEO_TYPES as readonly string[]).includes(file.type)
+    ? file
+    : new Blob([file], { type: "video/mp4" });
 }

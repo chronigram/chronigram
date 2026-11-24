@@ -77,8 +77,9 @@ function PhotoStripItem({
   onSelect: (index: number) => void;
   onRemove: (id: string) => void;
 }) {
-  const [posterFailed, setPosterFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const posterSrc = image.posterUrl || image.previewUrl;
+  const showPlaceholder = !posterSrc || failedSrc === posterSrc;
 
   return (
     <div
@@ -95,7 +96,7 @@ function PhotoStripItem({
         className="size-full cursor-pointer focus-visible:outline-hidden"
       >
         {isVideo ? (
-          posterFailed || !posterSrc ? (
+          showPlaceholder ? (
             <div className="grid size-full place-items-center bg-zinc-800 text-zinc-400">
               <Play className="size-5 fill-current text-white/70" />
             </div>
@@ -104,7 +105,7 @@ function PhotoStripItem({
               <img
                 src={posterSrc}
                 alt=""
-                onError={() => setPosterFailed(true)}
+                onError={() => setFailedSrc(posterSrc)}
                 className="size-full object-cover"
               />
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/20">
