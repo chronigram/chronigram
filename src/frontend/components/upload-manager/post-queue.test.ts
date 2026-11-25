@@ -304,3 +304,94 @@ test("a publish that fails after its uploads were dismissed drops its row", asyn
   await flush();
   expect(queue.getSnapshot()).toHaveLength(0);
 });
+
+function videoFile(name = "clip.mp4", type = "video/mp4"): File {
+  return new File([new Uint8Array([1, 2, 3])], name, { type });
+}
+
+function videoMedia(id: string): MediaView {
+  return {
+    id,
+    path: `ab/${id}.mp4`,
+    mimeType: "video/mp4",
+    sizeBytes: 3,
+    width: 1280,
+    height: 720,
+    kind: "video",
+    durationMs: 3000,
+    codec: "avc1.64001f",
+    rotation: 0,
+    animated: false,
+    variants: null,
+    placeholder: null,
+    createdAt: new Date().toISOString()
+  };
+}
+
+test("stays waiting while a video is optimizing and publishes once optimization and upload finish", async () => {
+  let resolveOptimize!: (result: {
+    file: File;
+    didOptimize: boolean;
+    duration: number;
+  }) => void;
+  let resolveUpload!: (view: MediaView) => void;
+  const createPostCalls: RecordedCall[] = [];
+
+  const manager = createUploadManager({
+    normalizeVideo: ({ onStage }) => {
+      onStage?.("optimizing");
+      return new Promise(resolve => {
+        resolveOptimize = resolve;
+      });
+    },
+    uploadVideo: () =>
+      new Promise(resolve => {
+        resolveUpload = resolve;
+      }),
+    capturePoster: async () => null
+  });
+
+  const queue = createPostQueue({
+    manager,
+    createPost: async (ownerId, caption, mediaIds) => {
+      createPostCalls.push([ownerId, caption, mediaIds]);
+      return postView();
+    },
+    invalidate: async () => {}
+  });
+
+  const post = queue.submitPost(OWNER_ID, "video caption", [
+    videoFile("clip.mp4")
+  ]);
+  await flush();
+
+  expect(manager.getSnapshot()[0]?.status).toBe("optimizing");
+  expect(queue.getSnapshot().find(entry => entry.id === post.id)?.status).toBe(
+    "waiting"
+  );
+  expect(createPostCalls).toHaveLength(0);
+
+  resolveOptimize({
+    file: videoFile("clip.mp4"),
+    didOptimize: true,
+    duration: 3
+  });
+  await flush();
+
+  expect(manager.getSnapshot()[0]?.status).toBe("uploading");
+  expect(queue.getSnapshot().find(entry => entry.id === post.id)?.status).toBe(
+    "waiting"
+  );
+  expect(createPostCalls).toHaveLength(0);
+
+  resolveUpload(videoMedia("v-clip.mp4"));
+  await flush();
+
+  expect(manager.getSnapshot()[0]?.status).toBe("done");
+  expect(createPostCalls).toEqual([
+    [OWNER_ID, "video caption", ["v-clip.mp4"]]
+  ]);
+  expect(queue.getSnapshot().find(entry => entry.id === post.id)?.status).toBe(
+    "published"
+  );
+});

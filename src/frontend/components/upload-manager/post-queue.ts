@@ -129,7 +129,10 @@ export function createPostQueue({
 
       if (
         items.some(
-          item => item.status === "queued" || item.status === "uploading"
+          item =>
+            item.status === "queued" ||
+            item.status === "optimizing" ||
+            item.status === "uploading"
         )
       ) {
         if (post.status === "blocked") {

@@ -13,8 +13,13 @@ import {
   createUploadManager,
   isVideoFile,
   validateImageFile,
-  validateVideoFile
+  validateVideoFile,
+  type UploadStatus
 } from "./manager";
+import type {
+  NormalizeVideoOptions,
+  NormalizeVideoResult
+} from "./video/normalize";
 
 const OWNER_ID = "owner-a";
 
@@ -435,23 +440,41 @@ function videoMedia(id: string): MediaView {
   };
 }
 
+async function passthroughNormalizeVideo({
+  file
+}: NormalizeVideoOptions): Promise<NormalizeVideoResult> {
+  return {
+    file,
+    didOptimize: false,
+    duration: 3
+  };
+}
+
 test("isVideoFile and validateVideoFile accept valid videos and reject invalid ones", () => {
   expect(isVideoFile(videoFile("test.mp4", "video/mp4"))).toBe(true);
   expect(isVideoFile(videoFile("test.mov", "video/quicktime"))).toBe(true);
+  expect(isVideoFile(videoFile("test.webm", "video/webm"))).toBe(true);
+  expect(isVideoFile(videoFile("test.mkv", "video/x-matroska"))).toBe(true);
   expect(isVideoFile(videoFile("test.mp4", "application/octet-stream"))).toBe(
     true
   );
   expect(isVideoFile(videoFile("test.mov", ""))).toBe(true);
+  expect(isVideoFile(videoFile("test.webm", ""))).toBe(true);
+  expect(isVideoFile(videoFile("test.mkv", ""))).toBe(true);
   expect(isVideoFile(imageFile("test.jpg", "image/jpeg"))).toBe(false);
 
   expect(validateVideoFile(videoFile("test.mp4", "video/mp4"))).toBeNull();
   expect(
     validateVideoFile(videoFile("test.mov", "video/quicktime"))
   ).toBeNull();
+  expect(validateVideoFile(videoFile("test.webm", "video/webm"))).toBeNull();
+  expect(
+    validateVideoFile(videoFile("test.mkv", "video/x-matroska"))
+  ).toBeNull();
 
   expect(
     validateVideoFile(
-      new File([new Uint8Array(10)], "bad.mkv", { type: "video/x-matroska" })
+      new File([new Uint8Array(10)], "bad.avi", { type: "video/x-msvideo" })
     )
   ).toBe(VIDEO_FILE_MESSAGE);
 
@@ -465,7 +488,8 @@ test("isVideoFile and validateVideoFile accept valid videos and reject invalid o
 test("enqueue sets kind appropriately for video and image files", () => {
   const manager = createUploadManager({
     upload: neverResolvingUpload(),
-    uploadVideo: () => new Promise(() => {})
+    uploadVideo: () => new Promise(() => {}),
+    normalizeVideo: () => new Promise(() => {})
   });
 
   const [vItem, imgItem] = manager.enqueue(OWNER_ID, [
@@ -488,6 +512,7 @@ test("video upload flow reports progress and becomes attachable on upload succes
   });
 
   const manager = createUploadManager({
+    normalizeVideo: passthroughNormalizeVideo,
     uploadVideo: async (file, ownerId, onProgress) => {
       videoUploaded = true;
       observedProgress = 0.5;
@@ -535,6 +560,7 @@ test("video enqueued with pre-captured poster uses it and skips capturePoster", 
   });
 
   const manager = createUploadManager({
+    normalizeVideo: passthroughNormalizeVideo,
     uploadVideo: async file => videoMedia(`v-${file.name}`),
     capturePoster: async () => {
       captureCalled = true;
@@ -565,68 +591,7 @@ test("video enqueued with null posterFile skips both capturePoster and uploadPos
   let uploadPosterCalled = false;
 
   const manager = createUploadManager({
-    uploadVideo: async file => videoMedia(`v-${file.name}`),
-    capturePoster: async () => {
-      captureCalled = true;
-      return null;
-    },
-    uploadPoster: async mediaId => {
-      uploadPosterCalled = true;
-      return videoMedia(mediaId);
-    }
-  });
-
-  const [item] = manager.enqueue(OWNER_ID, [
-    { file: videoFile("clip.mp4"), posterFile: null }
-  ]);
-  if (!item) throw new Error("expected video item");
-
-  await flush();
-  await flush();
-
-  expect(captureCalled).toBe(false);
-  expect(uploadPosterCalled).toBe(false);
-});
-
-test("video enqueued with pre-captured poster uses it and skips capturePoster", async () => {
-  let captureCalled = false;
-  let uploadedPosterFile: File | null = null;
-
-  const posterBlobFile = new File(["pre-captured"], "poster.webp", {
-    type: "image/webp"
-  });
-
-  const manager = createUploadManager({
-    uploadVideo: async file => videoMedia(`v-${file.name}`),
-    capturePoster: async () => {
-      captureCalled = true;
-      return new File(["unexpected"], "unexpected.webp", {
-        type: "image/webp"
-      });
-    },
-    uploadPoster: async (mediaId, posterFile) => {
-      uploadedPosterFile = posterFile;
-      return videoMedia(mediaId);
-    }
-  });
-
-  const [item] = manager.enqueue(OWNER_ID, [
-    { file: videoFile("clip.mp4"), posterFile: posterBlobFile }
-  ]);
-  if (!item) throw new Error("expected video item");
-
-  await flush();
-  await flush();
-
-  expect(captureCalled).toBe(false);
-  expect(uploadedPosterFile as File | null).toBe(posterBlobFile);
-});
-
-test("video enqueued with null posterFile skips both capturePoster and uploadPoster", async () => {
-  let captureCalled = false;
-  let uploadPosterCalled = false;
-
-  const manager = createUploadManager({
+    normalizeVideo: passthroughNormalizeVideo,
     uploadVideo: async file => videoMedia(`v-${file.name}`),
     capturePoster: async () => {
       captureCalled = true;
@@ -652,6 +617,7 @@ test("video enqueued with null posterFile skips both capturePoster and uploadPos
 
 test("poster capture or upload failure does not break video upload", async () => {
   const managerWithFailedCapture = createUploadManager({
+    normalizeVideo: passthroughNormalizeVideo,
     uploadVideo: async file => videoMedia(`v-${file.name}`),
     capturePoster: async () => {
       throw new Error("capture exploded");
@@ -674,6 +640,7 @@ test("poster capture or upload failure does not break video upload", async () =>
   );
 
   const managerWithFailedPosterUpload = createUploadManager({
+    normalizeVideo: passthroughNormalizeVideo,
     uploadVideo: async file => videoMedia(`v-${file.name}`),
     capturePoster: async () =>
       new File(["poster"], "p.webp", { type: "image/webp" }),
@@ -698,6 +665,7 @@ test("poster capture or upload failure does not break video upload", async () =>
 test("video upload respects session guard", async () => {
   const manager = createUploadManager({
     getCurrentOwnerId: () => "another-user",
+    normalizeVideo: passthroughNormalizeVideo,
     uploadVideo: () => Promise.resolve(videoMedia("v1"))
   });
 
@@ -708,4 +676,441 @@ test("video upload respects session guard", async () => {
   expect(current?.status).toBe("error");
   expect(current?.error).toBe("Not uploaded. Your session changed");
   expect(current?.retryable).toBe(false);
+});
+
+test("direct-upload video skips optimizing and transitions straight to uploading", async () => {
+  const observedStatuses: UploadStatus[] = [];
+  const manager = createUploadManager({
+    normalizeVideo: async ({ file }) => ({
+      file,
+      didOptimize: false,
+      duration: 5
+    }),
+    uploadVideo: async file => videoMedia(`v-${file.name}`),
+    capturePoster: async () => null
+  });
+
+  manager.subscribe(() => {
+    const item = manager.getSnapshot()[0];
+    if (item && observedStatuses.at(-1) !== item.status) {
+      observedStatuses.push(item.status);
+    }
+  });
+
+  manager.enqueue(OWNER_ID, [videoFile("direct.mp4")]);
+  await flush();
+
+  expect(observedStatuses).not.toContain("optimizing");
+  expect(observedStatuses).toEqual(["queued", "uploading", "done"]);
+});
+
+test("two optimizing videos serialize 1-at-a-time while images upload concurrently", async () => {
+  const optGates = new Map<
+    string,
+    ReturnType<typeof deferred<NormalizeVideoResult>>
+  >();
+  const uploadImageGates = new Map<
+    string,
+    ReturnType<typeof deferred<MediaView>>
+  >();
+  const uploadVideoGates = new Map<
+    string,
+    ReturnType<typeof deferred<MediaView>>
+  >();
+  let activeOptimizations = 0;
+  let maxActiveOptimizations = 0;
+  let activeUploads = 0;
+  let maxActiveUploads = 0;
+
+  const manager = createUploadManager({
+    normalizeVideo: ({ file, onStage, onProgress }) => {
+      activeOptimizations += 1;
+      maxActiveOptimizations = Math.max(
+        maxActiveOptimizations,
+        activeOptimizations
+      );
+      onStage?.("optimizing");
+      onProgress?.({
+        progress: 0.4,
+        etaSeconds: 12,
+        realtimeFactor: 1,
+        elapsedMs: 100
+      });
+      const gate = deferred<NormalizeVideoResult>();
+      optGates.set(file.name, gate);
+      return gate.promise.finally(() => {
+        activeOptimizations -= 1;
+      });
+    },
+    upload: file => {
+      activeUploads += 1;
+      maxActiveUploads = Math.max(maxActiveUploads, activeUploads);
+      const gate = deferred<MediaView>();
+      uploadImageGates.set(file.name, gate);
+      return gate.promise.finally(() => {
+        activeUploads -= 1;
+      });
+    },
+    uploadVideo: file => {
+      activeUploads += 1;
+      maxActiveUploads = Math.max(maxActiveUploads, activeUploads);
+      const gate = deferred<MediaView>();
+      uploadVideoGates.set(file.name, gate);
+      return gate.promise.finally(() => {
+        activeUploads -= 1;
+      });
+    },
+    capturePoster: async () => null
+  });
+
+  const [v1, v2, img1, img2] = manager.enqueue(OWNER_ID, [
+    videoFile("v1.mp4"),
+    videoFile("v2.mp4"),
+    imageFile("a.jpg"),
+    imageFile("b.jpg")
+  ]);
+
+  expect(optGates.has("v1.mp4")).toBe(true);
+  expect(optGates.has("v2.mp4")).toBe(false);
+  expect(uploadImageGates.has("a.jpg")).toBe(true);
+  expect(uploadImageGates.has("b.jpg")).toBe(true);
+
+  const snap1 = manager.getSnapshot();
+  expect(snap1.find(it => it.id === v1?.id)).toMatchObject({
+    status: "optimizing",
+    progress: 0.4,
+    etaSeconds: 12,
+    stageLabel: "Optimizing video"
+  });
+  expect(snap1.find(it => it.id === v2?.id)?.status).toBe("queued");
+  expect(snap1.find(it => it.id === img1?.id)?.status).toBe("uploading");
+  expect(snap1.find(it => it.id === img2?.id)?.status).toBe("uploading");
+
+  uploadImageGates.get("a.jpg")?.resolve(media("m-a"));
+  uploadImageGates.get("b.jpg")?.resolve(media("m-b"));
+  await flush();
+
+  optGates.get("v1.mp4")?.resolve({
+    file: videoFile("v1.mp4"),
+    didOptimize: true,
+    duration: 4
+  });
+  await flush();
+
+  expect(uploadVideoGates.has("v1.mp4")).toBe(true);
+  expect(optGates.has("v2.mp4")).toBe(true);
+  expect(manager.getSnapshot().find(it => it.id === v1?.id)?.status).toBe(
+    "uploading"
+  );
+  expect(manager.getSnapshot().find(it => it.id === v2?.id)?.status).toBe(
+    "optimizing"
+  );
+
+  uploadVideoGates.get("v1.mp4")?.resolve(videoMedia("mv1"));
+  optGates.get("v2.mp4")?.resolve({
+    file: videoFile("v2.mp4"),
+    didOptimize: true,
+    duration: 4
+  });
+  await flush();
+  uploadVideoGates.get("v2.mp4")?.resolve(videoMedia("mv2"));
+  await flush();
+
+  expect(maxActiveOptimizations).toBe(1);
+  expect(maxActiveUploads).toBe(2);
+  expect(manager.getSnapshot().every(it => it.status === "done")).toBe(true);
+});
+
+test("removing an optimizing video aborts its signal without emitting error and starts next video", async () => {
+  const gates = new Map<
+    string,
+    ReturnType<typeof deferred<NormalizeVideoResult>>
+  >();
+  const signals = new Map<string, AbortSignal | undefined>();
+  const statusesSeen = new Map<string, UploadStatus[]>();
+
+  const manager = createUploadManager({
+    normalizeVideo: ({ file, onStage, signal }) => {
+      signals.set(file.name, signal);
+      onStage?.("optimizing");
+      const gate = deferred<NormalizeVideoResult>();
+      gates.set(file.name, gate);
+      return gate.promise;
+    },
+    uploadVideo: async file => videoMedia(`v-${file.name}`),
+    capturePoster: async () => null
+  });
+
+  manager.subscribe(() => {
+    for (const item of manager.getSnapshot()) {
+      const list = statusesSeen.get(item.id) ?? [];
+      if (list.at(-1) !== item.status) {
+        list.push(item.status);
+        statusesSeen.set(item.id, list);
+      }
+    }
+  });
+
+  const [v1, v2] = manager.enqueue(OWNER_ID, [
+    videoFile("first.mp4"),
+    videoFile("second.mp4")
+  ]);
+  if (!v1 || !v2) throw new Error("expected two videos");
+
+  expect(manager.getSnapshot().find(it => it.id === v1.id)?.status).toBe(
+    "optimizing"
+  );
+  expect(signals.get("first.mp4")?.aborted).toBe(false);
+
+  manager.remove(v1.id);
+
+  expect(signals.get("first.mp4")?.aborted).toBe(true);
+  expect(statusesSeen.get(v1.id) ?? []).not.toContain("error");
+  expect(gates.has("second.mp4")).toBe(true);
+  expect(manager.getSnapshot().find(it => it.id === v2.id)?.status).toBe(
+    "optimizing"
+  );
+
+  gates.get("first.mp4")?.reject(new DOMException("Aborted", "AbortError"));
+  gates.get("second.mp4")?.resolve({
+    file: videoFile("second.mp4"),
+    didOptimize: true,
+    duration: 2
+  });
+  await flush();
+
+  expect(statusesSeen.get(v1.id) ?? []).not.toContain("error");
+  expect(manager.getSnapshot()).toHaveLength(1);
+  expect(manager.getSnapshot()[0]).toMatchObject({
+    id: v2.id,
+    status: "done"
+  });
+});
+
+test("removing an uploading video aborts its signal without emitting error", async () => {
+  let uploadSignal: AbortSignal | undefined;
+  const uploadGate = deferred<MediaView>();
+  const statusesSeen: UploadStatus[] = [];
+
+  const manager = createUploadManager({
+    normalizeVideo: passthroughNormalizeVideo,
+    uploadVideo: (_file, _ownerId, _onProgress, signal) => {
+      uploadSignal = signal;
+      return uploadGate.promise;
+    },
+    capturePoster: async () => null
+  });
+
+  manager.subscribe(() => {
+    const item = manager.getSnapshot()[0];
+    if (item && statusesSeen.at(-1) !== item.status) {
+      statusesSeen.push(item.status);
+    }
+  });
+
+  const [item] = manager.enqueue(OWNER_ID, [videoFile("uploading.mp4")]);
+  if (!item) throw new Error("expected video item");
+  await flush();
+
+  expect(manager.getSnapshot()[0]?.status).toBe("uploading");
+  expect(uploadSignal?.aborted).toBe(false);
+
+  manager.remove(item.id);
+
+  expect(uploadSignal?.aborted).toBe(true);
+  expect(manager.getSnapshot()).toHaveLength(0);
+
+  uploadGate.reject(new DOMException("Aborted", "AbortError"));
+  await flush();
+
+  expect(statusesSeen).not.toContain("error");
+});
+
+test("post-optimization poster capture runs when posterFile was null and didOptimize is true, and skips when didOptimize is false", async () => {
+  const optimizedFile = videoFile("clip.mp4", "video/mp4", 500);
+  const capturedPoster = new File(["poster"], "clip.webp", {
+    type: "image/webp"
+  });
+  const capturedInputs: File[] = [];
+  const uploadedPosters: Array<{ mediaId: string; poster: File }> = [];
+
+  const managerOpt = createUploadManager({
+    normalizeVideo: async ({ onStage }) => {
+      onStage?.("optimizing");
+      return { file: optimizedFile, didOptimize: true, duration: 3 };
+    },
+    uploadVideo: async file => videoMedia(`v-${file.name}`),
+    capturePoster: async file => {
+      capturedInputs.push(file);
+      return capturedPoster;
+    },
+    uploadPoster: async (mediaId, poster) => {
+      uploadedPosters.push({ mediaId, poster });
+      return videoMedia(mediaId);
+    }
+  });
+
+  const [optItem] = managerOpt.enqueue(OWNER_ID, [
+    { file: videoFile("clip.mkv", "video/x-matroska"), posterFile: null }
+  ]);
+  if (!optItem) throw new Error("expected video item");
+  const initialPreviewUrl = optItem.previewUrl;
+
+  await flush();
+  await flush();
+
+  expect(capturedInputs).toEqual([optimizedFile]);
+  expect(uploadedPosters).toEqual([
+    { mediaId: "v-clip.mp4", poster: capturedPoster }
+  ]);
+  const updatedOptItem = managerOpt.getSnapshot()[0];
+  expect(updatedOptItem?.previewUrl).not.toBe(initialPreviewUrl);
+
+  let directCaptureCalled = false;
+  let directUploadPosterCalled = false;
+  const managerDirect = createUploadManager({
+    normalizeVideo: passthroughNormalizeVideo,
+    uploadVideo: async file => videoMedia(`v-${file.name}`),
+    capturePoster: async () => {
+      directCaptureCalled = true;
+      return capturedPoster;
+    },
+    uploadPoster: async mediaId => {
+      directUploadPosterCalled = true;
+      return videoMedia(mediaId);
+    }
+  });
+
+  managerDirect.enqueue(OWNER_ID, [
+    { file: videoFile("direct.mp4", "video/mp4"), posterFile: null }
+  ]);
+  await flush();
+  await flush();
+
+  expect(directCaptureCalled).toBe(false);
+  expect(directUploadPosterCalled).toBe(false);
+});
+
+test("VideoPolicyError sets retryable false while transient optimization errors stay retryable", async () => {
+  let policyAttempts = 0;
+  const policyManager = createUploadManager({
+    normalizeVideo: async () => {
+      policyAttempts += 1;
+      const err = new Error("Video exceeds 3 minute limit");
+      err.name = "VideoPolicyError";
+      throw err;
+    },
+    uploadVideo: async file => videoMedia(`v-${file.name}`)
+  });
+
+  const [policyItem] = policyManager.enqueue(OWNER_ID, [videoFile("long.mp4")]);
+  if (!policyItem) throw new Error("expected policy item");
+  await flush();
+
+  expect(policyManager.getSnapshot()[0]).toMatchObject({
+    status: "error",
+    retryable: false,
+    error: "Video exceeds 3 minute limit"
+  });
+  policyManager.retry(policyItem.id);
+  await flush();
+  expect(policyAttempts).toBe(1);
+
+  let transientAttempts = 0;
+  const transientManager = createUploadManager({
+    normalizeVideo: async ({ file }) => {
+      transientAttempts += 1;
+      if (transientAttempts === 1) {
+        throw new Error("Decoder hiccup");
+      }
+      return { file, didOptimize: true, duration: 3 };
+    },
+    uploadVideo: async file => videoMedia(`v-${file.name}`),
+    capturePoster: async () => null
+  });
+
+  const [transientItem] = transientManager.enqueue(OWNER_ID, [
+    videoFile("flaky.mp4")
+  ]);
+  if (!transientItem) throw new Error("expected transient item");
+  await flush();
+
+  expect(transientManager.getSnapshot()[0]).toMatchObject({
+    status: "error",
+    retryable: true,
+    error: "Decoder hiccup"
+  });
+
+  transientManager.retry(transientItem.id);
+  await flush();
+  expect(transientAttempts).toBe(2);
+  expect(transientManager.getSnapshot()[0]).toMatchObject({
+    status: "done",
+    mediaId: "v-flaky.mp4"
+  });
+});
+
+test("native capture source lifecycle notifies listeners and aborts on remove", async () => {
+  let nativeCaptureEvents = 0;
+  let capturedEl: HTMLVideoElement | null = null;
+  let abortedError: unknown = null;
+
+  const manager = createUploadManager({
+    normalizeVideo: async ({ file, acquireNativeVideoElement, onStage }) => {
+      onStage?.("optimizing");
+      const acquired = await acquireNativeVideoElement!(file);
+      capturedEl = acquired.video;
+      acquired.release();
+      return { file, didOptimize: true, duration: 2 };
+    },
+    uploadVideo: async file => videoMedia(`v-${file.name}`),
+    capturePoster: async () => null
+  });
+
+  const unsubscribe = manager.subscribeNativeCapture(() => {
+    nativeCaptureEvents += 1;
+  });
+
+  expect(manager.getNativeCaptureSource()).toBeNull();
+  manager.enqueue(OWNER_ID, [videoFile("native.mp4")]);
+
+  const source = manager.getNativeCaptureSource();
+  expect(source).not.toBeNull();
+  expect(nativeCaptureEvents).toBe(1);
+
+  const fakeEl = { tagName: "VIDEO" } as unknown as HTMLVideoElement;
+  source?.onReady(fakeEl);
+  await flush();
+
+  expect(capturedEl as HTMLVideoElement | null).toBe(fakeEl);
+  expect(manager.getNativeCaptureSource()).toBeNull();
+  expect(nativeCaptureEvents).toBe(2);
+  expect(manager.getSnapshot()[0]?.status).toBe("done");
+  unsubscribe();
+
+  const abortManager = createUploadManager({
+    normalizeVideo: async ({ file, acquireNativeVideoElement, onStage }) => {
+      onStage?.("optimizing");
+      try {
+        await acquireNativeVideoElement!(file);
+      } catch (err) {
+        abortedError = err;
+        throw err;
+      }
+      return { file, didOptimize: true, duration: 2 };
+    }
+  });
+
+  const [abortItem] = abortManager.enqueue(OWNER_ID, [
+    videoFile("abort-native.mp4")
+  ]);
+  if (!abortItem) throw new Error("expected abort item");
+  expect(abortManager.getNativeCaptureSource()).not.toBeNull();
+
+  abortManager.remove(abortItem.id);
+  await flush();
+
+  expect(abortManager.getNativeCaptureSource()).toBeNull();
+  expect(abortedError).toBeInstanceOf(DOMException);
+  expect((abortedError as DOMException).name).toBe("AbortError");
 });
