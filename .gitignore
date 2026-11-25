@@ -29,4 +29,6 @@ data/
 
 .DS_Store
 
+# Private documents, planning and tooling
 docs/plans
+.agents/
