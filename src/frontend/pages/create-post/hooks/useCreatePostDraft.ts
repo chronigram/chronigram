@@ -21,8 +21,24 @@ import {
 import { postQueue } from "@/frontend/components/upload-manager/post-queue";
 import { captureVideoPoster } from "@/frontend/components/upload-manager/poster";
 import { ensureServerDecodable } from "@/frontend/components/upload-manager/reencode";
+import type { DeviceCapabilities } from "@/frontend/components/upload-manager/video/capabilities";
+import {
+  decidePath,
+  needsSlowOptimizationWarning,
+  REJECT_MESSAGES,
+  type VideoOverrides
+} from "@/frontend/components/upload-manager/video/policy";
+import type { ProbeDetails } from "@/frontend/components/upload-manager/video/probe";
+import {
+  getCapabilitySnapshot,
+  readDevVideoOverrides
+} from "@/frontend/components/upload-manager/video/tiers";
 import { randomId } from "@/frontend/lib/random";
-import { MAX_PIXELS, type MediaKind } from "@/shared/media";
+import {
+  MAX_PIXELS,
+  VIDEO_UNDECODABLE_MESSAGE,
+  type MediaKind
+} from "@/shared/media";
 import { MAX_MEDIA_PER_POST } from "@/shared/posts";
 
 export type CropState = {
@@ -42,8 +58,62 @@ export type SelectedImage = {
   posterUrl?: string | null;
   posterFile?: File | null;
   duration?: number;
+  probing?: boolean;
+  videoProbe?: ProbeDetails | null;
+  slowOptimizeWarning?: boolean;
   crop: CropState;
 };
+
+export function evaluatePickedVideoPolicy(
+  probe: ProbeDetails,
+  deviceCaps: DeviceCapabilities,
+  overrides: VideoOverrides = {}
+) {
+  const snapshot = getCapabilitySnapshot(deviceCaps, {
+    webcodecsDecodes: probe.video?.canDecodeNative ?? false,
+    nativePlayback: "untested"
+  });
+  const decision = decidePath(probe, snapshot, overrides);
+
+  if (decision.path === "reject") {
+    return {
+      ok: false as const,
+      reason: REJECT_MESSAGES[decision.reason]
+    };
+  }
+
+  return {
+    ok: true as const,
+    slowOptimizeWarning: needsSlowOptimizationWarning(
+      probe,
+      snapshot,
+      decision
+    ),
+    duration:
+      Number.isFinite(probe.duration) && probe.duration > 0
+        ? probe.duration
+        : undefined,
+    mediaSize:
+      probe.video &&
+      probe.video.displayWidth > 0 &&
+      probe.video.displayHeight > 0
+        ? {
+            width: probe.video.displayWidth,
+            height: probe.video.displayHeight
+          }
+        : null
+  };
+}
+
+function isAbortError(err: unknown): boolean {
+  if (typeof DOMException !== "undefined" && err instanceof DOMException) {
+    return err.name === "AbortError";
+  }
+  if (err instanceof Error) {
+    return err.name === "AbortError" || err.name === "ConversionCanceledError";
+  }
+  return false;
+}
 
 export function isVideoItem(image?: SelectedImage | null): boolean {
   return image?.kind === "video";
@@ -191,15 +261,71 @@ export function useCreatePostDraft() {
 
   const imagesRef = useRef(images);
   imagesRef.current = images;
+  const probeControllersRef = useRef(new Map<string, AbortController>());
+  const urlsRef = useRef(
+    new Map<string, { previewUrl: string; posterUrl: string | null }>()
+  );
+
+  const clampedSelectedIndex =
+    images.length === 0 ? 0 : Math.min(selectedIndex, images.length - 1);
+
+  useEffect(() => {
+    if (images.length === 0 && selectedIndex !== 0) {
+      setSelectedIndex(0);
+    } else if (images.length > 0 && selectedIndex >= images.length) {
+      setSelectedIndex(images.length - 1);
+    }
+  }, [images.length, selectedIndex]);
+
+  function revokeItemUrls(id: string) {
+    const urls = urlsRef.current.get(id);
+    if (!urls) return;
+    URL.revokeObjectURL(urls.previewUrl);
+    if (urls.posterUrl && urls.posterUrl !== urls.previewUrl) {
+      URL.revokeObjectURL(urls.posterUrl);
+    }
+    urlsRef.current.delete(id);
+  }
+
+  function abortItemProbe(id: string) {
+    const controller = probeControllersRef.current.get(id);
+    if (!controller) return;
+    controller.abort();
+    probeControllersRef.current.delete(id);
+  }
+
+  function rejectAndRemoveProbedVideo(
+    id: string,
+    fileName: string,
+    reason: string
+  ) {
+    if (!urlsRef.current.has(id)) {
+      return;
+    }
+    revokeItemUrls(id);
+    const removeIndex = imagesRef.current.findIndex(item => item.id === id);
+    setImages(current => current.filter(item => item.id !== id));
+    setRejections(prev => [...prev, { name: fileName, reason }]);
+    if (removeIndex !== -1) {
+      setSelectedIndex(prev =>
+        removeIndex < prev ? Math.max(0, prev - 1) : prev
+      );
+    }
+  }
 
   useEffect(
     () => () => {
-      for (const image of imagesRef.current) {
-        URL.revokeObjectURL(image.previewUrl);
-        if (image.posterUrl && image.posterUrl !== image.previewUrl) {
-          URL.revokeObjectURL(image.posterUrl);
+      for (const controller of probeControllersRef.current.values()) {
+        controller.abort();
+      }
+      probeControllersRef.current.clear();
+      for (const urls of urlsRef.current.values()) {
+        URL.revokeObjectURL(urls.previewUrl);
+        if (urls.posterUrl && urls.posterUrl !== urls.previewUrl) {
+          URL.revokeObjectURL(urls.posterUrl);
         }
       }
+      urlsRef.current.clear();
     },
     []
   );
@@ -223,13 +349,17 @@ export function useCreatePostDraft() {
     if (accepted.length > 0) {
       const newImages: SelectedImage[] = accepted.map(file => {
         const isVideo = isVideoFile(file);
+        const id = randomId();
+        const previewUrl = URL.createObjectURL(file);
+        urlsRef.current.set(id, { previewUrl, posterUrl: null });
         return {
-          id: randomId(),
+          id,
           kind: isVideo ? "video" : "image",
           originalFile: file,
-          previewUrl: URL.createObjectURL(file),
+          previewUrl,
           posterUrl: null,
           duration: undefined,
+          probing: isVideo ? true : undefined,
           crop: {
             mode: "original",
             zoom: 1,
@@ -244,43 +374,131 @@ export function useCreatePostDraft() {
       setImages(current => [...current, ...newImages]);
       setSelectedIndex(nextIndex);
 
+      const hasVideos = newImages.some(img => img.kind === "video");
+      const videoModulesPromise = hasVideos
+        ? Promise.all([
+            import("@/frontend/components/upload-manager/video/probe"),
+            import("@/frontend/components/upload-manager/video/capabilities")
+          ])
+        : null;
+
       newImages.forEach(img => {
         if (img.kind === "video") {
           captureVideoPoster(img.originalFile)
             .then(({ poster, meta }) => {
-              const posterUrl = poster ? URL.createObjectURL(poster) : null;
-              setImages(current => {
-                const exists = current.some(item => item.id === img.id);
-                if (!exists) {
-                  if (posterUrl) {
-                    URL.revokeObjectURL(posterUrl);
+              if (!urlsRef.current.has(img.id)) {
+                return;
+              }
+              let posterUrl: string | null = null;
+              if (poster) {
+                posterUrl = URL.createObjectURL(poster);
+                const prevUrls = urlsRef.current.get(img.id);
+                if (prevUrls) {
+                  URL.revokeObjectURL(prevUrls.previewUrl);
+                  if (
+                    prevUrls.posterUrl &&
+                    prevUrls.posterUrl !== prevUrls.previewUrl
+                  ) {
+                    URL.revokeObjectURL(prevUrls.posterUrl);
                   }
-                  return current;
                 }
-                return current.map(item => {
+                urlsRef.current.set(img.id, {
+                  previewUrl: posterUrl,
+                  posterUrl
+                });
+              }
+              setImages(current =>
+                current.map(item => {
                   if (item.id !== img.id) return item;
                   const next = { ...item };
                   if (poster && posterUrl) {
-                    URL.revokeObjectURL(item.previewUrl);
                     next.posterFile = poster;
                     next.posterUrl = posterUrl;
                     next.previewUrl = posterUrl;
                   }
                   if (meta) {
-                    next.duration = meta.duration;
-                    next.crop = {
-                      ...next.crop,
-                      mediaSize: {
-                        width: meta.width,
-                        height: meta.height
-                      }
-                    };
+                    if (Number.isFinite(meta.duration) && meta.duration > 0) {
+                      next.duration = meta.duration;
+                    }
+                    if (meta.width > 0 && meta.height > 0) {
+                      next.crop = {
+                        ...next.crop,
+                        mediaSize: {
+                          width: meta.width,
+                          height: meta.height
+                        }
+                      };
+                    }
                   }
                   return next;
-                });
-              });
+                })
+              );
             })
             .catch(() => {});
+
+          const controller = new AbortController();
+          probeControllersRef.current.set(img.id, controller);
+
+          void (async () => {
+            try {
+              const [{ probeVideo }, { probeVideoCapabilities }] =
+                await videoModulesPromise!;
+              if (controller.signal.aborted) return;
+
+              const [probe, deviceCaps] = await Promise.all([
+                probeVideo(img.originalFile, controller.signal),
+                probeVideoCapabilities()
+              ]);
+              if (controller.signal.aborted) return;
+
+              const overrides = readDevVideoOverrides();
+              const result = evaluatePickedVideoPolicy(
+                probe,
+                deviceCaps,
+                overrides
+              );
+
+              if (!result.ok) {
+                rejectAndRemoveProbedVideo(
+                  img.id,
+                  img.originalFile.name,
+                  result.reason
+                );
+                return;
+              }
+
+              setImages(current =>
+                current.map(item =>
+                  item.id === img.id
+                    ? {
+                        ...item,
+                        probing: false,
+                        videoProbe: probe,
+                        slowOptimizeWarning: result.slowOptimizeWarning,
+                        duration: item.duration ?? result.duration,
+                        crop: {
+                          ...item.crop,
+                          mediaSize: item.crop.mediaSize ?? result.mediaSize
+                        }
+                      }
+                    : item
+                )
+              );
+            } catch (err) {
+              if (controller.signal.aborted || isAbortError(err)) {
+                return;
+              }
+              rejectAndRemoveProbedVideo(
+                img.id,
+                img.originalFile.name,
+                VIDEO_UNDECODABLE_MESSAGE
+              );
+            } finally {
+              if (probeControllersRef.current.get(img.id) === controller) {
+                probeControllersRef.current.delete(img.id);
+              }
+            }
+          })();
         } else {
           loadImageSize(img.previewUrl)
             .then(dims => {
@@ -304,10 +522,10 @@ export function useCreatePostDraft() {
   }
 
   function setSelectedAspectMode(mode: AspectRatioMode) {
-    if (isSubmitting || isVideoItem(images[selectedIndex])) return;
+    if (isSubmitting || isVideoItem(images[clampedSelectedIndex])) return;
     setImages(current =>
       current.map((img, i) =>
-        i === selectedIndex
+        i === clampedSelectedIndex
           ? {
               ...img,
               crop: {
@@ -324,10 +542,10 @@ export function useCreatePostDraft() {
   }
 
   function setSelectedZoom(zoom: number) {
-    if (isSubmitting || isVideoItem(images[selectedIndex])) return;
+    if (isSubmitting || isVideoItem(images[clampedSelectedIndex])) return;
     setImages(current =>
       current.map((img, i) =>
-        i === selectedIndex
+        i === clampedSelectedIndex
           ? {
               ...img,
               crop: {
@@ -343,10 +561,10 @@ export function useCreatePostDraft() {
   }
 
   function onCropChange(crop: Point) {
-    if (isSubmitting || isVideoItem(images[selectedIndex])) return;
+    if (isSubmitting || isVideoItem(images[clampedSelectedIndex])) return;
     setImages(current =>
       current.map((img, i) =>
-        i === selectedIndex
+        i === clampedSelectedIndex
           ? {
               ...img,
               crop: {
@@ -360,10 +578,10 @@ export function useCreatePostDraft() {
   }
 
   function onCropComplete(areaPixels: Area) {
-    if (isSubmitting || isVideoItem(images[selectedIndex])) return;
+    if (isSubmitting || isVideoItem(images[clampedSelectedIndex])) return;
     setImages(current =>
       current.map((img, i) => {
-        if (i !== selectedIndex) return img;
+        if (i !== clampedSelectedIndex) return img;
         if (!img.crop.interacted) return img;
         return {
           ...img,
@@ -380,7 +598,7 @@ export function useCreatePostDraft() {
     if (isSubmitting) return;
     setImages(current =>
       current.map((img, i) =>
-        i === selectedIndex
+        i === clampedSelectedIndex
           ? {
               ...img,
               crop: {
@@ -394,11 +612,11 @@ export function useCreatePostDraft() {
   }
 
   function markInteracted() {
-    if (isSubmitting || isVideoItem(images[selectedIndex])) return;
+    if (isSubmitting || isVideoItem(images[clampedSelectedIndex])) return;
     setHasInteracted(true);
     setImages(current =>
       current.map((img, i) =>
-        i === selectedIndex && !img.crop.interacted
+        i === clampedSelectedIndex && !img.crop.interacted
           ? {
               ...img,
               crop: {
@@ -413,33 +631,29 @@ export function useCreatePostDraft() {
 
   function removeImage(id: string) {
     if (isSubmitting) return;
-    const target = images.find(image => image.id === id);
-    if (target) {
-      URL.revokeObjectURL(target.previewUrl);
-      if (target.posterUrl && target.posterUrl !== target.previewUrl) {
-        URL.revokeObjectURL(target.posterUrl);
-      }
-    }
+    abortItemProbe(id);
+    revokeItemUrls(id);
     const removeIndex = images.findIndex(image => image.id === id);
     const nextImages = images.filter(image => image.id !== id);
     setImages(nextImages);
 
     if (nextImages.length === 0) {
       setSelectedIndex(0);
-    } else if (removeIndex < selectedIndex) {
-      setSelectedIndex(selectedIndex - 1);
-    } else if (selectedIndex >= nextImages.length) {
+    } else if (removeIndex !== -1 && removeIndex < clampedSelectedIndex) {
+      setSelectedIndex(clampedSelectedIndex - 1);
+    } else if (clampedSelectedIndex >= nextImages.length) {
       setSelectedIndex(nextImages.length - 1);
     }
   }
 
   function clearAll() {
     if (isSubmitting) return;
+    for (const controller of probeControllersRef.current.values()) {
+      controller.abort();
+    }
+    probeControllersRef.current.clear();
     for (const image of images) {
-      URL.revokeObjectURL(image.previewUrl);
-      if (image.posterUrl && image.posterUrl !== image.previewUrl) {
-        URL.revokeObjectURL(image.posterUrl);
-      }
+      revokeItemUrls(image.id);
     }
     setImages([]);
     setSelectedIndex(0);
@@ -451,7 +665,7 @@ export function useCreatePostDraft() {
   }
 
   function openEditor() {
-    if (isSubmitting || isVideoItem(images[selectedIndex])) return;
+    if (isSubmitting || isVideoItem(images[clampedSelectedIndex])) return;
     setEditorOpen(true);
   }
 
@@ -463,7 +677,7 @@ export function useCreatePostDraft() {
     if (isSubmitting) return;
     setImages(current =>
       current.map((img, i) =>
-        i === selectedIndex
+        i === clampedSelectedIndex
           ? {
               ...img,
               crop: {
@@ -484,10 +698,10 @@ export function useCreatePostDraft() {
   }
 
   function resetSelectedCrop() {
-    if (isSubmitting || isVideoItem(images[selectedIndex])) return;
+    if (isSubmitting || isVideoItem(images[clampedSelectedIndex])) return;
     setImages(current =>
       current.map((img, i) =>
-        i === selectedIndex
+        i === clampedSelectedIndex
           ? {
               ...img,
               crop: {
@@ -505,8 +719,13 @@ export function useCreatePostDraft() {
     setSeedVersion(v => v + 1);
   }
 
+  const isProbing = images.some(img => img.probing === true);
+  const hasSlowOptimizeWarning = images.some(
+    img => img.slowOptimizeWarning === true
+  );
+
   async function submit() {
-    if (!session || images.length === 0 || isSubmitting) {
+    if (!session || images.length === 0 || isSubmitting || isProbing) {
       return;
     }
     setIsSubmitting(true);
@@ -518,7 +737,8 @@ export function useCreatePostDraft() {
         if (isVideoItem(image)) {
           filesToUpload.push({
             file: image.originalFile,
-            posterFile: image.posterFile
+            posterFile: image.posterFile,
+            videoProbe: image.videoProbe
           });
           continue;
         }
@@ -551,16 +771,18 @@ export function useCreatePostDraft() {
     setCaption(value);
   }
 
-  const selectedImage = images[selectedIndex] ?? null;
+  const selectedImage = images[clampedSelectedIndex] ?? null;
 
   return {
     images,
-    selectedIndex,
+    selectedIndex: clampedSelectedIndex,
     selectedImage,
     caption,
     setCaption: updateCaption,
     rejections,
     hasInteracted,
+    isProbing,
+    hasSlowOptimizeWarning,
     isSubmitting,
     submitError,
     editorOpen,

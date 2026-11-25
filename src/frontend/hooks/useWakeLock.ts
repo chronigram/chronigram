@@ -1,7 +1,11 @@
 import { useEffect } from "react";
 
-export function useWakeLock() {
+export function useWakeLock(enabled: boolean = true) {
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+
     // Unsupported or insecure context (e.g. LAN HTTP)
     if (typeof navigator === "undefined" || !("wakeLock" in navigator)) {
       return;
@@ -41,5 +45,5 @@ export function useWakeLock() {
         sentinel = null;
       }
     };
-  }, []);
+  }, [enabled]);
 }

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 
 import { cn } from "cn";
 import {
@@ -14,6 +14,7 @@ import {
 
 import { useSession } from "@/frontend/api/auth";
 import { Button } from "@/frontend/components/ui/button";
+import { useWakeLock } from "@/frontend/hooks/useWakeLock";
 
 import { uploadManager, type UploadItem } from "./manager";
 import { postQueue, type PendingPost } from "./post-queue";
@@ -22,9 +23,96 @@ import { useUploads } from "./useUploads";
 
 const STATUS_LABEL: Record<Exclude<UploadItem["status"], "error">, string> = {
   queued: "Waiting",
+  optimizing: "Optimizing video…",
   uploading: "Uploading",
   done: "Uploaded"
 };
+
+export function formatEtaSeconds(etaSeconds?: number | null): string | null {
+  if (
+    typeof etaSeconds !== "number" ||
+    !Number.isFinite(etaSeconds) ||
+    etaSeconds < 0
+  ) {
+    return null;
+  }
+  const totalSeconds = Math.round(etaSeconds);
+  if (totalSeconds < 60) {
+    return `${totalSeconds}s`;
+  }
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return seconds === 0 ? `${minutes}m` : `${minutes}m ${seconds}s`;
+}
+
+export function formatOverlaySummaryLabel(args: {
+  publishing: boolean;
+  optimizingItems: Pick<UploadItem, "progress">[];
+  busy: boolean;
+  doneCount: number;
+  totalCount: number;
+  failedCount: number;
+}): string {
+  const {
+    publishing,
+    optimizingItems,
+    busy,
+    doneCount,
+    totalCount,
+    failedCount
+  } = args;
+  if (publishing) {
+    return "Publishing post…";
+  }
+  if (optimizingItems.length > 0) {
+    const firstProgress = optimizingItems[0]?.progress;
+    if (
+      optimizingItems.length === 1 &&
+      typeof firstProgress === "number" &&
+      firstProgress > 0
+    ) {
+      return `Optimizing ${Math.round(firstProgress * 100)}%`;
+    }
+    return "Optimizing video…";
+  }
+  if (busy) {
+    return `Uploading ${doneCount}/${totalCount}`;
+  }
+  if (failedCount > 0) {
+    return `${failedCount} failed`;
+  }
+  return `Uploaded ${doneCount}`;
+}
+
+export function formatUploadRowStatus(
+  item: Pick<UploadItem, "status" | "error" | "progress" | "etaSeconds">
+): { text: string; progress: number | null } {
+  if (item.status === "error") {
+    return { text: item.error ?? "Upload failed", progress: null };
+  }
+  if (item.status === "optimizing") {
+    if (typeof item.progress === "number" && item.progress > 0) {
+      const pct = Math.round(item.progress * 100);
+      const eta = formatEtaSeconds(item.etaSeconds);
+      const text = eta ? `Optimizing ${pct}% · ~${eta}` : `Optimizing ${pct}%`;
+      return { text, progress: item.progress };
+    }
+    return {
+      text: STATUS_LABEL.optimizing,
+      progress: typeof item.progress === "number" ? item.progress : null
+    };
+  }
+  if (item.status === "uploading") {
+    if (typeof item.progress === "number") {
+      return {
+        text: `Uploading ${Math.round(item.progress * 100)}%`,
+        progress: item.progress
+      };
+    }
+    return { text: STATUS_LABEL.uploading, progress: null };
+  }
+  return { text: STATUS_LABEL[item.status], progress: null };
+}
 
 const POST_STATUS_LABEL: Record<PendingPost["status"], string> = {
   waiting: "Waiting for uploads…",
@@ -47,27 +135,43 @@ export function UploadOverlay() {
     prevUserId.current !== undefined && prevUserId.current !== userId;
   prevUserId.current = userId;
 
+  const isOptimizing = Boolean(
+    session &&
+    !sessionChanged &&
+    uploads.some(item => item.status === "optimizing")
+  );
+  useWakeLock(isOptimizing);
+  const nativeCaptureSource = useSyncExternalStore(
+    uploadManager.subscribeNativeCapture,
+    uploadManager.getNativeCaptureSource
+  );
+
   if (!session || sessionChanged) return null;
   if (uploads.length === 0 && pendingPosts.length === 0) return null;
 
   const publishing = pendingPosts.some(post => post.status === "publishing");
+  const optimizingItems = uploads.filter(item => item.status === "optimizing");
   const busy =
     publishing ||
     uploads.some(
-      item => item.status === "queued" || item.status === "uploading"
+      item =>
+        item.status === "queued" ||
+        item.status === "optimizing" ||
+        item.status === "uploading"
     );
   const done = uploads.filter(item => item.status === "done");
   const failed = uploads.filter(item => item.status === "error");
   const canRetry = uploads.some(
     item => item.status === "error" && item.retryable
   );
-  const label = publishing
-    ? "Publishing post…"
-    : busy
-      ? `Uploading ${done.length}/${uploads.length}`
-      : failed.length > 0
-        ? `${failed.length} failed`
-        : `Uploaded ${done.length}`;
+  const label = formatOverlaySummaryLabel({
+    publishing,
+    optimizingItems,
+    busy,
+    doneCount: done.length,
+    totalCount: uploads.length,
+    failedCount: failed.length
+  });
   const Chevron = expanded ? ChevronDown : ChevronUp;
 
   return (
@@ -132,6 +236,20 @@ export function UploadOverlay() {
             <UploadRow key={item.id} item={item} />
           ))}
         </ul>
+      )}
+      {nativeCaptureSource && (
+        <video
+          key={nativeCaptureSource.url}
+          src={nativeCaptureSource.url}
+          muted
+          playsInline
+          preload="auto"
+          aria-hidden="true"
+          className="pointer-events-none size-px opacity-[0.01]"
+          ref={el => {
+            if (el) nativeCaptureSource.onReady(el);
+          }}
+        />
       )}
     </div>
   );
@@ -203,16 +321,7 @@ function UploadRow({ item }: { item: UploadItem }) {
   const isVideo = item.kind === "video";
   const previewSrc = item.previewUrl;
   const showVideoPlaceholder = !previewSrc || failedSrc === previewSrc;
-  const progress =
-    item.status === "uploading" && typeof item.progress === "number"
-      ? item.progress
-      : null;
-  const statusText =
-    item.status === "error"
-      ? item.error
-      : progress !== null
-        ? `Uploading ${Math.round(progress * 100)}%`
-        : STATUS_LABEL[item.status];
+  const { text: statusText, progress } = formatUploadRowStatus(item);
 
   return (
     <li className="flex items-center gap-2 rounded-xl px-2 py-1.5">

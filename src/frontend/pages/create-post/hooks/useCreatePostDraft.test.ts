@@ -1,6 +1,15 @@
 import { describe, expect, it } from "bun:test";
 
+import type { DeviceCapabilities } from "@/frontend/components/upload-manager/video/capabilities";
+import type { ProbeDetails } from "@/frontend/components/upload-manager/video/probe";
 import {
+  VIDEO_AUDIO_UNSUPPORTED_MESSAGE,
+  VIDEO_NO_VIDEO_TRACK_MESSAGE,
+  VIDEO_TOO_LONG_MESSAGE
+} from "@/shared/media";
+
+import {
+  evaluatePickedVideoPolicy,
   filterSelectedFiles,
   isFullFrame,
   isPristine,
@@ -245,14 +254,16 @@ describe("filterSelectedFiles", () => {
     expect(result.rejected[0]?.name).toBe("doc.pdf");
   });
 
-  it("accepts valid video files (mp4, mov) alongside images", () => {
+  it("accepts valid video files (mp4, mov, webm, mkv) alongside images", () => {
     const files = [
       new File(["vid"], "clip.mp4", { type: "video/mp4" }),
       new File(["mov"], "clip.mov", { type: "video/quicktime" }),
+      new File(["webm"], "clip.webm", { type: "video/webm" }),
+      new File(["mkv"], "clip.mkv", { type: "video/x-matroska" }),
       new File(["img"], "photo.jpg", { type: "image/jpeg" })
     ];
     const result = filterSelectedFiles(files, 0, 10);
-    expect(result.accepted.length).toBe(3);
+    expect(result.accepted.length).toBe(5);
     expect(result.rejected.length).toBe(0);
   });
 
@@ -262,13 +273,227 @@ describe("filterSelectedFiles", () => {
 
     const files = [
       oversize,
-      new File(["mkv"], "clip.mkv", { type: "video/x-matroska" })
+      new File(["avi"], "clip.avi", { type: "video/x-msvideo" })
     ];
     const result = filterSelectedFiles(files, 0, 10);
     expect(result.accepted.length).toBe(0);
     expect(result.rejected.length).toBe(2);
     expect(result.rejected[0]?.name).toBe("huge.mp4");
-    expect(result.rejected[1]?.name).toBe("clip.mkv");
+    expect(result.rejected[1]?.name).toBe("clip.avi");
+  });
+});
+
+describe("evaluatePickedVideoPolicy", () => {
+  function makeDeviceCaps(
+    overrides: Partial<DeviceCapabilities> = {}
+  ): DeviceCapabilities {
+    return {
+      ua: "Mozilla/5.0",
+      isSecureContext: true,
+      crossOriginIsolated: false,
+      hardwareConcurrency: 8,
+      deviceMemory: 8,
+      webAssembly: true,
+      offscreenCanvas: true,
+      requestVideoFrameCallback: true,
+      hasVideoDecoder: true,
+      hasVideoEncoder: true,
+      hasAudioDecoder: true,
+      hasAudioEncoder: true,
+      hasVideoFrame: true,
+      hevcMainSupported: true,
+      hevcMain10Supported: true,
+      hevcCanPlayTypeMain: "probably",
+      hevcCanPlayTypeMain10: "probably",
+      mediaCapsMain: null,
+      mediaCapsMain10: null,
+      canEncodeAudioAac: true,
+      nativeAvcEncode1080: true,
+      nativeAvcEncode720: true,
+      ...overrides
+    };
+  }
+
+  function makeProbe(overrides: Partial<ProbeDetails> = {}): ProbeDetails {
+    return {
+      duration: 12.5,
+      mimeType: "video/mp4",
+      firstTimestamp: 0,
+      fileSize: 5_000_000,
+      fileType: "video/mp4",
+      bitrate: 3_200_000,
+      probeMs: 15,
+      primaryVideoTrackId: 1,
+      video: {
+        codec: "hevc",
+        codedWidth: 1920,
+        codedHeight: 1080,
+        displayWidth: 1920,
+        displayHeight: 1080,
+        fps: 30,
+        canDecodeNative: true
+      },
+      audio: {
+        tracks: [{ id: 2, codec: "aac", channels: 2, sampleRate: 48000 }],
+        chosenTrackId: 2,
+        chosenCodec: "aac"
+      },
+      ...overrides
+    };
+  }
+
+  it("rejects >180s HEVC with VIDEO_TOO_LONG_MESSAGE", () => {
+    const result = evaluatePickedVideoPolicy(
+      makeProbe({ duration: 181 }),
+      makeDeviceCaps()
+    );
+    expect(result).toEqual({
+      ok: false,
+      reason: VIDEO_TOO_LONG_MESSAGE
+    });
+  });
+
+  it("accepts >180s compliant H.264 + AAC MP4 on direct path with slowOptimizeWarning false", () => {
+    const result = evaluatePickedVideoPolicy(
+      makeProbe({
+        duration: 300,
+        mimeType: "video/mp4",
+        video: {
+          codec: "avc",
+          codedWidth: 1920,
+          codedHeight: 1080,
+          displayWidth: 1920,
+          displayHeight: 1080,
+          fps: 30,
+          canDecodeNative: true
+        }
+      }),
+      makeDeviceCaps()
+    );
+    expect(result).toEqual({
+      ok: true,
+      slowOptimizeWarning: false,
+      duration: 300,
+      mediaSize: { width: 1920, height: 1080 }
+    });
+  });
+
+  it("rejects no-video and audio-unsupported", () => {
+    const noVideo = evaluatePickedVideoPolicy(
+      makeProbe({ video: null }),
+      makeDeviceCaps()
+    );
+    expect(noVideo).toEqual({
+      ok: false,
+      reason: VIDEO_NO_VIDEO_TRACK_MESSAGE
+    });
+
+    const audioUnsupported = evaluatePickedVideoPolicy(
+      makeProbe({
+        audio: {
+          tracks: [{ id: 2, codec: "opus", channels: 2, sampleRate: 48000 }],
+          chosenTrackId: 2,
+          chosenCodec: "opus"
+        }
+      }),
+      makeDeviceCaps({ canEncodeAudioAac: false })
+    );
+    expect(audioUnsupported).toEqual({
+      ok: false,
+      reason: VIDEO_AUDIO_UNSUPPORTED_MESSAGE
+    });
+  });
+
+  it("derives slowOptimizeWarning true when browser lacks WebCodecs and false when WebCodecs handles both", () => {
+    const slow = evaluatePickedVideoPolicy(
+      makeProbe({
+        video: {
+          codec: "hevc",
+          codedWidth: 1920,
+          codedHeight: 1080,
+          displayWidth: 1920,
+          displayHeight: 1080,
+          fps: 30,
+          canDecodeNative: false
+        }
+      }),
+      makeDeviceCaps({
+        nativeAvcEncode1080: false,
+        webAssembly: true
+      })
+    );
+    expect(slow.ok).toBe(true);
+    if (slow.ok) {
+      expect(slow.slowOptimizeWarning).toBe(true);
+    }
+
+    const fast = evaluatePickedVideoPolicy(
+      makeProbe({
+        video: {
+          codec: "hevc",
+          codedWidth: 1920,
+          codedHeight: 1080,
+          displayWidth: 1920,
+          displayHeight: 1080,
+          fps: 30,
+          canDecodeNative: true
+        }
+      }),
+      makeDeviceCaps({
+        nativeAvcEncode1080: true,
+        webAssembly: true
+      })
+    );
+    expect(fast.ok).toBe(true);
+    if (fast.ok) {
+      expect(fast.slowOptimizeWarning).toBe(false);
+    }
+  });
+
+  it("backfills duration and mediaSize from probe", () => {
+    const valid = evaluatePickedVideoPolicy(
+      makeProbe({
+        duration: 42.5,
+        video: {
+          codec: "avc",
+          codedWidth: 1280,
+          codedHeight: 720,
+          displayWidth: 1280,
+          displayHeight: 720,
+          fps: 30,
+          canDecodeNative: true
+        }
+      }),
+      makeDeviceCaps()
+    );
+    expect(valid).toEqual({
+      ok: true,
+      slowOptimizeWarning: false,
+      duration: 42.5,
+      mediaSize: { width: 1280, height: 720 }
+    });
+
+    const zeroValues = evaluatePickedVideoPolicy(
+      makeProbe({
+        duration: 0,
+        video: {
+          codec: "avc",
+          codedWidth: 0,
+          codedHeight: 0,
+          displayWidth: 0,
+          displayHeight: 0,
+          fps: 30,
+          canDecodeNative: true
+        }
+      }),
+      makeDeviceCaps()
+    );
+    expect(zeroValues).toEqual({
+      ok: true,
+      slowOptimizeWarning: false,
+      duration: undefined,
+      mediaSize: null
+    });
   });
 });
 

@@ -14,7 +14,10 @@ import { CaptionComposer } from "@/frontend/pages/create-post/components/Caption
 import { CropFrame } from "@/frontend/pages/create-post/components/CropFrame";
 import { PhotoStrip } from "@/frontend/pages/create-post/components/PhotoStrip";
 import { useCreatePostDraft } from "@/frontend/pages/create-post/hooks/useCreatePostDraft";
-import { ACCEPTED_POST_MEDIA_ACCEPT } from "@/shared/media";
+import {
+  ACCEPTED_POST_MEDIA_ACCEPT,
+  VIDEO_WEBCODECS_SLOW_WARNING
+} from "@/shared/media";
 
 export function CreatePostPage() {
   const {
@@ -25,6 +28,8 @@ export function CreatePostPage() {
     setCaption,
     rejections,
     hasInteracted,
+    isProbing,
+    hasSlowOptimizeWarning,
     isSubmitting,
     submitError,
     editorOpen,
@@ -133,6 +138,16 @@ export function CreatePostPage() {
             <CaptionComposer value={caption} onChange={setCaption} />
           </fieldset>
 
+          {hasSlowOptimizeWarning && (
+            <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-sm text-amber-700 dark:text-amber-300">
+              <CircleAlert
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400"
+              />
+              <div className="min-w-0">{VIDEO_WEBCODECS_SLOW_WARNING}</div>
+            </div>
+          )}
+
           {rejections.length > 0 && (
             <ul className="flex flex-col gap-2">
               {rejections.map((rejection, index) => (
@@ -175,7 +190,7 @@ export function CreatePostPage() {
             <Button
               type="button"
               onClick={submit}
-              disabled={images.length === 0 || isSubmitting}
+              disabled={images.length === 0 || isSubmitting || isProbing}
             >
               {isSubmitting ? (
                 <>
