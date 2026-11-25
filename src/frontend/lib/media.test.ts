@@ -58,14 +58,22 @@ async function expectRelabelledWithIdenticalBytes(type: string) {
 }
 
 describe("toVideoBlob", () => {
-  it("returns the identical File object for accepted video types", () => {
+  it("returns the identical File object for accepted client video types", () => {
     const mp4File = new File(["mp4data"], "clip.mp4", { type: "video/mp4" });
     const movFile = new File(["movdata"], "clip.mov", {
       type: "video/quicktime"
     });
+    const webmFile = new File(["webmdata"], "clip.webm", {
+      type: "video/webm"
+    });
+    const mkvFile = new File(["mkvdata"], "clip.mkv", {
+      type: "video/x-matroska"
+    });
 
     expect(toVideoBlob(mp4File)).toBe(mp4File);
     expect(toVideoBlob(movFile)).toBe(movFile);
+    expect(toVideoBlob(webmFile)).toBe(webmFile);
+    expect(toVideoBlob(mkvFile)).toBe(mkvFile);
   });
 
   it("relabels a file with an empty type as video/mp4 with identical size and bytes", async () => {
@@ -74,5 +82,15 @@ describe("toVideoBlob", () => {
 
   it("relabels an application/octet-stream file as video/mp4 with identical size and bytes", async () => {
     await expectRelabelledWithIdenticalBytes("application/octet-stream");
+  });
+
+  it("relabels untyped .webm and .mkv files using their extension", () => {
+    const webm = new File(["w"], "clip.webm", { type: "" });
+    const mkv = new File(["m"], "clip.mkv", {
+      type: "application/octet-stream"
+    });
+
+    expect(toVideoBlob(webm).type).toBe("video/webm");
+    expect(toVideoBlob(mkv).type).toBe("video/x-matroska");
   });
 });

@@ -1,4 +1,4 @@
-import { ACCEPTED_VIDEO_TYPES } from "@/shared/media";
+import { CLIENT_ACCEPTED_VIDEO_TYPES } from "@/shared/media";
 
 export function mediaUrl(key: string): string {
   return `/media/${key}`;
@@ -26,7 +26,14 @@ export function mediaHeight(
  * element gets a decodable URL.
  */
 export function toVideoBlob(file: File): Blob {
-  return (ACCEPTED_VIDEO_TYPES as readonly string[]).includes(file.type)
-    ? file
-    : new Blob([file], { type: "video/mp4" });
+  if ((CLIENT_ACCEPTED_VIDEO_TYPES as readonly string[]).includes(file.type)) {
+    return file;
+  }
+  const lower = file.name.toLowerCase();
+  const fallbackType = lower.endsWith(".webm")
+    ? "video/webm"
+    : lower.endsWith(".mkv")
+      ? "video/x-matroska"
+      : "video/mp4";
+  return new Blob([file], { type: fallbackType });
 }

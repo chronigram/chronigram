@@ -148,6 +148,38 @@ export async function runSmoke(
       );
     }
 
+    // Verify all 4 lazy video WASM/worker runtime assets
+    const vendorVideoAssets = [
+      { path: "/vendor/video/libde265.mjs", contentType: "text/javascript" },
+      { path: "/vendor/video/libde265.wasm", contentType: "application/wasm" },
+      {
+        path: "/vendor/video/h264-mp4-encoder.web.js",
+        contentType: "text/javascript"
+      },
+      { path: "/vendor/video/h264-worker.js", contentType: "text/javascript" }
+    ] as const;
+    for (const asset of vendorVideoAssets) {
+      const assetRes = await fetch(`http://127.0.0.1:${port1}${asset.path}`);
+      if (assetRes.status !== 200) {
+        throw new Error(
+          `GET ${asset.path} failed with status ${assetRes.status}`
+        );
+      }
+      const actualType = assetRes.headers.get("content-type") ?? "";
+      if (!actualType.startsWith(asset.contentType)) {
+        throw new Error(
+          `GET ${asset.path} had content-type "${actualType}", expected "${asset.contentType}"`
+        );
+      }
+      const body = await assetRes.arrayBuffer();
+      if (body.byteLength === 0) {
+        throw new Error(`GET ${asset.path} returned an empty body`);
+      }
+    }
+    console.log(
+      "✓ vendor video assets: all 4 routes return 200 with valid MIME"
+    );
+
     // Verify authenticated video upload on real socket
     const loginRes = await fetch(
       `http://127.0.0.1:${port1}/api/auth/sign-in/email`,

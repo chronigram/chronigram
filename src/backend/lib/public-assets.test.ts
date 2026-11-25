@@ -1,0 +1,42 @@
+import { expect, test } from "bun:test";
+
+import { publicAssetRoutes } from "./public-assets";
+
+const VIDEO_ASSET_EXPECTATIONS = [
+  {
+    route: "/vendor/video/libde265.mjs",
+    contentType: "text/javascript; charset=utf-8"
+  },
+  {
+    route: "/vendor/video/libde265.wasm",
+    contentType: "application/wasm"
+  },
+  {
+    route: "/vendor/video/h264-mp4-encoder.web.js",
+    contentType: "text/javascript; charset=utf-8"
+  },
+  {
+    route: "/vendor/video/h264-worker.js",
+    contentType: "text/javascript; charset=utf-8"
+  }
+] as const;
+
+test("publicAssetRoutes serves all 4 video WASM/worker assets with valid MIME types", async () => {
+  for (const { route, contentType } of VIDEO_ASSET_EXPECTATIONS) {
+    const handler = publicAssetRoutes[route];
+    expect(typeof handler).toBe("function");
+    const response = handler!();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe(contentType);
+    const body = await response.arrayBuffer();
+    expect(body.byteLength).toBeGreaterThan(0);
+  }
+});
+
+test("publicAssetRoutes returns undefined for unknown and prototype keys", () => {
+  expect(publicAssetRoutes["/vendor/video/missing.js"]).toBeUndefined();
+  expect(publicAssetRoutes["constructor"]).toBeUndefined();
+  expect(publicAssetRoutes["__proto__"]).toBeUndefined();
+  expect(publicAssetRoutes["toString"]).toBeUndefined();
+  expect(publicAssetRoutes["hasOwnProperty"]).toBeUndefined();
+});

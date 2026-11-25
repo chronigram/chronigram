@@ -12,6 +12,10 @@
  *   and 404s when the app is run from any directory other than the repository root.
  */
 
+import libde265Mjs from "@yume-chan/libde265/libde265.mjs" with { type: "file" };
+import libde265Wasm from "@yume-chan/libde265/libde265.wasm" with { type: "file" };
+import h264Web from "h264-mp4-encoder/embuild/dist/h264-mp4-encoder.web.js" with { type: "file" };
+
 import androidChrome192 from "../../../public/android-chrome-192x192.png" with { type: "file" };
 import androidChrome512 from "../../../public/android-chrome-512x512.png" with { type: "file" };
 import appleTouchIcon from "../../../public/apple-touch-icon.png" with { type: "file" };
@@ -20,14 +24,38 @@ import favicon32 from "../../../public/favicon-32x32.png" with { type: "file" };
 import faviconIco from "../../../public/favicon.ico" with { type: "file" };
 import letterboxPreview from "../../../public/letterbox-preview.jpg" with { type: "file" };
 import siteWebmanifest from "../../../public/site.webmanifest" with { type: "file" };
+import h264Worker from "../../../public/vendor/video/h264-worker.js" with { type: "file" };
 
-export const publicAssetRoutes: Record<string, () => Response> = {
-  "/favicon.ico": () => new Response(Bun.file(faviconIco)),
-  "/favicon-32x32.png": () => new Response(Bun.file(favicon32)),
-  "/favicon-16x16.png": () => new Response(Bun.file(favicon16)),
-  "/apple-touch-icon.png": () => new Response(Bun.file(appleTouchIcon)),
-  "/android-chrome-192x192.png": () => new Response(Bun.file(androidChrome192)),
-  "/android-chrome-512x512.png": () => new Response(Bun.file(androidChrome512)),
-  "/site.webmanifest": () => new Response(Bun.file(siteWebmanifest)),
-  "/letterbox-preview.jpg": () => new Response(Bun.file(letterboxPreview))
-};
+export const publicAssetRoutes: Record<string, () => Response> = Object.assign(
+  Object.create(null) as Record<string, () => Response>,
+  {
+    "/favicon.ico": () => new Response(Bun.file(faviconIco)),
+    "/favicon-32x32.png": () => new Response(Bun.file(favicon32)),
+    "/favicon-16x16.png": () => new Response(Bun.file(favicon16)),
+    "/apple-touch-icon.png": () => new Response(Bun.file(appleTouchIcon)),
+    "/android-chrome-192x192.png": () =>
+      new Response(Bun.file(androidChrome192)),
+    "/android-chrome-512x512.png": () =>
+      new Response(Bun.file(androidChrome512)),
+    "/site.webmanifest": () => new Response(Bun.file(siteWebmanifest)),
+    "/letterbox-preview.jpg": () => new Response(Bun.file(letterboxPreview)),
+    "/vendor/video/libde265.mjs": () =>
+      new Response(Bun.file(libde265Mjs), {
+        headers: { "content-type": "text/javascript; charset=utf-8" }
+      }),
+    "/vendor/video/libde265.wasm": () =>
+      new Response(Bun.file(libde265Wasm), {
+        headers: { "content-type": "application/wasm" }
+      }),
+    "/vendor/video/h264-mp4-encoder.web.js": () =>
+      new Response(Bun.file(h264Web), {
+        headers: { "content-type": "text/javascript; charset=utf-8" }
+      }),
+    "/vendor/video/h264-worker.js": () =>
+      // Bun's `with { type: "file" }` resolves to a path string at runtime,
+      // while TS `allowJs` types the relative `.js` import as a module namespace.
+      new Response(Bun.file(h264Worker as unknown as string), {
+        headers: { "content-type": "text/javascript; charset=utf-8" }
+      })
+  }
+);
