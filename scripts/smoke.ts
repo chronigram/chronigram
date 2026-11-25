@@ -147,6 +147,10 @@ export async function runSmoke(
         "Bundled frontend script contains unresolved import.meta.env"
       );
     }
+    // Note: single-binary `bun build --compile` (`outfile`) cannot enable
+    // `--splitting`, so lazy-chunk separation for mediabunny/video normalization
+    // is verified by `bun run build` (`build.ts`), while the 4 WASM/worker
+    // runtime binaries remain lazy-served under `/vendor/video/*`.
 
     // Verify all 4 lazy video WASM/worker runtime assets
     const vendorVideoAssets = [
