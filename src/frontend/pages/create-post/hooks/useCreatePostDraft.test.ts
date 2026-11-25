@@ -404,8 +404,8 @@ describe("evaluatePickedVideoPolicy", () => {
     });
   });
 
-  it("derives slowOptimizeWarning true when browser lacks WebCodecs and false when WebCodecs handles both", () => {
-    const slow = evaluatePickedVideoPolicy(
+  it("derives slowOptimizeWarning true when decode falls back via needs-trial or browser lacks WebCodecs and false when WebCodecs handles both", () => {
+    const slowNoWebCodecs = evaluatePickedVideoPolicy(
       makeProbe({
         video: {
           codec: "hevc",
@@ -422,9 +422,31 @@ describe("evaluatePickedVideoPolicy", () => {
         webAssembly: true
       })
     );
-    expect(slow.ok).toBe(true);
-    if (slow.ok) {
-      expect(slow.slowOptimizeWarning).toBe(true);
+    expect(slowNoWebCodecs.ok).toBe(true);
+    if (slowNoWebCodecs.ok) {
+      expect(slowNoWebCodecs.slowOptimizeWarning).toBe(true);
+    }
+
+    const slowDecodeOnly = evaluatePickedVideoPolicy(
+      makeProbe({
+        video: {
+          codec: "hevc",
+          codedWidth: 1920,
+          codedHeight: 1080,
+          displayWidth: 1920,
+          displayHeight: 1080,
+          fps: 30,
+          canDecodeNative: false
+        }
+      }),
+      makeDeviceCaps({
+        nativeAvcEncode1080: true,
+        webAssembly: true
+      })
+    );
+    expect(slowDecodeOnly.ok).toBe(true);
+    if (slowDecodeOnly.ok) {
+      expect(slowDecodeOnly.slowOptimizeWarning).toBe(true);
     }
 
     const fast = evaluatePickedVideoPolicy(

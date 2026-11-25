@@ -812,7 +812,7 @@ describe("policy pure functions", () => {
       ).toBe(true);
     });
 
-    it("returns !webcodecsEncodesAvc when decision is needs-trial", () => {
+    it("returns true when decision is needs-trial regardless of encoder capability", () => {
       const probe = createMockProbe();
       const decision = {
         path: "needs-trial" as const,
@@ -825,7 +825,7 @@ describe("policy pure functions", () => {
           createMockCaps({ webcodecsEncodesAvc: true }),
           decision
         )
-      ).toBe(false);
+      ).toBe(true);
       expect(
         needsSlowOptimizationWarning(
           probe,

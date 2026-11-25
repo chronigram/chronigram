@@ -53,7 +53,7 @@ export const VIDEO_NOT_READABLE_MESSAGE =
 export const VIDEO_NO_VIDEO_TRACK_MESSAGE =
   "File does not contain a video track.";
 export const VIDEO_WEBCODECS_SLOW_WARNING =
-  "Your browser doesn't support WebCodecs. Optimizing this video may take longer.";
+  "Your browser doesn't support WebCodecs for this video. Optimizing it may take longer.";
 export const VIDEO_TOO_LONG_MESSAGE =
   "Videos that need optimization must be 3 minutes or shorter. Trim it and try again.";
 export const VIDEO_UNDECODABLE_MESSAGE =

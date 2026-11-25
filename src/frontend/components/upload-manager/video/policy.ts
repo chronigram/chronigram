@@ -396,7 +396,7 @@ export function decideCannotCopy(
 
 export function needsSlowOptimizationWarning(
   _probe: ProbeResult,
-  caps: CapabilitySnapshot,
+  _caps: CapabilitySnapshot,
   decision: DecisionResult
 ): boolean {
   if (
@@ -409,5 +409,5 @@ export function needsSlowOptimizationWarning(
   if (decision.path === "transcode") {
     return decision.decoderTier === "wasm" || decision.encoderTier === "wasm";
   }
-  return !caps.webcodecsEncodesAvc;
+  return true;
 }
