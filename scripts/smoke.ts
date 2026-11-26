@@ -149,13 +149,14 @@ export async function runSmoke(
     }
     // Note: single-binary `bun build --compile` (`outfile`) cannot enable
     // `--splitting`, so lazy-chunk separation for mediabunny/video normalization
-    // is verified by `bun run build` (`build.ts`), while the 4 WASM/worker
+    // is verified by `bun run build` (`build.ts`), while the 5 WASM/worker
     // runtime binaries remain lazy-served under `/vendor/video/*`.
 
-    // Verify all 4 lazy video WASM/worker runtime assets
+    // Verify all 5 lazy video WASM/worker runtime assets
     const vendorVideoAssets = [
       { path: "/vendor/video/libde265.mjs", contentType: "text/javascript" },
       { path: "/vendor/video/libde265.wasm", contentType: "application/wasm" },
+      { path: "/vendor/video/openh264.wasm", contentType: "application/wasm" },
       {
         path: "/vendor/video/h264-mp4-encoder.web.js",
         contentType: "text/javascript"
@@ -181,7 +182,7 @@ export async function runSmoke(
       }
     }
     console.log(
-      "✓ vendor video assets: all 4 routes return 200 with valid MIME"
+      "✓ vendor video assets: all 5 routes return 200 with valid MIME"
     );
 
     // Verify authenticated video upload on real socket

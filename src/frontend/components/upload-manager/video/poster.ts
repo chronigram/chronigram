@@ -22,6 +22,9 @@ type CapturePosterOptions = {
   playWallCapMs?: number;
   maxPlaySeekAdvance?: number;
   now?: () => number;
+  wasmFallback?:
+    | ((file: File, duration?: number) => Promise<VideoPosterResult>)
+    | false;
 };
 
 const MAX_ATTEMPTS = 6;
@@ -102,6 +105,7 @@ export async function captureVideoPoster(
   const timeoutMs = options.timeoutMs ?? 8000;
   let url: string | null = null;
   let video: HTMLVideoElement | null = null;
+  let result: VideoPosterResult = { poster: null, meta: null };
 
   try {
     url = URL.createObjectURL(toVideoBlob(file));
@@ -296,13 +300,12 @@ export async function captureVideoPoster(
       }, timeoutMs);
     });
 
-    const result = await Promise.race([capturePromise, timeoutPromise]);
+    result = await Promise.race([capturePromise, timeoutPromise]);
     if (timeoutId !== undefined) {
       clearTimeout(timeoutId);
     }
-    return result;
   } catch {
-    return { poster: null, meta: null };
+    result = { poster: null, meta: null };
   } finally {
     if (url) {
       URL.revokeObjectURL(url);
@@ -326,4 +329,35 @@ export async function captureVideoPoster(
       }
     }
   }
+
+  if (result.poster !== null) {
+    return result;
+  }
+
+  const shouldRunWasmFallback =
+    options.wasmFallback !== false &&
+    (typeof options.wasmFallback === "function" ||
+      (typeof document !== "undefined" && !options.createVideoElement));
+
+  if (!shouldRunWasmFallback) {
+    return result;
+  }
+
+  try {
+    const fallback =
+      typeof options.wasmFallback === "function"
+        ? options.wasmFallback
+        : (await import("./wasm-poster")).captureVideoPosterWasm;
+    const wasmResult = await fallback(file, result.meta?.duration);
+    if (wasmResult.poster) {
+      return {
+        poster: wasmResult.poster,
+        meta: result.meta ?? wasmResult.meta
+      };
+    }
+  } catch {
+    // WASM poster fallback is best-effort
+  }
+
+  return result;
 }

@@ -200,6 +200,46 @@ function packImagePlane(
   }
 }
 
+export function i420ToRgba(
+  i420: Uint8Array,
+  width: number,
+  height: number,
+  colorSpace?: { matrix?: string | null; fullRange?: boolean | null }
+): Uint8ClampedArray<ArrayBuffer> {
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  const cw = Math.ceil(width / 2);
+  const ch = Math.ceil(height / 2);
+  const uOff = width * height;
+  const vOff = uOff + cw * ch;
+
+  const bt601 =
+    colorSpace?.matrix === "smpte170m" || colorSpace?.matrix === "bt470bg";
+  const fullRange = colorSpace?.fullRange === true;
+  const rv = bt601 ? 1.402 : 1.5748;
+  const gu = bt601 ? 0.344136 : 0.187324;
+  const gv = bt601 ? 0.714136 : 0.468124;
+  const bu = bt601 ? 1.772 : 1.8556;
+  const yScale = fullRange ? 1 : 255 / 219;
+  const yBias = fullRange ? 0 : 16;
+  const cScale = fullRange ? 1 : 255 / 224;
+
+  for (let y = 0; y < height; y++) {
+    const cRow = (y >> 1) * cw;
+    for (let x = 0; x < width; x++) {
+      const yy = ((i420[y * width + x] ?? 0) - yBias) * yScale;
+      const ci = cRow + (x >> 1);
+      const u = ((i420[uOff + ci] ?? 128) - 128) * cScale;
+      const v = ((i420[vOff + ci] ?? 128) - 128) * cScale;
+      const o = (y * width + x) * 4;
+      rgba[o] = yy + rv * v;
+      rgba[o + 1] = yy - gu * u - gv * v;
+      rgba[o + 2] = yy + bu * u;
+      rgba[o + 3] = 255;
+    }
+  }
+  return rgba;
+}
+
 export function libde265ImageToI420(
   image: Libde265ImageLike,
   halvings = 0

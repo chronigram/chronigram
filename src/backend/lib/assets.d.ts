@@ -37,3 +37,8 @@ declare module "h264-mp4-encoder/embuild/dist/h264-mp4-encoder.web.js" {
   var path: string;
   export = path;
 }
+
+declare module "@enaium/openh264-kmp/openh264_wasm.wasm" {
+  var path: string;
+  export = path;
+}

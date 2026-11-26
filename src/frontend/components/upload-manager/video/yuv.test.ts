@@ -4,10 +4,64 @@ import {
   halveI420,
   halveI420Multiple,
   highBitDepthToI420,
+  i420ToRgba,
   libde265ImageToI420,
   nv12ToI420,
   packPlane
 } from "./yuv";
+
+function solid(y: number, u: number, v: number) {
+  return new Uint8Array([y, y, y, y, u, v]);
+}
+
+function px(rgba: Uint8ClampedArray) {
+  return Array.from(rgba.subarray(0, 4));
+}
+
+describe("i420ToRgba", () => {
+  it("maps limited range BT.709 black, white and gray", () => {
+    expect(px(i420ToRgba(solid(16, 128, 128), 2, 2))).toEqual([0, 0, 0, 255]);
+    expect(px(i420ToRgba(solid(235, 128, 128), 2, 2))).toEqual([
+      255, 255, 255, 255
+    ]);
+    const gray = px(i420ToRgba(solid(126, 128, 128), 2, 2));
+    expect(gray[0]).toBeGreaterThan(120);
+    expect(gray[0]).toBeLessThan(136);
+    expect(gray[0]).toBe(gray[1]!);
+    expect(gray[1]).toBe(gray[2]!);
+  });
+
+  it("maps BT.709 limited red, green and blue", () => {
+    const red = px(i420ToRgba(solid(63, 102, 240), 2, 2));
+    expect(red[0]).toBeGreaterThan(240);
+    expect(red[1]).toBeLessThan(15);
+    expect(red[2]).toBeLessThan(15);
+    const green = px(i420ToRgba(solid(173, 42, 26), 2, 2));
+    expect(green[1]).toBeGreaterThan(240);
+    expect(green[0]).toBeLessThan(15);
+    const blue = px(i420ToRgba(solid(32, 240, 118), 2, 2));
+    expect(blue[2]).toBeGreaterThan(240);
+    expect(blue[0]).toBeLessThan(15);
+  });
+
+  it("uses BT.601 coefficients when the matrix says so", () => {
+    const red601 = px(
+      i420ToRgba(solid(81, 90, 240), 2, 2, { matrix: "smpte170m" })
+    );
+    expect(red601[0]).toBeGreaterThan(245);
+    expect(red601[1]).toBeLessThan(10);
+    expect(red601[2]).toBeLessThan(10);
+  });
+
+  it("treats full range as untouched luma", () => {
+    expect(
+      px(i420ToRgba(solid(0, 128, 128), 2, 2, { fullRange: true }))
+    ).toEqual([0, 0, 0, 255]);
+    expect(
+      px(i420ToRgba(solid(255, 128, 128), 2, 2, { fullRange: true }))
+    ).toEqual([255, 255, 255, 255]);
+  });
+});
 
 describe("yuv pure functions", () => {
   describe("packPlane", () => {

@@ -12,6 +12,7 @@
  *   and 404s when the app is run from any directory other than the repository root.
  */
 
+import openh264Wasm from "@enaium/openh264-kmp/openh264_wasm.wasm" with { type: "file" };
 import libde265Mjs from "@yume-chan/libde265/libde265.mjs" with { type: "file" };
 import libde265Wasm from "@yume-chan/libde265/libde265.wasm" with { type: "file" };
 import h264Web from "h264-mp4-encoder/embuild/dist/h264-mp4-encoder.web.js" with { type: "file" };
@@ -45,6 +46,10 @@ export const publicAssetRoutes: Record<string, () => Response> = Object.assign(
       }),
     "/vendor/video/libde265.wasm": () =>
       new Response(Bun.file(libde265Wasm), {
+        headers: { "content-type": "application/wasm" }
+      }),
+    "/vendor/video/openh264.wasm": () =>
+      new Response(Bun.file(openh264Wasm), {
         headers: { "content-type": "application/wasm" }
       }),
     "/vendor/video/h264-mp4-encoder.web.js": () =>

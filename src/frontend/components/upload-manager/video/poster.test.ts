@@ -948,4 +948,163 @@ describe("captureVideoPoster", () => {
     expect(mockVideo.paused).toBe(true);
     expect(getImageDataCalls).toBe(2);
   });
+
+  it("uses wasmFallback when native capture returns blank", async () => {
+    const file = new File(["videobytes"], "clip.mp4", { type: "video/mp4" });
+    const fallbackPoster = new File(["poster"], "clip.webp", {
+      type: "image/webp"
+    });
+    let fallbackDuration: number | undefined;
+    let fallbackCalled = false;
+
+    const mockVideo = {
+      muted: false,
+      playsInline: false,
+      preload: "",
+      src: "",
+      duration: 12,
+      currentTime: 0,
+      videoWidth: 1080,
+      videoHeight: 1920,
+      onloadedmetadata: null as any,
+      onseeked: null as any,
+      onerror: null as any,
+      removeAttribute: () => {},
+      load: () => {}
+    } as unknown as HTMLVideoElement;
+
+    const mockCanvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        drawImage: () => {},
+        getImageData: () => ({
+          data: new Uint8ClampedArray(1080 * 1920 * 4)
+        })
+      }),
+      toBlob: (_cb: any) => {}
+    } as unknown as HTMLCanvasElement;
+
+    const result = await captureVideoPoster(file, {
+      timeoutMs: 500,
+      createVideoElement: () => {
+        setTimeout(() => {
+          mockVideo.onloadedmetadata?.(new Event("loadedmetadata"));
+          setTimeout(() => {
+            mockVideo.onseeked?.(new Event("seeked"));
+          }, 5);
+        }, 5);
+        return mockVideo;
+      },
+      createCanvasElement: () => mockCanvas,
+      wasmFallback: async (_f, duration) => {
+        fallbackCalled = true;
+        fallbackDuration = duration;
+        return {
+          poster: fallbackPoster,
+          meta: { width: 1080, height: 1920, duration: 12 }
+        };
+      }
+    });
+
+    expect(fallbackCalled).toBe(true);
+    expect(fallbackDuration).toBe(12);
+    expect(result.poster).toBe(fallbackPoster);
+    expect(result.meta).toEqual({ width: 1080, height: 1920, duration: 12 });
+  });
+
+  it("does not invoke wasmFallback when native capture succeeds", async () => {
+    const file = new File(["videobytes"], "clip.mp4", { type: "video/mp4" });
+    let fallbackCalled = false;
+
+    const validImageData = new Uint8ClampedArray(640 * 480 * 4);
+    for (let i = 3; i < validImageData.length; i += 4) {
+      validImageData[i] = 255;
+    }
+
+    const mockVideo = {
+      muted: false,
+      playsInline: false,
+      preload: "",
+      src: "",
+      duration: 6,
+      currentTime: 0,
+      videoWidth: 640,
+      videoHeight: 480,
+      onloadedmetadata: null as any,
+      onseeked: null as any,
+      onerror: null as any,
+      removeAttribute: () => {},
+      load: () => {}
+    } as unknown as HTMLVideoElement;
+
+    const mockCanvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        drawImage: () => {},
+        getImageData: () => ({ data: validImageData })
+      }),
+      toDataURL: () => "data:image/webp;base64,AA==",
+      toBlob: (cb: any, type: string) => {
+        cb(new Blob(["webpdata"], { type: type || "image/webp" }));
+      }
+    } as unknown as HTMLCanvasElement;
+
+    const result = await captureVideoPoster(file, {
+      timeoutMs: 500,
+      createVideoElement: () => {
+        setTimeout(() => {
+          mockVideo.onloadedmetadata?.(new Event("loadedmetadata"));
+          setTimeout(() => {
+            mockVideo.onseeked?.(new Event("seeked"));
+          }, 5);
+        }, 5);
+        return mockVideo;
+      },
+      createCanvasElement: () => mockCanvas,
+      wasmFallback: async () => {
+        fallbackCalled = true;
+        return { poster: null, meta: null };
+      }
+    });
+
+    expect(fallbackCalled).toBe(false);
+    expect(result.poster).not.toBeNull();
+  });
+
+  it("degrades cleanly to null poster when wasmFallback throws", async () => {
+    const file = new File(["videobytes"], "clip.mp4", { type: "video/mp4" });
+    const mockVideo = {
+      muted: false,
+      playsInline: false,
+      preload: "",
+      src: "",
+      duration: 8,
+      currentTime: 0,
+      videoWidth: 640,
+      videoHeight: 480,
+      onloadedmetadata: null as any,
+      onseeked: null as any,
+      onerror: null as any,
+      removeAttribute: () => {},
+      load: () => {}
+    } as unknown as HTMLVideoElement;
+
+    const result = await captureVideoPoster(file, {
+      timeoutMs: 500,
+      createVideoElement: () => {
+        setTimeout(() => {
+          mockVideo.onerror?.(new Event("error"));
+        }, 5);
+        return mockVideo;
+      },
+      wasmFallback: async () => {
+        throw new Error("wasm decode failed");
+      }
+    });
+
+    expect(result.poster).toBeNull();
+    expect(result.meta).toBeNull();
+  });
 });

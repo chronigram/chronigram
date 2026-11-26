@@ -9,6 +9,7 @@
         "@elysia/openapi": "^1.4.15",
         "@elysiajs/eden": "^1.4.9",
         "@elysiajs/static": "^1.4.10",
+        "@enaium/openh264-kmp": "1.0.1-fixed.2.7.0",
         "@hookform/resolvers": "^5.4.0",
         "@logtape/elysia": "^2.2.1",
         "@logtape/logtape": "^2.2.1",
@@ -162,6 +163,8 @@
     "@elysiajs/eden": ["@elysiajs/eden@1.4.9", "", { "peerDependencies": { "elysia": ">=1.4.19" } }, "sha512-3CKVD4ycVjB8nCNssfmhnUuq3SzSHkUES3v5PNCFr9LxIrx39/HVRAZ8z2sLxrFqzUs48dCBZaxoZzJ5UUVHDA=="],
 
     "@elysiajs/static": ["@elysiajs/static@1.4.10", "", { "peerDependencies": { "elysia": ">= 1.4.0" } }, "sha512-BN/3PZVWjqkL/6TM7RH69Pae89CfU0OqfEYPeBp2hB/GR5Euds39Wy+0ug9Vbvu++GG4tRRANf2QjaLnriJveg=="],
+
+    "@enaium/openh264-kmp": ["@enaium/openh264-kmp@1.0.1-fixed.2.7.0", "", {}, "sha512-ozCjLcVFW0NRmPQOW+E/K6rMgmICEPo+YD6X87CtQ6udc3MvQpZwksXuxqz/6gW01eGa4SJg8parxRX3JE5AVQ=="],
 
     "@esbuild-kit/core-utils": ["@esbuild-kit/core-utils@3.3.2", "", { "dependencies": { "esbuild": "~0.18.20", "source-map-support": "^0.5.21" } }, "sha512-sPRAnw9CdSsRmEtnsl2WXWdyquogVpB3yZ3dgwJfe8zrOzTsV7cJvmwrKVa+0ma5BoiGJ+BoqkMvawbayKUsqQ=="],
 

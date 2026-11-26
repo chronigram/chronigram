@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { EncodedPacket, type VideoSample } from "mediabunny";
 
 import {
+  decodeHevcKeyframeToI420,
   loadLibde265,
   MAX_REORDER_PICS,
   PresentationOrderBuffer,
@@ -349,5 +350,62 @@ describe("loadLibde265", () => {
     const p2 = loadLibde265();
     expect(p2).not.toBe(p1);
     await expect(p2).rejects.toThrow();
+  });
+});
+
+describe("decodeHevcKeyframeToI420", () => {
+  it("decodes the HEVC fixture keyframe", async () => {
+    const { Input, BufferSource, MP4, EncodedPacketSink } =
+      await import("mediabunny");
+    const bytes = await Bun.file(
+      "src/backend/modules/media/fixtures/video/hevc.mp4"
+    ).arrayBuffer();
+    const input = new Input({
+      source: new BufferSource(bytes),
+      formats: [MP4]
+    });
+    try {
+      const track = await input.getPrimaryVideoTrack();
+      if (!track) throw new Error("no video track");
+      const config = await track.getDecoderConfig();
+      const packet = await new EncodedPacketSink(track).getFirstKeyPacket();
+      if (!packet) throw new Error("no keyframe");
+
+      const res = await decodeHevcKeyframeToI420({
+        packetData: packet.data,
+        description: config?.description,
+        loadModule: async () => {
+          const modulePath = [
+            "..",
+            "..",
+            "..",
+            "..",
+            "..",
+            "..",
+            "node_modules",
+            "@yume-chan",
+            "libde265",
+            "libde265.mjs"
+          ].join("/");
+          const mod = (await import(/* @vite-ignore */ modulePath)) as {
+            default: (o: unknown) => Promise<never>;
+          };
+          return mod.default({
+            wasmBinary: await Bun.file(
+              "node_modules/@yume-chan/libde265/libde265.wasm"
+            ).arrayBuffer()
+          });
+        }
+      });
+      expect(res.width).toBeGreaterThan(0);
+      expect(res.height).toBeGreaterThan(0);
+      let max = 0;
+      for (let i = 0; i < res.width * res.height; i++) {
+        max = Math.max(max, res.data[i] ?? 0);
+      }
+      expect(max).toBeGreaterThan(0);
+    } finally {
+      input.dispose();
+    }
   });
 });

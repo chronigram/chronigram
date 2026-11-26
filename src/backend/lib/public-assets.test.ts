@@ -12,6 +12,10 @@ const VIDEO_ASSET_EXPECTATIONS = [
     contentType: "application/wasm"
   },
   {
+    route: "/vendor/video/openh264.wasm",
+    contentType: "application/wasm"
+  },
+  {
     route: "/vendor/video/h264-mp4-encoder.web.js",
     contentType: "text/javascript; charset=utf-8"
   },
@@ -21,7 +25,7 @@ const VIDEO_ASSET_EXPECTATIONS = [
   }
 ] as const;
 
-test("publicAssetRoutes serves all 4 video WASM/worker assets with valid MIME types", async () => {
+test("publicAssetRoutes serves all 5 video WASM/worker assets with valid MIME types", async () => {
   for (const { route, contentType } of VIDEO_ASSET_EXPECTATIONS) {
     const handler = publicAssetRoutes[route];
     expect(typeof handler).toBe("function");

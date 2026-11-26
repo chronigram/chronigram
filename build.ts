@@ -55,7 +55,8 @@ for (const marker of [
   "import.meta.env",
   "Mp4OutputFormat",
   "mediabunny",
-  "libde265"
+  "libde265",
+  "openh264"
 ]) {
   if (entryScriptText.includes(marker)) {
     console.error(

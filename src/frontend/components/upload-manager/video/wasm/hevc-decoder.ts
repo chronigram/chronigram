@@ -149,6 +149,121 @@ function mapMatrix(code: number): VideoMatrixCoefficients {
   }
 }
 
+function parseHvcC(desc: AllowSharedBufferSource): {
+  nalLengthSize: number;
+  parameterSets: Uint8Array[];
+} {
+  const bytes =
+    desc instanceof Uint8Array
+      ? desc
+      : desc instanceof ArrayBuffer
+        ? new Uint8Array(desc)
+        : ArrayBuffer.isView(desc)
+          ? new Uint8Array(desc.buffer, desc.byteOffset, desc.byteLength)
+          : null;
+
+  if (!bytes || bytes.length < 23) {
+    return { nalLengthSize: 4, parameterSets: [] };
+  }
+
+  // Low two bits of byte 21 give lengthSizeMinusOne
+  const nalLengthSize = ((bytes[21] ?? 3) & 0x03) + 1;
+  const parameterSets: Uint8Array[] = [];
+  const numOfArrays = bytes[22] ?? 0;
+  let offset = 23;
+
+  for (let a = 0; a < numOfArrays && offset + 3 <= bytes.length; a++) {
+    const numNalus = ((bytes[offset + 1] ?? 0) << 8) | (bytes[offset + 2] ?? 0);
+    offset += 3;
+
+    for (let n = 0; n < numNalus && offset + 2 <= bytes.length; n++) {
+      const nalLen = ((bytes[offset] ?? 0) << 8) | (bytes[offset + 1] ?? 0);
+      offset += 2;
+
+      if (offset + nalLen <= bytes.length) {
+        parameterSets.push(bytes.subarray(offset, offset + nalLen));
+        offset += nalLen;
+      }
+    }
+  }
+
+  return { nalLengthSize, parameterSets };
+}
+
+export interface HevcKeyframeResult {
+  data: Uint8Array;
+  width: number;
+  height: number;
+  colorSpace: VideoColorSpaceInit;
+}
+
+/** Decodes a single HEVC keyframe packet to packed I420 using libde265 WASM. */
+export async function decodeHevcKeyframeToI420(options: {
+  packetData: Uint8Array;
+  description?: AllowSharedBufferSource;
+  loadModule?: () => Promise<MainModule>;
+}): Promise<HevcKeyframeResult> {
+  const mod = await (options.loadModule ?? loadLibde265)();
+  const { nalLengthSize, parameterSets } = options.description
+    ? parseHvcC(options.description)
+    : { nalLengthSize: 4, parameterSets: [] };
+
+  const decoder = new mod.Decoder();
+  try {
+    for (const ps of parameterSets) {
+      decoder.pushNal(ps, 0n);
+    }
+
+    const data = options.packetData;
+    let offset = 0;
+    while (offset + nalLengthSize <= data.length) {
+      let nalLen = 0;
+      for (let b = 0; b < nalLengthSize; b++) {
+        nalLen = (nalLen << 8) | (data[offset + b] ?? 0);
+      }
+      offset += nalLengthSize;
+      if (offset + nalLen > data.length) break;
+      decoder.pushNal(data.subarray(offset, offset + nalLen), 0n);
+      offset += nalLen;
+    }
+    decoder.pushEndOfFrame();
+
+    let result = decoder.decode();
+    let image = decoder.getNextPicture();
+    while (!image && result.more) {
+      result = decoder.decode();
+      image = decoder.getNextPicture();
+    }
+    if (!image) {
+      decoder.flushData();
+      image = decoder.getNextPicture();
+    }
+    if (!image) {
+      throw new Error("libde265 did not produce a picture for keyframe packet");
+    }
+
+    try {
+      const colorSpace: VideoColorSpaceInit = {
+        primaries: mapPrimaries(image.colorPrimaries),
+        transfer: mapTransfer(image.transferCharacteristics),
+        matrix: mapMatrix(image.matrixCoefficients),
+        fullRange: image.isFullRange
+      };
+      const packed = libde265ImageToI420(image, 0);
+      return {
+        data: packed.data,
+        width: packed.width,
+        height: packed.height,
+        colorSpace
+      };
+    } finally {
+      image.delete();
+    }
+  } finally {
+    decoder.delete();
+  }
+}
+
 /** Custom Mediabunny decoder backed by libde265 WASM for HEVC streams. */
 export class WasmHevcDecoder extends CustomVideoDecoder {
   private decoder: Decoder | null = null;
@@ -173,41 +288,11 @@ export class WasmHevcDecoder extends CustomVideoDecoder {
   }
 
   private parseHvcC(desc: AllowSharedBufferSource): void {
-    const bytes =
-      desc instanceof Uint8Array
-        ? desc
-        : desc instanceof ArrayBuffer
-          ? new Uint8Array(desc)
-          : ArrayBuffer.isView(desc)
-            ? new Uint8Array(desc.buffer, desc.byteOffset, desc.byteLength)
-            : null;
-
-    if (!bytes || bytes.length < 23) {
-      return;
-    }
-
-    // Low two bits of byte 21 give lengthSizeMinusOne
-    const lengthSizeMinusOne = (bytes[21] ?? 3) & 0x03;
-    this.nalLengthSize = lengthSizeMinusOne + 1;
-
-    const numOfArrays = bytes[22] ?? 0;
-    let offset = 23;
-    for (let a = 0; a < numOfArrays && offset + 3 <= bytes.length; a++) {
-      const numNalus =
-        ((bytes[offset + 1] ?? 0) << 8) | (bytes[offset + 2] ?? 0);
-      offset += 3;
-
-      for (let n = 0; n < numNalus && offset + 2 <= bytes.length; n++) {
-        const nalLen = ((bytes[offset] ?? 0) << 8) | (bytes[offset + 1] ?? 0);
-        offset += 2;
-
-        if (offset + nalLen <= bytes.length) {
-          const nalData = bytes.subarray(offset, offset + nalLen);
-          if (this.decoder) {
-            this.decoder.pushNal(nalData, 0n);
-          }
-          offset += nalLen;
-        }
+    const { nalLengthSize, parameterSets } = parseHvcC(desc);
+    this.nalLengthSize = nalLengthSize;
+    if (this.decoder) {
+      for (const nalData of parameterSets) {
+        this.decoder.pushNal(nalData, 0n);
       }
     }
   }
