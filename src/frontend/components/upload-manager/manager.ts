@@ -503,25 +503,17 @@ export function createUploadManager({
         controller.signal
       ).then(
         async media => {
-          activeUploadIds.delete(item.id);
-          if (controllers.get(item.id) === controller) {
-            controllers.delete(item.id);
-          }
-          const stillExists = items.some(entry => entry.id === item.id);
-          if (controller.signal.aborted || !stillExists) {
+          if (
+            controller.signal.aborted ||
+            !items.some(entry => entry.id === item.id)
+          ) {
+            activeUploadIds.delete(item.id);
+            if (controllers.get(item.id) === controller) {
+              controllers.delete(item.id);
+            }
             pump();
             return;
           }
-
-          update(item.id, it => ({
-            ...it,
-            status: "done",
-            mediaId: media.id,
-            progress: 1,
-            etaSeconds: null,
-            stageLabel: undefined
-          }));
-          pump();
 
           try {
             const posterFile = await posterPromise;
@@ -544,7 +536,28 @@ export function createUploadManager({
             }
           } catch (err) {
             console.warn("Poster upload failed for video", media.id, err);
+          } finally {
+            activeUploadIds.delete(item.id);
+            if (controllers.get(item.id) === controller) {
+              controllers.delete(item.id);
+            }
           }
+
+          const stillExists = items.some(entry => entry.id === item.id);
+          if (controller.signal.aborted || !stillExists) {
+            pump();
+            return;
+          }
+
+          update(item.id, it => ({
+            ...it,
+            status: "done",
+            mediaId: media.id,
+            progress: 1,
+            etaSeconds: null,
+            stageLabel: undefined
+          }));
+          pump();
         },
         err => {
           activeUploadIds.delete(item.id);

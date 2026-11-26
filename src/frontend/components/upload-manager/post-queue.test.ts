@@ -395,3 +395,106 @@ test("stays waiting while a video is optimizing and publishes once optimization 
     "published"
   );
 });
+
+test("attaches video poster before publishing post and invalidating queries", async () => {
+  const events: string[] = [];
+  let resolvePosterUpload!: (view: MediaView) => void;
+
+  const posterFile = new File(["poster"], "poster.webp", {
+    type: "image/webp"
+  });
+
+  const manager = createUploadManager({
+    normalizeVideo: async ({ file }) => ({
+      file,
+      didOptimize: false,
+      duration: 3
+    }),
+    uploadVideo: async () => {
+      events.push("uploadVideo");
+      return videoMedia("v-1");
+    },
+    uploadPoster: () => {
+      events.push("uploadPoster:start");
+      return new Promise(resolve => {
+        resolvePosterUpload = view => {
+          events.push("uploadPoster:done");
+          resolve(view);
+        };
+      });
+    }
+  });
+
+  const queue = createPostQueue({
+    manager,
+    createPost: async () => {
+      events.push("createPost");
+      return postView();
+    },
+    invalidate: async () => {
+      events.push("invalidate");
+    }
+  });
+
+  const post = queue.submitPost(OWNER_ID, "with poster", [
+    { file: videoFile("clip.mp4"), posterFile }
+  ]);
+  await flush();
+
+  expect(events).toEqual(["uploadVideo", "uploadPoster:start"]);
+  expect(queue.getSnapshot().find(entry => entry.id === post.id)?.status).toBe(
+    "waiting"
+  );
+
+  resolvePosterUpload(videoMedia("v-1"));
+  await flush();
+
+  expect(events).toEqual([
+    "uploadVideo",
+    "uploadPoster:start",
+    "uploadPoster:done",
+    "createPost",
+    "invalidate"
+  ]);
+  expect(queue.getSnapshot().find(entry => entry.id === post.id)?.status).toBe(
+    "published"
+  );
+});
+
+test("still publishes post if poster upload fails", async () => {
+  const createPostCalls: RecordedCall[] = [];
+  const posterFile = new File(["poster"], "poster.webp", {
+    type: "image/webp"
+  });
+
+  const manager = createUploadManager({
+    normalizeVideo: async ({ file }) => ({
+      file,
+      didOptimize: false,
+      duration: 3
+    }),
+    uploadVideo: async () => videoMedia("v-1"),
+    uploadPoster: async () => {
+      throw new Error("poster upload failed");
+    }
+  });
+
+  const queue = createPostQueue({
+    manager,
+    createPost: async (ownerId, caption, mediaIds) => {
+      createPostCalls.push([ownerId, caption, mediaIds]);
+      return postView();
+    },
+    invalidate: async () => {}
+  });
+
+  const post = queue.submitPost(OWNER_ID, "poster fails", [
+    { file: videoFile("clip.mp4"), posterFile }
+  ]);
+  await flush();
+
+  expect(createPostCalls).toEqual([[OWNER_ID, "poster fails", ["v-1"]]]);
+  expect(queue.getSnapshot().find(entry => entry.id === post.id)?.status).toBe(
+    "published"
+  );
+});
