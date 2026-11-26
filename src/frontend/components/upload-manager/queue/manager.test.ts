@@ -19,7 +19,7 @@ import {
 import type {
   NormalizeVideoOptions,
   NormalizeVideoResult
-} from "./video/normalize";
+} from "../video/normalize";
 
 const OWNER_ID = "owner-a";
 

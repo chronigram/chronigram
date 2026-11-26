@@ -16,8 +16,8 @@ import { useSession } from "@/frontend/api/auth";
 import { Button } from "@/frontend/components/ui/button";
 import { useWakeLock } from "@/frontend/hooks/useWakeLock";
 
-import { uploadManager, type UploadItem } from "./manager";
-import { postQueue, type PendingPost } from "./post-queue";
+import { uploadManager, type UploadItem } from "./queue/manager";
+import { postQueue, type PendingPost } from "./queue/post-queue";
 import { usePendingPosts } from "./usePendingPosts";
 import { useUploads } from "./useUploads";
 

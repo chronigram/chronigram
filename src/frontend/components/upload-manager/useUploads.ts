@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-import { uploadManager, type UploadItem } from "./manager";
+import { uploadManager, type UploadItem } from "./queue/manager";
 
 export function useUploads(): UploadItem[] {
   return useSyncExternalStore(

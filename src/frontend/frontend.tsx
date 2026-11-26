@@ -8,7 +8,7 @@ import { queryClient } from "./api/query-client";
 import { CrashScreen } from "./components/error/CrashScreen";
 import { ErrorBoundary } from "./components/error/ErrorBoundary";
 import { TooltipProvider } from "./components/ui/tooltip";
-import { startUploadSessionGuard } from "./components/upload-manager/session-guard";
+import { startUploadSessionGuard } from "./components/upload-manager/queue/session-guard";
 import { startGlobalErrorReporting } from "./lib/global-errors";
 
 import "./index.css";

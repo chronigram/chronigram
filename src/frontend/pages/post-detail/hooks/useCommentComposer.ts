@@ -6,7 +6,7 @@ import { useSession } from "@/frontend/api/auth";
 import { useCreateComment } from "@/frontend/api/comments/mutation/useCreateComment";
 import { useUploadMedia } from "@/frontend/api/media/mutation/useUploadMedia";
 import { useMediaCapabilities } from "@/frontend/api/media/query/useMediaCapabilities";
-import { validateImageFile } from "@/frontend/components/upload-manager/manager";
+import { validateImageFile } from "@/frontend/components/upload-manager/queue/manager";
 import { ensureServerDecodable } from "@/frontend/components/upload-manager/reencode";
 import { apiErrorMessage } from "@/frontend/lib/api-error";
 import { extractPastedImage } from "@/frontend/lib/clipboard";

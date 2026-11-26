@@ -17,13 +17,13 @@ import {
 } from "@/shared/media";
 
 import { MAX_CONCURRENT } from "./constants";
-import { captureVideoPoster, type VideoPosterResult } from "./poster";
 import type {
   AcquiredNativeVideo,
   NormalizeVideoOptions,
   NormalizeVideoResult
-} from "./video/normalize";
-import type { ProbeDetails } from "./video/probe";
+} from "../video/normalize";
+import { captureVideoPoster, type VideoPosterResult } from "../video/poster";
+import type { ProbeDetails } from "../video/probe";
 
 const VIDEO_UPLOAD_PATH = "/api/media/video";
 
@@ -113,7 +113,7 @@ type NormalizeVideoFn = (
 async function defaultNormalizeVideo(
   options: NormalizeVideoOptions
 ): Promise<NormalizeVideoResult> {
-  const { normalizeVideoForUpload } = await import("./video/normalize");
+  const { normalizeVideoForUpload } = await import("../video/normalize");
   return normalizeVideoForUpload(options);
 }
 

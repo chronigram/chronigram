@@ -17,9 +17,8 @@ import {
   validateImageFile,
   validateVideoFile,
   type EnqueueInput
-} from "@/frontend/components/upload-manager/manager";
-import { postQueue } from "@/frontend/components/upload-manager/post-queue";
-import { captureVideoPoster } from "@/frontend/components/upload-manager/poster";
+} from "@/frontend/components/upload-manager/queue/manager";
+import { postQueue } from "@/frontend/components/upload-manager/queue/post-queue";
 import { ensureServerDecodable } from "@/frontend/components/upload-manager/reencode";
 import type { DeviceCapabilities } from "@/frontend/components/upload-manager/video/capabilities";
 import {
@@ -28,6 +27,7 @@ import {
   REJECT_MESSAGES,
   type VideoOverrides
 } from "@/frontend/components/upload-manager/video/policy";
+import { captureVideoPoster } from "@/frontend/components/upload-manager/video/poster";
 import type { ProbeDetails } from "@/frontend/components/upload-manager/video/probe";
 import {
   getCapabilitySnapshot,
