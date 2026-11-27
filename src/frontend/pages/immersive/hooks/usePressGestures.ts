@@ -16,7 +16,7 @@ type UsePressGesturesOptions = {
   hasRows: boolean;
   onNavigate: (dir: 1 | -1) => void;
   onOpenCaption: () => void;
-  onPauseChange: (reason: "hold", paused: boolean) => void;
+  onPauseChange: (reason: "holdClean" | "holdStream", paused: boolean) => void;
 };
 
 export function usePressGestures({
@@ -53,7 +53,7 @@ export function usePressGestures({
       if (e.button !== 0) return;
       const target = e.target as HTMLElement | null;
       if (!target) return;
-      if (target.closest("button, .reader, [role='dialog'], video")) return;
+      if (target.closest("button, .reader, [role='dialog']")) return;
 
       const { hasRows: rowsExist, onPauseChange: setPause } =
         callbacksRef.current;
@@ -68,7 +68,7 @@ export function usePressGestures({
         timer: setTimeout(() => {
           if (pressRef.current !== press) return;
           press.engaged = true;
-          setPause("hold", true);
+          setPause(press.inStream ? "holdStream" : "holdClean", true);
           if (!press.inStream) {
             setIsHoldingClean(true);
           }
@@ -98,7 +98,7 @@ export function usePressGestures({
       } = callbacksRef.current;
 
       if (press.engaged) {
-        setPause("hold", false);
+        setPause(press.inStream ? "holdStream" : "holdClean", false);
         return;
       }
 
@@ -140,8 +140,15 @@ export function usePressGestures({
 
     return () => {
       if (pressRef.current) {
-        clearTimeout(pressRef.current.timer);
+        const activePress = pressRef.current;
+        clearTimeout(activePress.timer);
         pressRef.current = null;
+        if (activePress.engaged) {
+          callbacksRef.current.onPauseChange(
+            activePress.inStream ? "holdStream" : "holdClean",
+            false
+          );
+        }
       }
       el.removeEventListener("pointerdown", handlePointerDown);
       el.removeEventListener("pointerup", handlePointerUp);

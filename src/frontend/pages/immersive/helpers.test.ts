@@ -14,9 +14,12 @@ import {
   classifyGesture,
   determineTransitionKind,
   flattenSlides,
+  type ImmersivePauseReason,
   isRowOutOfMask,
   parseImmersiveParams,
-  resolveSlideIndex
+  resolveSlideIndex,
+  shouldLoopVideoOnEnd,
+  shouldPauseVideo
 } from "./helpers";
 
 const mockMedia: MediaView = {
@@ -503,5 +506,81 @@ describe("resolveSlideIndex", () => {
     const position = { after: { postId: "deleted_post", mediaIndex: 0 } };
     expect(resolveSlideIndex(position, slides, 2)).toBe(2);
     expect(resolveSlideIndex(position, slides, 10)).toBe(3);
+  });
+});
+
+describe("shouldPauseVideo", () => {
+  test("returns false for empty set and comment-only pause reasons", () => {
+    expect(shouldPauseVideo(new Set())).toBe(false);
+    expect(
+      shouldPauseVideo(new Set<ImmersivePauseReason>(["holdStream"]))
+    ).toBe(false);
+    expect(shouldPauseVideo(new Set<ImmersivePauseReason>(["hover"]))).toBe(
+      false
+    );
+    expect(
+      shouldPauseVideo(new Set<ImmersivePauseReason>(["holdStream", "hover"]))
+    ).toBe(false);
+  });
+
+  test("returns true for holdClean, key, reader, and docHidden individually", () => {
+    const videoPauseReasons: ImmersivePauseReason[] = [
+      "holdClean",
+      "key",
+      "reader",
+      "docHidden"
+    ];
+    for (const reason of videoPauseReasons) {
+      expect(shouldPauseVideo(new Set<ImmersivePauseReason>([reason]))).toBe(
+        true
+      );
+    }
+  });
+
+  test("returns true when video pause reasons are combined with comment reasons", () => {
+    expect(
+      shouldPauseVideo(new Set<ImmersivePauseReason>(["holdStream", "key"]))
+    ).toBe(true);
+    expect(
+      shouldPauseVideo(new Set<ImmersivePauseReason>(["hover", "reader"]))
+    ).toBe(true);
+    expect(
+      shouldPauseVideo(
+        new Set<ImmersivePauseReason>(["holdStream", "hover", "docHidden"])
+      )
+    ).toBe(true);
+    expect(
+      shouldPauseVideo(new Set<ImmersivePauseReason>(["hover", "holdClean"]))
+    ).toBe(true);
+  });
+});
+
+describe("shouldLoopVideoOnEnd", () => {
+  test("returns false for empty set and non-comment pause reasons", () => {
+    expect(shouldLoopVideoOnEnd(new Set())).toBe(false);
+    expect(
+      shouldLoopVideoOnEnd(
+        new Set<ImmersivePauseReason>([
+          "holdClean",
+          "key",
+          "reader",
+          "docHidden"
+        ])
+      )
+    ).toBe(false);
+  });
+
+  test("returns true for holdStream, hover, and both together", () => {
+    expect(
+      shouldLoopVideoOnEnd(new Set<ImmersivePauseReason>(["holdStream"]))
+    ).toBe(true);
+    expect(shouldLoopVideoOnEnd(new Set<ImmersivePauseReason>(["hover"]))).toBe(
+      true
+    );
+    expect(
+      shouldLoopVideoOnEnd(
+        new Set<ImmersivePauseReason>(["holdStream", "hover"])
+      )
+    ).toBe(true);
   });
 });

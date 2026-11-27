@@ -4,7 +4,14 @@ import { mediaUrl } from "@/frontend/lib/media";
 import { initials } from "@/frontend/lib/string";
 
 import { DRIFT_PX_S, FIRST_DELAY_MS } from "../constants";
-import { avatarTint, calculateDriftAdvance, isRowOutOfMask } from "../helpers";
+import {
+  avatarTint,
+  calculateDriftAdvance,
+  type ImmersivePauseReason,
+  isRowOutOfMask,
+  shouldLoopVideoOnEnd,
+  shouldPauseVideo
+} from "../helpers";
 
 export type StreamComment = {
   id: string;
@@ -107,7 +114,9 @@ export function useDriftStream({
   onNeedMoreComments
 }: UseDriftStreamOptions) {
   const [hasRows, setHasRows] = useState(false);
-  const pausesRef = useRef<Set<string>>(new Set());
+  const [isVideoPaused, setIsVideoPaused] = useState(false);
+  const [shouldLoopVideo, setShouldLoopVideo] = useState(false);
+  const pausesRef = useRef<Set<ImmersivePauseReason>>(new Set());
 
   const streamStateRef = useRef({
     qi: 0,
@@ -126,13 +135,24 @@ export function useDriftStream({
   const onNeedMoreRef = useRef(onNeedMoreComments);
   onNeedMoreRef.current = onNeedMoreComments;
 
-  const setPause = useCallback((reason: string, on: boolean) => {
-    if (on) {
-      pausesRef.current.add(reason);
-    } else {
-      pausesRef.current.delete(reason);
-    }
+  const syncDerivedPauseState = useCallback(() => {
+    const nextPaused = shouldPauseVideo(pausesRef.current);
+    const nextLoop = shouldLoopVideoOnEnd(pausesRef.current);
+    setIsVideoPaused(prev => (prev === nextPaused ? prev : nextPaused));
+    setShouldLoopVideo(prev => (prev === nextLoop ? prev : nextLoop));
   }, []);
+
+  const setPause = useCallback(
+    (reason: ImmersivePauseReason, on: boolean) => {
+      if (on) {
+        pausesRef.current.add(reason);
+      } else {
+        pausesRef.current.delete(reason);
+      }
+      syncDerivedPauseState();
+    },
+    [syncDerivedPauseState]
+  );
 
   const togglePauseKey = useCallback(() => {
     if (pausesRef.current.has("key")) {
@@ -140,7 +160,8 @@ export function useDriftStream({
     } else {
       pausesRef.current.add("key");
     }
-  }, []);
+    syncDerivedPauseState();
+  }, [syncDerivedPauseState]);
 
   useEffect(() => {
     function handleVisibility() {
@@ -338,6 +359,8 @@ export function useDriftStream({
 
   return {
     hasRows,
+    isVideoPaused,
+    shouldLoopVideo,
     setPause,
     togglePauseKey
   };

@@ -24,7 +24,6 @@ export function ImmersivePage() {
   const maskRef = useRef<HTMLDivElement | null>(null);
 
   const {
-    currentSlideIndex,
     currentSlide,
     currentPost,
     isAtEnd,
@@ -38,13 +37,22 @@ export function ImmersivePage() {
     handleNeedMoreComments
   } = useImmersiveFeed();
 
-  const { hasRows, setPause, togglePauseKey } = useDriftStream({
-    trackRef,
-    maskRef,
-    queue: commentsQueue,
-    currentPostId: currentPost?.id ?? null,
-    onNeedMoreComments: handleNeedMoreComments
-  });
+  const { hasRows, isVideoPaused, shouldLoopVideo, setPause, togglePauseKey } =
+    useDriftStream({
+      trackRef,
+      maskRef,
+      queue: commentsQueue,
+      currentPostId: currentPost?.id ?? null,
+      onNeedMoreComments: handleNeedMoreComments
+    });
+
+  const handleNavigate = useCallback(
+    (dir: 1 | -1) => {
+      setPause("key", false);
+      go(dir);
+    },
+    [go, setPause]
+  );
 
   const [isCaptionOpen, setIsCaptionOpen] = useState(false);
 
@@ -59,14 +67,19 @@ export function ImmersivePage() {
     setPause("reader", false);
   }, [setPause]);
 
+  const currentSlideKey = currentSlide
+    ? `${currentSlide.postId}:${currentSlide.mediaIndex}`
+    : null;
+
   useEffect(() => {
     closeCaption();
-  }, [currentSlideIndex, closeCaption]);
+    setPause("key", false);
+  }, [currentSlideKey, closeCaption, setPause]);
 
   const { isHoldingClean } = usePressGestures({
     containerRef,
     hasRows,
-    onNavigate: go,
+    onNavigate: handleNavigate,
     onOpenCaption: openCaption,
     onPauseChange: setPause
   });
@@ -140,10 +153,10 @@ export function ImmersivePage() {
 
       if (e.key === "ArrowRight") {
         e.preventDefault();
-        go(1);
+        handleNavigate(1);
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
-        go(-1);
+        handleNavigate(-1);
       } else if (e.key === " ") {
         const isInteractive = (e.target as HTMLElement | null)?.closest(
           'button, input, textarea, [role="button"]'
@@ -162,7 +175,7 @@ export function ImmersivePage() {
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [closeCaption, go, handleExit, isCaptionOpen, togglePauseKey]);
+  }, [closeCaption, handleExit, handleNavigate, isCaptionOpen, togglePauseKey]);
 
   if (missingUsername) {
     return (
@@ -188,8 +201,10 @@ export function ImmersivePage() {
         bounceRequest={bounceRequest}
         hasRows={hasRows}
         isHoldingClean={isHoldingClean}
+        isVideoPaused={isVideoPaused}
+        shouldLoopVideo={shouldLoopVideo}
         showChevrons={showChevrons}
-        onNavigate={go}
+        onNavigate={handleNavigate}
       >
         {isAtEnd && <EndSlate error={feedError} />}
 

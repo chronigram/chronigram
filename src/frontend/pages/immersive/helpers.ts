@@ -80,6 +80,31 @@ export function classifyGesture(
   };
 }
 
+export type ImmersivePauseReason =
+  | "holdClean"
+  | "holdStream"
+  | "hover"
+  | "reader"
+  | "docHidden"
+  | "key";
+
+export function shouldPauseVideo(
+  reasons: ReadonlySet<ImmersivePauseReason>
+): boolean {
+  return (
+    reasons.has("holdClean") ||
+    reasons.has("key") ||
+    reasons.has("reader") ||
+    reasons.has("docHidden")
+  );
+}
+
+export function shouldLoopVideoOnEnd(
+  reasons: ReadonlySet<ImmersivePauseReason>
+): boolean {
+  return reasons.has("holdStream") || reasons.has("hover");
+}
+
 export function calculateDriftAdvance(opts: {
   dt: number;
   pace?: number;
