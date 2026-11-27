@@ -36,9 +36,8 @@ export class LocalStorage implements Storage {
   async get(key: string): Promise<StorageObject | null> {
     const file = Bun.file(this.abs(key));
     if (!(await file.exists())) return null;
-    // Metadata avoids hashing bytes; weak marks that tradeoff. Remote drivers
-    // may use native ETags.
-    const etag = `W/"${file.size.toString(16)}-${file.lastModified.toString(16)}"`;
+    // Immutable keys allow a strong ETag (needed for byte-range requests).
+    const etag = `"${file.size.toString(16)}-${file.lastModified.toString(16)}"`;
     return { body: file, etag };
   }
 

@@ -511,6 +511,52 @@ describe("GET /media/:shard/:name range requests for stored video", () => {
     server?.stop(true);
   });
 
+  test("Range: bytes=0-1 Safari probe gives 206, content-length: 2, no transfer-encoding, exact 2 bytes, and strong ETag", async () => {
+    const response = await fetch(`${baseUrl}/media/${videoKey}`, {
+      headers: {
+        cookie: user.cookie,
+        Range: "bytes=0-1"
+      }
+    });
+
+    expect(response.status).toBe(206);
+    expect(response.headers.get("content-range")).toBe(
+      `bytes 0-1/${videoBytes.byteLength}`
+    );
+    expect(response.headers.get("accept-ranges")).toBe("bytes");
+    expect(response.headers.get("content-length")).toBe("2");
+    expect(response.headers.get("transfer-encoding")).toBeNull();
+    const etag = response.headers.get("etag");
+    expect(etag).toBeTruthy();
+    expect(etag).not.toMatch(/^W\//);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    expect(bytes.byteLength).toBe(2);
+    expect(bytes).toEqual(new Uint8Array(videoBytes.subarray(0, 2)));
+  });
+
+  test("Range: bytes=0-1 through app.fetch directly pins Elysia handleFile 206 slicing", async () => {
+    const response = await routeRequest(`/media/${videoKey}`, {
+      headers: {
+        cookie: user.cookie,
+        Range: "bytes=0-1"
+      }
+    });
+
+    expect(response.status).toBe(206);
+    expect(response.headers.get("content-range")).toBe(
+      `bytes 0-1/${videoBytes.byteLength}`
+    );
+    expect(response.headers.get("accept-ranges")).toBe("bytes");
+    expect(response.headers.get("content-length")).toBe("2");
+    expect(response.headers.get("content-type")).toBe("video/mp4");
+    const etag = response.headers.get("etag");
+    expect(etag).toBeTruthy();
+    expect(etag).not.toMatch(/^W\//);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    expect(bytes.byteLength).toBe(2);
+    expect(bytes).toEqual(new Uint8Array(videoBytes.subarray(0, 2)));
+  });
+
   test("Range: bytes=0-99 gives 206, content-range: bytes 0-99/<size>, accept-ranges: bytes, content-type: video/mp4, and 100 body bytes", async () => {
     const response = await fetch(`${baseUrl}/media/${videoKey}`, {
       headers: {

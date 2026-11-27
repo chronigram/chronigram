@@ -109,7 +109,7 @@ export const mediaModule = new Elysia({ prefix: "/media" })
 // mediaServeModule: top-level (not under /api), raw bytes, not JSON.
 export const mediaServeModule = new Elysia().use(authMacro).get(
   "/media/:shard/:name",
-  async ({ params, request }) => {
+  async ({ params, request, set }) => {
     const key = `${params.shard}/${params.name}`;
     const media = findMediaViewByStorageKey(key);
     if (!media) throw notFound("Media not found");
@@ -128,6 +128,12 @@ export const mediaServeModule = new Elysia().use(authMacro).get(
 
     if (etagMatches(request.headers.get("if-none-match"), object.etag)) {
       return new Response(null, { status: 304, headers });
+    }
+
+    // Return Blob directly to keep 206 Range slicing (elysiajs/elysia#1868).
+    if (object.body instanceof Blob) {
+      Object.assign(set.headers, headers);
+      return object.body;
     }
 
     return new Response(object.body, { headers });
