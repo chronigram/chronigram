@@ -33,9 +33,9 @@ export function MediaCarousel({
     "absolute top-1/2 hidden -translate-y-1/2 rounded-full bg-black/20 text-white opacity-0 transition hover:bg-black/35 focus-visible:opacity-100 group-hover:opacity-100 md:flex";
 
   return (
-    <div className="relative w-full">
+    <div className="relative w-full md:h-full">
       <div
-        className="group relative w-full max-h-[75vh] md:h-full md:max-h-none"
+        className="group relative w-full max-h-[75vh] overflow-hidden md:h-full md:max-h-none"
         style={{ aspectRatio: frameRatio }}
       >
         <div
@@ -46,13 +46,13 @@ export function MediaCarousel({
               Math.round(track.scrollLeft / Math.max(1, track.clientWidth))
             );
           }}
-          className="flex h-full w-full snap-x snap-mandatory overflow-x-auto scrollbar-none [&::-webkit-scrollbar]:hidden"
+          className="absolute inset-0 flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden scrollbar-none [&::-webkit-scrollbar]:hidden"
         >
           {media.map((item, index) => (
             <div
               key={item.id}
               className={cn(
-                "relative flex w-full shrink-0 snap-center snap-always items-center justify-center overflow-hidden",
+                "relative flex h-full w-full shrink-0 snap-center snap-always items-center justify-center overflow-hidden",
                 treatment.frameClassName
               )}
             >

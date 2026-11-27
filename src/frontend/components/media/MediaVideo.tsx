@@ -89,10 +89,7 @@ export function MediaVideo({
 
   return (
     <div
-      className={cn(
-        "relative flex size-full items-center justify-center overflow-hidden bg-black",
-        className
-      )}
+      className={cn("relative size-full overflow-hidden bg-black", className)}
     >
       <video
         ref={el => {
@@ -114,7 +111,7 @@ export function MediaVideo({
         width={media.width ?? undefined}
         height={media.height ?? undefined}
         className={cn(
-          "size-full transition-opacity duration-200",
+          "absolute inset-0 size-full transition-opacity duration-200",
           hasMetadata ? "opacity-100" : "opacity-0",
           fit === "contain" ? "object-contain" : "object-cover",
           videoClassName
