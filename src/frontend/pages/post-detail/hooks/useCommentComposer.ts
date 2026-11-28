@@ -6,8 +6,12 @@ import { useSession } from "@/frontend/api/auth";
 import { useCreateComment } from "@/frontend/api/comments/mutation/useCreateComment";
 import { useUploadMedia } from "@/frontend/api/media/mutation/useUploadMedia";
 import { useMediaCapabilities } from "@/frontend/api/media/query/useMediaCapabilities";
-import { validateImageFile } from "@/frontend/components/upload-manager/queue/manager";
-import { ensureServerDecodable } from "@/frontend/components/upload-manager/reencode";
+import {
+  convertHeicFile,
+  isHeicFile
+} from "@/frontend/components/upload-manager/image/heic";
+import { ensureServerDecodable } from "@/frontend/components/upload-manager/image/reencode";
+import { validatePickedImageFile } from "@/frontend/components/upload-manager/queue/manager";
 import { apiErrorMessage } from "@/frontend/lib/api-error";
 import { extractPastedImage } from "@/frontend/lib/clipboard";
 
@@ -15,7 +19,7 @@ import type { ReplyTarget } from "../components/CommentComposer";
 
 interface CommentAttachment {
   file: File;
-  previewUrl: string;
+  previewUrl: string | null;
   mediaId: string | null;
 }
 
@@ -47,6 +51,8 @@ export function useCommentComposer({
   const [isPreparing, setIsPreparing] = useState(false);
 
   const isProcessingRef = useRef(false);
+  const requestIdRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
   const previewUrlRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -65,6 +71,8 @@ export function useCommentComposer({
 
   useEffect(() => {
     return () => {
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
       if (previewUrlRef.current) {
         URL.revokeObjectURL(previewUrlRef.current);
       }
@@ -78,6 +86,9 @@ export function useCommentComposer({
   }, [replyTarget]);
 
   function clearAttachment() {
+    requestIdRef.current += 1;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
     isProcessingRef.current = false;
     setIsPreparing(false);
     if (previewUrlRef.current) {
@@ -96,7 +107,7 @@ export function useCommentComposer({
       return;
     }
 
-    const validationError = validateImageFile(file);
+    const validationError = validatePickedImageFile(file);
     if (validationError) {
       setUploadError(validationError);
       if (fileInputRef.current) {
@@ -113,20 +124,51 @@ export function useCommentComposer({
 
     if (previewUrlRef.current) {
       URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
     }
 
-    const previewUrl = URL.createObjectURL(file);
-    previewUrlRef.current = previewUrl;
-    setAttachment({ file, previewUrl, mediaId: null });
+    const requestId = ++requestIdRef.current;
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    const isHeic = isHeicFile(file);
+    if (isHeic) {
+      setAttachment({ file, previewUrl: null, mediaId: null });
+    } else {
+      const previewUrl = URL.createObjectURL(file);
+      previewUrlRef.current = previewUrl;
+      setAttachment({ file, previewUrl, mediaId: null });
+    }
     setUploadError(null);
 
     isProcessingRef.current = true;
     setIsPreparing(true);
 
     try {
-      const prepared = await ensureServerDecodable(file, decodable);
+      let workingFile = file;
+      if (isHeic) {
+        const converted = await convertHeicFile(file, {
+          signal: controller.signal
+        });
+        workingFile = converted.file;
 
-      if (previewUrlRef.current !== previewUrl) {
+        if (requestIdRef.current !== requestId || controller.signal.aborted) {
+          return;
+        }
+
+        const convertedPreviewUrl = URL.createObjectURL(workingFile);
+        previewUrlRef.current = convertedPreviewUrl;
+        setAttachment({
+          file: workingFile,
+          previewUrl: convertedPreviewUrl,
+          mediaId: null
+        });
+      }
+
+      const prepared = await ensureServerDecodable(workingFile, decodable);
+
+      if (requestIdRef.current !== requestId || controller.signal.aborted) {
         return;
       }
 
@@ -136,26 +178,33 @@ export function useCommentComposer({
         { file: prepared, expectedUploaderId: userId },
         {
           onSuccess: media => {
+            if (requestIdRef.current !== requestId) return;
             setAttachment(prev =>
               prev ? { ...prev, mediaId: media.id } : null
             );
           },
           onError: err => {
-            setUploadError(apiErrorMessage(err, "Upload failed"));
+            if (requestIdRef.current !== requestId) return;
             clearAttachment();
+            setUploadError(apiErrorMessage(err, "Upload failed"));
           }
         }
       );
     } catch (err) {
-      if (previewUrlRef.current !== previewUrl) {
+      if (requestIdRef.current !== requestId || controller.signal.aborted) {
         return;
       }
       const message =
-        err instanceof Error ? err.message : "Failed to process image";
-      setUploadError(message);
+        err instanceof Error && err.message
+          ? err.message
+          : "Failed to process image";
       clearAttachment();
+      setUploadError(message);
     } finally {
-      if (previewUrlRef.current === previewUrl) {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
+      if (requestIdRef.current === requestId) {
         isProcessingRef.current = false;
         setIsPreparing(false);
       }

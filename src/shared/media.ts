@@ -12,6 +12,26 @@ export const ACCEPTED_IMAGE_TYPES = [
 ] as const;
 export type AcceptedImageType = (typeof ACCEPTED_IMAGE_TYPES)[number];
 
+export const HEIC_IMAGE_TYPES = [
+  "image/heic",
+  "image/heif",
+  "image/heic-sequence",
+  "image/heif-sequence"
+] as const;
+export type HeicImageType = (typeof HEIC_IMAGE_TYPES)[number];
+
+export const HEIC_IMAGE_EXTENSIONS = [".heic", ".heif"] as const;
+
+export const CLIENT_ACCEPTED_IMAGE_TYPES = [
+  ...ACCEPTED_IMAGE_TYPES,
+  ...HEIC_IMAGE_TYPES
+] as const;
+export type ClientAcceptedImageType =
+  (typeof CLIENT_ACCEPTED_IMAGE_TYPES)[number];
+
+export const HEIC_CONVERSION_FAILED_MESSAGE =
+  "Could not read this HEIC image. Try converting it to JPEG or PNG and uploading again.";
+
 export const ACCEPTED_VIDEO_TYPES = ["video/mp4", "video/quicktime"] as const;
 export type AcceptedVideoType = (typeof ACCEPTED_VIDEO_TYPES)[number];
 
@@ -83,8 +103,13 @@ export const MAX_PIXELS = 6144 * 6144;
 export const MAX_IMAGE_MEGAPIXELS = Math.round(MAX_PIXELS / 1_000_000);
 
 export const ACCEPTED_IMAGE_TYPES_ACCEPT = ACCEPTED_IMAGE_TYPES.join(",");
+export const CLIENT_IMAGE_TYPES_ACCEPT = [
+  ...CLIENT_ACCEPTED_IMAGE_TYPES,
+  ...HEIC_IMAGE_EXTENSIONS
+].join(",");
 export const ACCEPTED_POST_MEDIA_ACCEPT = [
-  ...ACCEPTED_IMAGE_TYPES,
+  ...CLIENT_ACCEPTED_IMAGE_TYPES,
+  ...HEIC_IMAGE_EXTENSIONS,
   ...CLIENT_ACCEPTED_VIDEO_TYPES,
   ...CLIENT_VIDEO_EXTENSIONS
 ].join(",");

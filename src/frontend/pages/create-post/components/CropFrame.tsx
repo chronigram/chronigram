@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
 
-import { Play, RotateCcw } from "lucide-react";
+import { Loader2, Play, RotateCcw } from "lucide-react";
 import Cropper, { type Area, type Point } from "react-easy-crop";
 
 import "react-easy-crop/react-easy-crop.css";
@@ -116,6 +116,22 @@ export function CropFrame({
           poster={showPlaceholder ? undefined : posterSrc}
         />
       </>
+    );
+  }
+
+  if (!image.previewUrl || image.probing) {
+    return (
+      <div
+        role="status"
+        aria-label="Preparing photo"
+        className="relative flex aspect-square w-full select-none flex-col items-center justify-center gap-2 overflow-hidden rounded-2xl bg-black text-white/80"
+      >
+        <Loader2 className="size-7 animate-spin" aria-hidden="true" />
+        <span className="text-xs font-medium">Preparing photo...</span>
+        <span className="pointer-events-none absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-black/60 px-3 py-1 text-xs text-white shadow-xs backdrop-blur-md">
+          {index + 1} of {total} {total === 1 ? "Photo" : "Photos"}
+        </span>
+      </div>
     );
   }
 

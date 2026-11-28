@@ -17,7 +17,9 @@ const result = await Bun.build({
   sourcemap: "linked",
   define: {
     "process.env.NODE_ENV": JSON.stringify("production"),
-    "import.meta.env.DEV": "false"
+    "import.meta.env.DEV": "false",
+    __dirname: "undefined",
+    __filename: "undefined"
   }
 });
 
@@ -56,7 +58,8 @@ for (const marker of [
   "Mp4OutputFormat",
   "mediabunny",
   "libde265",
-  "openh264"
+  "openh264",
+  "heif_js_context"
 ]) {
   if (entryScriptText.includes(marker)) {
     console.error(

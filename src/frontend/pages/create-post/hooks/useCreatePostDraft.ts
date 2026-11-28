@@ -13,13 +13,17 @@ import {
 } from "@/frontend/components/crop/crop-image";
 import type { CropCommit } from "@/frontend/components/crop/CropOverlay";
 import {
+  convertHeicFile,
+  isHeicFile
+} from "@/frontend/components/upload-manager/image/heic";
+import { ensureServerDecodable } from "@/frontend/components/upload-manager/image/reencode";
+import {
   isVideoFile,
-  validateImageFile,
+  validatePickedImageFile,
   validateVideoFile,
   type EnqueueInput
 } from "@/frontend/components/upload-manager/queue/manager";
 import { postQueue } from "@/frontend/components/upload-manager/queue/post-queue";
-import { ensureServerDecodable } from "@/frontend/components/upload-manager/reencode";
 import type { DeviceCapabilities } from "@/frontend/components/upload-manager/video/capabilities";
 import {
   decidePath,
@@ -35,6 +39,7 @@ import {
 } from "@/frontend/components/upload-manager/video/tiers";
 import { randomId } from "@/frontend/lib/random";
 import {
+  HEIC_CONVERSION_FAILED_MESSAGE,
   MAX_PIXELS,
   VIDEO_UNDECODABLE_MESSAGE,
   type MediaKind
@@ -171,7 +176,9 @@ export function filterSelectedFiles(
       break;
     }
     const isVideo = isVideoFile(file);
-    const reason = isVideo ? validateVideoFile(file) : validateImageFile(file);
+    const reason = isVideo
+      ? validateVideoFile(file)
+      : validatePickedImageFile(file);
     if (reason) {
       rejected.push({ name: file.name, reason });
       continue;
@@ -280,7 +287,9 @@ export function useCreatePostDraft() {
   function revokeItemUrls(id: string) {
     const urls = urlsRef.current.get(id);
     if (!urls) return;
-    URL.revokeObjectURL(urls.previewUrl);
+    if (urls.previewUrl) {
+      URL.revokeObjectURL(urls.previewUrl);
+    }
     if (urls.posterUrl && urls.posterUrl !== urls.previewUrl) {
       URL.revokeObjectURL(urls.posterUrl);
     }
@@ -294,7 +303,7 @@ export function useCreatePostDraft() {
     probeControllersRef.current.delete(id);
   }
 
-  function rejectAndRemoveProbedVideo(
+  function rejectAndRemoveProbedItem(
     id: string,
     fileName: string,
     reason: string
@@ -320,7 +329,9 @@ export function useCreatePostDraft() {
       }
       probeControllersRef.current.clear();
       for (const urls of urlsRef.current.values()) {
-        URL.revokeObjectURL(urls.previewUrl);
+        if (urls.previewUrl) {
+          URL.revokeObjectURL(urls.previewUrl);
+        }
         if (urls.posterUrl && urls.posterUrl !== urls.previewUrl) {
           URL.revokeObjectURL(urls.posterUrl);
         }
@@ -349,8 +360,9 @@ export function useCreatePostDraft() {
     if (accepted.length > 0) {
       const newImages: SelectedImage[] = accepted.map(file => {
         const isVideo = isVideoFile(file);
+        const isHeic = !isVideo && isHeicFile(file);
         const id = randomId();
-        const previewUrl = URL.createObjectURL(file);
+        const previewUrl = isHeic ? "" : URL.createObjectURL(file);
         urlsRef.current.set(id, { previewUrl, posterUrl: null });
         return {
           id,
@@ -359,7 +371,7 @@ export function useCreatePostDraft() {
           previewUrl,
           posterUrl: null,
           duration: undefined,
-          probing: isVideo ? true : undefined,
+          probing: isVideo || isHeic ? true : undefined,
           crop: {
             mode: "original",
             zoom: 1,
@@ -459,7 +471,7 @@ export function useCreatePostDraft() {
               );
 
               if (!result.ok) {
-                rejectAndRemoveProbedVideo(
+                rejectAndRemoveProbedItem(
                   img.id,
                   img.originalFile.name,
                   result.reason
@@ -488,11 +500,62 @@ export function useCreatePostDraft() {
               if (controller.signal.aborted || isAbortError(err)) {
                 return;
               }
-              rejectAndRemoveProbedVideo(
+              rejectAndRemoveProbedItem(
                 img.id,
                 img.originalFile.name,
                 VIDEO_UNDECODABLE_MESSAGE
               );
+            } finally {
+              if (probeControllersRef.current.get(img.id) === controller) {
+                probeControllersRef.current.delete(img.id);
+              }
+            }
+          })();
+        } else if (img.probing) {
+          const controller = new AbortController();
+          probeControllersRef.current.set(img.id, controller);
+
+          void (async () => {
+            try {
+              const {
+                file: converted,
+                width,
+                height
+              } = await convertHeicFile(img.originalFile, {
+                signal: controller.signal
+              });
+              if (controller.signal.aborted || !urlsRef.current.has(img.id)) {
+                return;
+              }
+
+              const previewUrl = URL.createObjectURL(converted);
+              urlsRef.current.set(img.id, { previewUrl, posterUrl: null });
+
+              setImages(current =>
+                current.map(item =>
+                  item.id === img.id
+                    ? {
+                        ...item,
+                        originalFile: converted,
+                        previewUrl,
+                        probing: false,
+                        crop: {
+                          ...item.crop,
+                          mediaSize: { width, height }
+                        }
+                      }
+                    : item
+                )
+              );
+            } catch (err) {
+              if (controller.signal.aborted || isAbortError(err)) {
+                return;
+              }
+              const reason =
+                err instanceof Error && err.message
+                  ? err.message
+                  : HEIC_CONVERSION_FAILED_MESSAGE;
+              rejectAndRemoveProbedItem(img.id, img.originalFile.name, reason);
             } finally {
               if (probeControllersRef.current.get(img.id) === controller) {
                 probeControllersRef.current.delete(img.id);
@@ -521,8 +584,13 @@ export function useCreatePostDraft() {
     setSelectedIndex(Math.max(0, Math.min(index, images.length - 1)));
   }
 
+  function isSelectedCropDisabled(): boolean {
+    const selected = images[clampedSelectedIndex];
+    return isSubmitting || isVideoItem(selected) || Boolean(selected?.probing);
+  }
+
   function setSelectedAspectMode(mode: AspectRatioMode) {
-    if (isSubmitting || isVideoItem(images[clampedSelectedIndex])) return;
+    if (isSelectedCropDisabled()) return;
     setImages(current =>
       current.map((img, i) =>
         i === clampedSelectedIndex
@@ -542,7 +610,7 @@ export function useCreatePostDraft() {
   }
 
   function setSelectedZoom(zoom: number) {
-    if (isSubmitting || isVideoItem(images[clampedSelectedIndex])) return;
+    if (isSelectedCropDisabled()) return;
     setImages(current =>
       current.map((img, i) =>
         i === clampedSelectedIndex
@@ -561,7 +629,7 @@ export function useCreatePostDraft() {
   }
 
   function onCropChange(crop: Point) {
-    if (isSubmitting || isVideoItem(images[clampedSelectedIndex])) return;
+    if (isSelectedCropDisabled()) return;
     setImages(current =>
       current.map((img, i) =>
         i === clampedSelectedIndex
@@ -578,7 +646,7 @@ export function useCreatePostDraft() {
   }
 
   function onCropComplete(areaPixels: Area) {
-    if (isSubmitting || isVideoItem(images[clampedSelectedIndex])) return;
+    if (isSelectedCropDisabled()) return;
     setImages(current =>
       current.map((img, i) => {
         if (i !== clampedSelectedIndex) return img;
@@ -612,7 +680,7 @@ export function useCreatePostDraft() {
   }
 
   function markInteracted() {
-    if (isSubmitting || isVideoItem(images[clampedSelectedIndex])) return;
+    if (isSelectedCropDisabled()) return;
     setHasInteracted(true);
     setImages(current =>
       current.map((img, i) =>
@@ -665,7 +733,7 @@ export function useCreatePostDraft() {
   }
 
   function openEditor() {
-    if (isSubmitting || isVideoItem(images[clampedSelectedIndex])) return;
+    if (isSelectedCropDisabled()) return;
     setEditorOpen(true);
   }
 
@@ -698,7 +766,7 @@ export function useCreatePostDraft() {
   }
 
   function resetSelectedCrop() {
-    if (isSubmitting || isVideoItem(images[clampedSelectedIndex])) return;
+    if (isSelectedCropDisabled()) return;
     setImages(current =>
       current.map((img, i) =>
         i === clampedSelectedIndex

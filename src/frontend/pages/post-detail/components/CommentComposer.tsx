@@ -5,7 +5,7 @@ import { ImagePlus, Loader2, X } from "lucide-react";
 import type { CommentView } from "@/backend/modules/comments/model";
 import { Button } from "@/frontend/components/ui/button";
 import { MAX_COMMENT_LENGTH } from "@/shared/comments";
-import { ACCEPTED_IMAGE_TYPES_ACCEPT } from "@/shared/media";
+import { CLIENT_IMAGE_TYPES_ACCEPT } from "@/shared/media";
 
 import { useCommentComposer } from "../hooks/useCommentComposer";
 
@@ -63,7 +63,7 @@ export function CommentComposer({
       <input
         ref={fileInputRef}
         type="file"
-        accept={ACCEPTED_IMAGE_TYPES_ACCEPT}
+        accept={CLIENT_IMAGE_TYPES_ACCEPT}
         className="hidden"
         onChange={event => {
           const file = event.target.files?.[0];
@@ -97,11 +97,13 @@ export function CommentComposer({
           <div className="px-3 pt-2.5 pb-1">
             <div className="relative inline-block">
               <div className="relative size-14 overflow-hidden rounded-lg border bg-muted shadow-xs">
-                <img
-                  src={attachment.previewUrl}
-                  alt="Attachment preview"
-                  className="size-full object-cover"
-                />
+                {attachment.previewUrl && (
+                  <img
+                    src={attachment.previewUrl}
+                    alt="Attachment preview"
+                    className="size-full object-cover"
+                  />
+                )}
                 {(isUploading || isPreparing) && (
                   <div className="absolute inset-0 flex items-center justify-center bg-black/40 text-white backdrop-blur-[1px]">
                     <Loader2 className="size-4 animate-spin" />

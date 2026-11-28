@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { cn } from "cn";
-import { Camera } from "lucide-react";
+import { Camera, Loader2 } from "lucide-react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 
@@ -24,11 +24,19 @@ import {
 } from "@/frontend/components/ui/field";
 import { Input } from "@/frontend/components/ui/input";
 import { Textarea } from "@/frontend/components/ui/textarea";
+import {
+  convertHeicFile,
+  isHeicFile
+} from "@/frontend/components/upload-manager/image/heic";
+import { validatePickedImageFile } from "@/frontend/components/upload-manager/queue/manager";
 import { apiErrorMessage } from "@/frontend/lib/api-error";
 import { useServerErrors } from "@/frontend/lib/form/useServerErrors";
 import { mediaUrl } from "@/frontend/lib/media";
 import { initials } from "@/frontend/lib/string";
-import { ACCEPTED_IMAGE_TYPES_ACCEPT } from "@/shared/media";
+import {
+  CLIENT_IMAGE_TYPES_ACCEPT,
+  HEIC_CONVERSION_FAILED_MESSAGE
+} from "@/shared/media";
 import {
   avatarMediaIdSchema,
   bioSchema,
@@ -83,7 +91,18 @@ export function ProfileForm({
     user.avatar?.variants?.thumb ?? null
   );
   const [pendingAvatar, setPendingAvatar] = useState<File | null>(null);
+  const [isPreparingAvatar, setIsPreparingAvatar] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+
+  const avatarAbortRef = useRef<AbortController | null>(null);
+  const avatarRequestIdRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      avatarAbortRef.current?.abort();
+      avatarAbortRef.current = null;
+    };
+  }, []);
 
   const handleServerError = useServerErrors(setError);
 
@@ -91,9 +110,11 @@ export function ProfileForm({
   const username = watch("username");
   const bio = watch("bio");
   const bioLength = (bio ?? "").length;
-  const busy = submitting || isSubmitting;
+  const saving = submitting || isSubmitting;
+  const busy = saving || isPreparingAvatar;
 
   async function submit(values: ProfileFormOutput) {
+    if (isPreparingAvatar) return;
     try {
       await onSubmit({
         ...values,
@@ -116,7 +137,10 @@ export function ProfileForm({
               <>
                 <label
                   htmlFor={field.name}
-                  className="group relative inline-flex cursor-pointer rounded-full"
+                  className={cn(
+                    "group relative inline-flex cursor-pointer rounded-full",
+                    isPreparingAvatar && "pointer-events-none cursor-wait"
+                  )}
                 >
                   <Avatar size="lg" className="size-24">
                     {avatarPreviewKey && (
@@ -127,26 +151,93 @@ export function ProfileForm({
                     </AvatarFallback>
                   </Avatar>
 
-                  <span className="pointer-coarse:hidden absolute inset-0 flex flex-col items-center justify-center gap-0.5 rounded-full bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100">
-                    <Camera className="size-5" aria-hidden="true" />
-                    <span className="text-[11px] font-semibold">Change</span>
-                  </span>
+                  {isPreparingAvatar ? (
+                    <span
+                      role="status"
+                      aria-label="Preparing photo"
+                      className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50 text-white"
+                    >
+                      <Loader2
+                        className="size-6 animate-spin"
+                        aria-hidden="true"
+                      />
+                    </span>
+                  ) : (
+                    <>
+                      <span className="pointer-coarse:hidden absolute inset-0 flex flex-col items-center justify-center gap-0.5 rounded-full bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100">
+                        <Camera className="size-5" aria-hidden="true" />
+                        <span className="text-[11px] font-semibold">
+                          Change
+                        </span>
+                      </span>
 
-                  <span className="pointer-coarse:flex absolute right-0 bottom-0 hidden size-7 items-center justify-center rounded-full border border-border bg-background text-muted-foreground">
-                    <Camera className="size-3.5" aria-hidden="true" />
-                  </span>
+                      <span className="pointer-coarse:flex absolute right-0 bottom-0 hidden size-7 items-center justify-center rounded-full border border-border bg-background text-muted-foreground">
+                        <Camera className="size-3.5" aria-hidden="true" />
+                      </span>
+                    </>
+                  )}
                 </label>
                 <Input
                   id={field.name}
                   type="file"
-                  accept={ACCEPTED_IMAGE_TYPES_ACCEPT}
+                  accept={CLIENT_IMAGE_TYPES_ACCEPT}
+                  disabled={isPreparingAvatar}
                   className="hidden"
                   onChange={e => {
                     setUploadError(null);
                     const file = e.target.files?.[0];
                     if (!file) return;
                     e.target.value = "";
-                    setPendingAvatar(file);
+
+                    const reason = validatePickedImageFile(file);
+                    if (reason) {
+                      setUploadError(reason);
+                      return;
+                    }
+
+                    avatarAbortRef.current?.abort();
+                    const requestId = ++avatarRequestIdRef.current;
+
+                    if (!isHeicFile(file)) {
+                      setPendingAvatar(file);
+                      return;
+                    }
+
+                    const controller = new AbortController();
+                    avatarAbortRef.current = controller;
+                    setIsPreparingAvatar(true);
+
+                    void convertHeicFile(file, { signal: controller.signal })
+                      .then(({ file: converted }) => {
+                        if (
+                          avatarRequestIdRef.current !== requestId ||
+                          controller.signal.aborted
+                        ) {
+                          return;
+                        }
+                        setPendingAvatar(converted);
+                      })
+                      .catch(err => {
+                        if (
+                          avatarRequestIdRef.current !== requestId ||
+                          controller.signal.aborted
+                        ) {
+                          return;
+                        }
+                        const message =
+                          err instanceof Error && err.message
+                            ? err.message
+                            : HEIC_CONVERSION_FAILED_MESSAGE;
+                        setUploadError(message);
+                      })
+                      .finally(() => {
+                        if (avatarAbortRef.current === controller) {
+                          avatarAbortRef.current = null;
+                        }
+                        if (avatarRequestIdRef.current === requestId) {
+                          setIsPreparingAvatar(false);
+                        }
+                      });
                   }}
                 />
                 {pendingAvatar && (
@@ -186,6 +277,9 @@ export function ProfileForm({
               @{username || user.username}
             </p>
           </div>
+          {uploadError && (
+            <FieldError className="max-w-sm">{uploadError}</FieldError>
+          )}
         </section>
 
         <Card className="w-full">
@@ -291,9 +385,7 @@ export function ProfileForm({
                 )}
               />
 
-              {(uploadError || errors.root) && (
-                <FieldError>{uploadError ?? errors.root?.message}</FieldError>
-              )}
+              {errors.root && <FieldError>{errors.root.message}</FieldError>}
 
               <Field orientation="horizontal" className="justify-between">
                 <Button
@@ -305,7 +397,7 @@ export function ProfileForm({
                   Cancel
                 </Button>
                 <Button type="submit" disabled={busy}>
-                  {busy ? "Saving…" : "Save"}
+                  {saving ? "Saving…" : "Save"}
                 </Button>
               </Field>
             </FieldGroup>

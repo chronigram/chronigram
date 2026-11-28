@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { cn } from "cn";
-import { ImagePlus, Play, X } from "lucide-react";
+import { ImagePlus, Loader2, Play, X } from "lucide-react";
 
 import {
   isVideoItem,
@@ -113,6 +113,10 @@ function PhotoStripItem({
               </div>
             </>
           )
+        ) : !image.previewUrl || image.probing ? (
+          <div className="grid size-full place-items-center bg-zinc-800 text-zinc-300">
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          </div>
         ) : (
           <img
             src={image.previewUrl}

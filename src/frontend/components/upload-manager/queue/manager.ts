@@ -17,6 +17,7 @@ import {
 } from "@/shared/media";
 
 import { MAX_CONCURRENT } from "./constants";
+import { isHeicFile } from "../image/heic";
 import type {
   AcquiredNativeVideo,
   NormalizeVideoOptions,
@@ -66,9 +67,27 @@ export interface UploadItem {
   videoProbe?: ProbeDetails | null;
 }
 
+export { isHeicFile };
+
 export function validateImageFile(file: File): string | null {
   if (!(ACCEPTED_IMAGE_TYPES as readonly string[]).includes(file.type)) {
     return "Unsupported image format. Use a JPEG, PNG, GIF, WebP, or AVIF.";
+  }
+  if (file.size > MAX_IMAGE_SIZE_BYTES) {
+    const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+    return `Too large (${sizeMb} MB). Must be ${
+      MAX_IMAGE_SIZE_BYTES / (1024 * 1024)
+    } MB or smaller`;
+  }
+  return null;
+}
+
+export function validatePickedImageFile(file: File): string | null {
+  if (
+    !(ACCEPTED_IMAGE_TYPES as readonly string[]).includes(file.type) &&
+    !isHeicFile(file)
+  ) {
+    return "Unsupported image format. Use a JPEG, PNG, GIF, WebP, AVIF, or HEIC.";
   }
   if (file.size > MAX_IMAGE_SIZE_BYTES) {
     const sizeMb = (file.size / (1024 * 1024)).toFixed(1);

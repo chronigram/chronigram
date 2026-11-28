@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { publicAssetRoutes } from "./public-assets";
 
-const VIDEO_ASSET_EXPECTATIONS = [
+const VENDOR_ASSET_EXPECTATIONS = [
   {
     route: "/vendor/video/libde265.mjs",
     contentType: "text/javascript; charset=utf-8"
@@ -22,11 +22,15 @@ const VIDEO_ASSET_EXPECTATIONS = [
   {
     route: "/vendor/video/h264-worker.js",
     contentType: "text/javascript; charset=utf-8"
+  },
+  {
+    route: "/vendor/image/libheif-bundle.mjs",
+    contentType: "text/javascript; charset=utf-8"
   }
 ] as const;
 
-test("publicAssetRoutes serves all 5 video WASM/worker assets with valid MIME types", async () => {
-  for (const { route, contentType } of VIDEO_ASSET_EXPECTATIONS) {
+test("publicAssetRoutes serves all 6 video and image vendor assets with valid MIME types", async () => {
+  for (const { route, contentType } of VENDOR_ASSET_EXPECTATIONS) {
     const handler = publicAssetRoutes[route];
     expect(typeof handler).toBe("function");
     const response = handler!();

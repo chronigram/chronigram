@@ -42,3 +42,8 @@ declare module "@enaium/openh264-kmp/openh264_wasm.wasm" {
   var path: string;
   export = path;
 }
+
+declare module "libheif-js/libheif-wasm/libheif-bundle.mjs" {
+  var path: string;
+  export = path;
+}

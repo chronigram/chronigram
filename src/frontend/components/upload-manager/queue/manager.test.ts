@@ -13,6 +13,7 @@ import {
   createUploadManager,
   isVideoFile,
   validateImageFile,
+  validatePickedImageFile,
   validateVideoFile,
   type UploadStatus
 } from "./manager";
@@ -377,6 +378,30 @@ test("validateImageFile accepts supported types and rejects the rest", () => {
     type: "image/png"
   });
   expect(validateImageFile(oversize)).toBe(
+    "Too large (30.0 MB). Must be 25 MB or smaller"
+  );
+});
+
+test("validatePickedImageFile accepts HEIC by MIME or extension and rejects unsupported or oversized files", () => {
+  expect(validatePickedImageFile(imageFile("a.jpg", "image/jpeg"))).toBeNull();
+  expect(validatePickedImageFile(imageFile("b.heic", "image/heic"))).toBeNull();
+  expect(validatePickedImageFile(imageFile("c.heif", "image/heif"))).toBeNull();
+  expect(validatePickedImageFile(imageFile("IMG_0001.HEIC", ""))).toBeNull();
+  expect(validatePickedImageFile(imageFile("photo.heif", ""))).toBeNull();
+
+  expect(validatePickedImageFile(imageFile("bad.bmp", "image/bmp"))).toBe(
+    "Unsupported image format. Use a JPEG, PNG, GIF, WebP, AVIF, or HEIC."
+  );
+  expect(validatePickedImageFile(imageFile("scan.tiff", "image/tiff"))).toBe(
+    "Unsupported image format. Use a JPEG, PNG, GIF, WebP, AVIF, or HEIC."
+  );
+
+  const oversizeHeic = new File(
+    [new Uint8Array(30 * 1024 * 1024)],
+    "huge.heic",
+    { type: "image/heic" }
+  );
+  expect(validatePickedImageFile(oversizeHeic)).toBe(
     "Too large (30.0 MB). Must be 25 MB or smaller"
   );
 });

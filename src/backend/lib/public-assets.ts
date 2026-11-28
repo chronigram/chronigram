@@ -16,6 +16,7 @@ import openh264Wasm from "@enaium/openh264-kmp/openh264_wasm.wasm" with { type: 
 import libde265Mjs from "@yume-chan/libde265/libde265.mjs" with { type: "file" };
 import libde265Wasm from "@yume-chan/libde265/libde265.wasm" with { type: "file" };
 import h264Web from "h264-mp4-encoder/embuild/dist/h264-mp4-encoder.web.js" with { type: "file" };
+import libheifBundleMjs from "libheif-js/libheif-wasm/libheif-bundle.mjs" with { type: "file" };
 
 import androidChrome192 from "../../../public/android-chrome-192x192.png" with { type: "file" };
 import androidChrome512 from "../../../public/android-chrome-512x512.png" with { type: "file" };
@@ -60,6 +61,10 @@ export const publicAssetRoutes: Record<string, () => Response> = Object.assign(
       // Bun's `with { type: "file" }` resolves to a path string at runtime,
       // while TS `allowJs` types the relative `.js` import as a module namespace.
       new Response(Bun.file(h264Worker as unknown as string), {
+        headers: { "content-type": "text/javascript; charset=utf-8" }
+      }),
+    "/vendor/image/libheif-bundle.mjs": () =>
+      new Response(Bun.file(libheifBundleMjs), {
         headers: { "content-type": "text/javascript; charset=utf-8" }
       })
   }

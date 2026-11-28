@@ -7,7 +7,7 @@ import path from "node:path";
 import pkg from "../package.json";
 import { migrationsManifest } from "../src/backend/db/migrations.generated";
 
-export function getFreePort(): Promise<number> {
+function getFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
     srv.listen(0, "127.0.0.1", () => {
@@ -18,7 +18,7 @@ export function getFreePort(): Promise<number> {
   });
 }
 
-export async function waitForHealth(
+async function waitForHealth(
   port: number,
   timeoutMs = 15000
 ): Promise<Response> {
@@ -35,7 +35,7 @@ export async function waitForHealth(
   throw new Error(`Timeout waiting for http://127.0.0.1:${port}/health`);
 }
 
-export interface SmokeOptions {
+interface SmokeOptions {
   versionOnly?: boolean;
 }
 
@@ -147,13 +147,27 @@ export async function runSmoke(
         "Bundled frontend script contains unresolved import.meta.env"
       );
     }
+    for (const marker of ["heif_js_context", "__filename", "__dirname"]) {
+      if (scriptText.includes(marker)) {
+        throw new Error(
+          `Compiled SPA script contains forbidden bundler-bleed marker "${marker}"`
+        );
+      }
+    }
+    if (/\brequire\s*(?:\.apply|\()|=>\s*require\b/.test(scriptText)) {
+      throw new Error(
+        "Compiled SPA script contains a folded CommonJS require reference"
+      );
+    }
     // Note: single-binary `bun build --compile` (`outfile`) cannot enable
     // `--splitting`, so lazy-chunk separation for mediabunny/video normalization
-    // is verified by `bun run build` (`build.ts`), while the 5 WASM/worker
-    // runtime binaries remain lazy-served under `/vendor/video/*`.
+    // is verified by `bun run build` (`build.ts`), while the 5 video WASM/worker
+    // runtime binaries and the libheif image bundle remain lazy-served under
+    // `/vendor/video/*` and `/vendor/image/*` instead of being folded into the
+    // initial SPA script.
 
-    // Verify all 5 lazy video WASM/worker runtime assets
-    const vendorVideoAssets = [
+    // Verify all 6 lazy video + image vendor runtime assets
+    const vendorAssets = [
       { path: "/vendor/video/libde265.mjs", contentType: "text/javascript" },
       { path: "/vendor/video/libde265.wasm", contentType: "application/wasm" },
       { path: "/vendor/video/openh264.wasm", contentType: "application/wasm" },
@@ -161,9 +175,13 @@ export async function runSmoke(
         path: "/vendor/video/h264-mp4-encoder.web.js",
         contentType: "text/javascript"
       },
-      { path: "/vendor/video/h264-worker.js", contentType: "text/javascript" }
+      { path: "/vendor/video/h264-worker.js", contentType: "text/javascript" },
+      {
+        path: "/vendor/image/libheif-bundle.mjs",
+        contentType: "text/javascript"
+      }
     ] as const;
-    for (const asset of vendorVideoAssets) {
+    for (const asset of vendorAssets) {
       const assetRes = await fetch(`http://127.0.0.1:${port1}${asset.path}`);
       if (assetRes.status !== 200) {
         throw new Error(
@@ -182,7 +200,7 @@ export async function runSmoke(
       }
     }
     console.log(
-      "✓ vendor video assets: all 5 routes return 200 with valid MIME"
+      "✓ vendor assets: all 6 video/image routes return 200 with valid MIME"
     );
 
     // Verify authenticated video upload on real socket

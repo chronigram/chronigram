@@ -267,6 +267,26 @@ describe("filterSelectedFiles", () => {
     expect(result.rejected.length).toBe(0);
   });
 
+  it("accepts HEIC files by MIME or empty-type extension and rejects oversized HEIC", () => {
+    const oversizeHeic = new File(["big"], "huge.heic", { type: "image/heic" });
+    Object.defineProperty(oversizeHeic, "size", { value: 30 * 1024 * 1024 });
+
+    const files = [
+      new File(["heic"], "IMG_001.heic", { type: "image/heic" }),
+      new File(["heic-empty"], "IMG_002.HEIC", { type: "" }),
+      new File(["heif"], "IMG_003.heif", { type: "" }),
+      oversizeHeic
+    ];
+    const result = filterSelectedFiles(files, 0, 10);
+    expect(result.accepted.map(f => f.name)).toEqual([
+      "IMG_001.heic",
+      "IMG_002.HEIC",
+      "IMG_003.heif"
+    ]);
+    expect(result.rejected).toHaveLength(1);
+    expect(result.rejected[0]?.name).toBe("huge.heic");
+  });
+
   it("records rejections for invalid video files", () => {
     const oversize = new File(["big"], "huge.mp4", { type: "video/mp4" });
     Object.defineProperty(oversize, "size", { value: 600 * 1024 * 1024 });
