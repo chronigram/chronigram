@@ -108,7 +108,23 @@ export function dismissCrash(): void {
   notify();
 }
 
+const MUTED_SCRIPT_ERROR_RE = /^Script error\.?$/i;
+
+export function isMutedScriptError(event: ErrorEvent): boolean {
+  return (
+    event.error == null &&
+    !event.filename &&
+    event.lineno === 0 &&
+    event.colno === 0 &&
+    typeof event.message === "string" &&
+    MUTED_SCRIPT_ERROR_RE.test(event.message.trim())
+  );
+}
+
 function handleErrorEvent(event: ErrorEvent): void {
+  if (isMutedScriptError(event)) {
+    return;
+  }
   reportCrash(event.error ?? event.message);
 }
 

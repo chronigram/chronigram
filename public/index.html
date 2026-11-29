@@ -38,6 +38,24 @@
         } catch (e) {}
       })();
     </script>
+    <script>
+      // Drop muted "Script error." events before Bun's dev overlay listener.
+      // App-level handling: global-errors.ts.
+      (function () {
+        window.addEventListener("error", function (e) {
+          if (
+            e.error == null &&
+            !e.filename &&
+            e.lineno === 0 &&
+            e.colno === 0 &&
+            typeof e.message === "string" &&
+            /^Script error\.?$/i.test(e.message.trim())
+          ) {
+            e.stopImmediatePropagation();
+          }
+        });
+      })();
+    </script>
     <script type="module" src="../src/frontend/frontend.tsx" async></script>
   </head>
   <body>

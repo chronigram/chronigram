@@ -4,6 +4,7 @@ import {
   _resetForTesting,
   dismissCrash,
   getSnapshot,
+  isMutedScriptError,
   reportCrash,
   startGlobalErrorReporting,
   subscribe
@@ -137,12 +138,169 @@ test("listener wiring: ErrorEvent falls back to event.message when error is unde
   globalThis.window = globalThis as unknown as Window & typeof globalThis;
   startGlobalErrorReporting();
 
-  const event = new ErrorEvent("error", { message: "Script error." });
+  const event = new ErrorEvent("error", {
+    message: "Uncaught runtime failure",
+    filename: "http://localhost/app.js",
+    lineno: 42,
+    colno: 7
+  });
   window.dispatchEvent(event);
 
   const snapshot = getSnapshot();
-  expect(snapshot?.message).toBe("Script error.");
+  expect(snapshot?.message).toBe("Uncaught runtime failure");
   expect(snapshot?.occurrences).toBe(1);
+});
+
+test("listener wiring: muted 'Script error.' event is ignored entirely", () => {
+  globalThis.window = globalThis as unknown as Window & typeof globalThis;
+  startGlobalErrorReporting();
+
+  const event = new ErrorEvent("error", {
+    message: "Script error.",
+    filename: "",
+    lineno: 0,
+    colno: 0
+  });
+  window.dispatchEvent(event);
+
+  expect(getSnapshot()).toBeNull();
+  expect(consoleErrorSpy).not.toHaveBeenCalled();
+});
+
+test("listener wiring: muted 'Script error' variants are ignored regardless of case and whitespace", () => {
+  globalThis.window = globalThis as unknown as Window & typeof globalThis;
+  startGlobalErrorReporting();
+
+  for (const message of [
+    "Script error",
+    "  Script error.  ",
+    "sCrIpT eRrOr",
+    "\nscript error.\t"
+  ]) {
+    window.dispatchEvent(
+      new ErrorEvent("error", {
+        message,
+        filename: "",
+        lineno: 0,
+        colno: 0
+      })
+    );
+  }
+
+  expect(getSnapshot()).toBeNull();
+  expect(consoleErrorSpy).not.toHaveBeenCalled();
+});
+
+test("listener wiring: 'Script error.' message with a real error object is still reported", () => {
+  globalThis.window = globalThis as unknown as Window & typeof globalThis;
+  startGlobalErrorReporting();
+
+  const event = new ErrorEvent("error", {
+    message: "Script error.",
+    error: new Error("Script error.")
+  });
+  window.dispatchEvent(event);
+
+  expect(getSnapshot()?.message).toBe("Error: Script error.");
+  expect(getSnapshot()?.occurrences).toBe(1);
+});
+
+test("listener wiring: 'Script error.' message with filename or position is still reported", () => {
+  globalThis.window = globalThis as unknown as Window & typeof globalThis;
+  startGlobalErrorReporting();
+
+  window.dispatchEvent(
+    new ErrorEvent("error", {
+      message: "Script error.",
+      filename: "http://localhost/app.js",
+      lineno: 0,
+      colno: 0
+    })
+  );
+  expect(getSnapshot()?.message).toBe("Script error.");
+  dismissCrash();
+
+  window.dispatchEvent(
+    new ErrorEvent("error", {
+      message: "Script error.",
+      lineno: 12
+    })
+  );
+  expect(getSnapshot()?.message).toBe("Script error.");
+  dismissCrash();
+
+  window.dispatchEvent(
+    new ErrorEvent("error", {
+      message: "Script error.",
+      colno: 3
+    })
+  );
+  expect(getSnapshot()?.message).toBe("Script error.");
+});
+
+test("isMutedScriptError: true only for the full muted-error signature", () => {
+  const muted = new ErrorEvent("error", {
+    message: "Script error.",
+    filename: "",
+    lineno: 0,
+    colno: 0
+  });
+  expect(isMutedScriptError(muted)).toBe(true);
+  expect(isMutedScriptError(new ErrorEvent("error"))).toBe(false);
+  expect(isMutedScriptError(new ErrorEvent("error", { message: "boom" }))).toBe(
+    false
+  );
+  expect(
+    isMutedScriptError(new ErrorEvent("error", { message: "Script error" }))
+  ).toBe(true);
+  expect(
+    isMutedScriptError(
+      new ErrorEvent("error", { message: "Script error.", lineno: 1 })
+    )
+  ).toBe(false);
+  expect(
+    isMutedScriptError(
+      new ErrorEvent("error", { message: "Script error.", colno: 1 })
+    )
+  ).toBe(false);
+  expect(
+    isMutedScriptError(
+      new ErrorEvent("error", {
+        message: "Script error.",
+        filename: "http://localhost/app.js"
+      })
+    )
+  ).toBe(false);
+
+  expect(
+    isMutedScriptError(
+      new ErrorEvent("error", {
+        message: "Script error.",
+        error: new Error("Script error.")
+      })
+    )
+  ).toBe(false);
+
+  // Falsy thrown values are real errors, not muted ones (`== null`, not `!`).
+  for (const thrown of [0, "", false]) {
+    expect(
+      isMutedScriptError(
+        new ErrorEvent("error", { message: "Script error.", error: thrown })
+      )
+    ).toBe(false);
+  }
+
+  // A genuine same-origin error must never be treated as muted.
+  expect(
+    isMutedScriptError(
+      new ErrorEvent("error", {
+        message: "Error: real failure",
+        filename: "http://localhost/app.js",
+        lineno: 10,
+        colno: 2
+      })
+    )
+  ).toBe(false);
 });
 
 test("listener wiring: unhandledrejection calls preventDefault and reports reason", () => {
