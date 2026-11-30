@@ -203,7 +203,6 @@ export function ImmersivePage() {
         isHoldingClean={isHoldingClean}
         isVideoPaused={isVideoPaused}
         shouldLoopVideo={shouldLoopVideo}
-        showChevrons={showChevrons}
         onNavigate={handleNavigate}
       >
         {isAtEnd && <EndSlate error={feedError} />}

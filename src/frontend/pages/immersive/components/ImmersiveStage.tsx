@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { cn } from "cn";
-import { ChevronLeft, ChevronRight, Volume2, VolumeX } from "lucide-react";
+import { Volume2, VolumeX } from "lucide-react";
 
 import { mediaUrl } from "@/frontend/lib/media";
 
@@ -23,7 +23,6 @@ type ImmersiveStageProps = {
   isHoldingClean: boolean;
   isVideoPaused: boolean;
   shouldLoopVideo: boolean;
-  showChevrons: boolean;
   onNavigate: (dir: 1 | -1) => void;
   children?: React.ReactNode;
 };
@@ -155,7 +154,6 @@ export function ImmersiveStage({
   isHoldingClean,
   isVideoPaused,
   shouldLoopVideo,
-  showChevrons,
   onNavigate,
   children
 }: ImmersiveStageProps) {
@@ -468,44 +466,6 @@ export function ImmersiveStage({
           )}
         </button>
       )}
-
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label="Previous photo"
-        onClick={e => {
-          e.stopPropagation();
-          (e.currentTarget as HTMLElement).blur();
-          onNavigate(-1);
-        }}
-        className={cn(
-          "absolute left-3 md:left-5 top-1/2 -translate-y-1/2 z-20 size-11 rounded-full bg-black/35 hover:bg-black/60 text-white grid place-items-center cursor-pointer transition-opacity duration-200",
-          showChevrons && !isHoldingClean
-            ? "opacity-100 pointer-events-auto"
-            : "opacity-0 pointer-events-none"
-        )}
-      >
-        <ChevronLeft className="size-5.5" aria-hidden="true" />
-      </button>
-
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label="Next photo"
-        onClick={e => {
-          e.stopPropagation();
-          (e.currentTarget as HTMLElement).blur();
-          onNavigate(1);
-        }}
-        className={cn(
-          "absolute right-3 md:right-5 top-1/2 -translate-y-1/2 z-20 size-11 rounded-full bg-black/35 hover:bg-black/60 text-white grid place-items-center cursor-pointer transition-opacity duration-200",
-          showChevrons && !isHoldingClean
-            ? "opacity-100 pointer-events-auto"
-            : "opacity-0 pointer-events-none"
-        )}
-      >
-        <ChevronRight className="size-5.5" aria-hidden="true" />
-      </button>
 
       {children}
     </div>
