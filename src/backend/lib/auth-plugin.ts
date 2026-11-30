@@ -1,7 +1,7 @@
 import { Elysia, status, type ResolveHandler } from "elysia";
 import { z } from "zod";
 
-import { createInvite } from "@/backend/modules/invites/service";
+import { createInvite } from "@/backend/modules/invites/public";
 import { ErrorCode } from "@/shared/errors";
 import { normalizedEmailSchema, normalizeUserRole } from "@/shared/users";
 

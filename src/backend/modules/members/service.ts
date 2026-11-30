@@ -12,8 +12,8 @@ import {
 } from "@/backend/lib/errors";
 import type { Paginated } from "@/backend/lib/responses";
 import { paginated } from "@/backend/lib/responses";
-import { revokeInviteTokens } from "@/backend/modules/invites/service";
-import { isOnboarded } from "@/backend/modules/users/service";
+import { revokeInviteTokens } from "@/backend/modules/invites/public";
+import { isOnboarded } from "@/backend/modules/users/public";
 import {
   normalizeUserRole,
   PASSWORD_MAX_LENGTH_MESSAGE,

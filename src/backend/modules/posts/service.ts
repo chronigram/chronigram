@@ -23,11 +23,13 @@ import { decodeKeysetCursor, encodeKeysetCursor } from "@/backend/lib/cursor";
 import { db } from "@/backend/lib/db";
 import { badRequest, forbidden, notFound } from "@/backend/lib/errors";
 import { paginated, type Paginated } from "@/backend/lib/responses";
-import { retireUnreferencedMedia } from "@/backend/modules/media/cleanup";
-import { toMediaView } from "@/backend/modules/media/service";
+import {
+  retireUnreferencedMedia,
+  toMediaView
+} from "@/backend/modules/media/public";
 import type { ReactionSummary } from "@/backend/modules/reactions/model";
-import { reactionSummariesForPosts } from "@/backend/modules/reactions/service";
-import { getUserSummaries } from "@/backend/modules/users/service";
+import { reactionSummariesForPosts } from "@/backend/modules/reactions/public";
+import { getUserSummaries } from "@/backend/modules/users/public";
 import { DEFAULT_LETTERBOX_STYLE } from "@/shared/media";
 import { normalizeUsername } from "@/shared/users";
 

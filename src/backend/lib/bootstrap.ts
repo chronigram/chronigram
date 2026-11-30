@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 
 import { user } from "@/backend/db/schema";
-import { provisionUser } from "@/backend/modules/users/service";
+import { provisionUser } from "@/backend/modules/users/public";
 import {
   BOOTSTRAP_ADMIN_EMAIL,
   BOOTSTRAP_ADMIN_USERNAME

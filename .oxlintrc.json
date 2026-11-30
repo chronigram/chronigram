@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react"],
+  "plugins": ["react", "import"],
   "jsPlugins": [{ "name": "@logtape", "specifier": "@logtape/lint/eslint" }],
   "categories": {},
   "rules": {
@@ -8,7 +8,33 @@
     "@logtape/no-message-interpolation": "error",
     "@logtape/prefer-lazy-evaluation": "warn",
     "@logtape/no-unawaited-log": "error",
-    "@logtape/require-meta-sink": "warn"
+    "@logtape/require-meta-sink": "warn",
+    "import/no-cycle": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "group": [
+              "@/backend/modules/*",
+              "@/backend/modules/*/**",
+              "!@/backend/modules/*/public",
+              "!@/backend/modules/*/model"
+            ],
+            "message": "Import peer backend modules from '@/backend/modules/<module>/public' (runtime) or '@/backend/modules/<module>/model' (schemas/types)."
+          },
+          {
+            "group": [
+              "../modules/*",
+              "../modules/*/**",
+              "../**/modules/*",
+              "../**/modules/*/**"
+            ],
+            "message": "Do not bypass module boundaries with relative imports. Use '@/backend/modules/<module>/public' or '@/backend/modules/<module>/model'."
+          }
+        ]
+      }
+    ]
   },
   "settings": {
     "jsx-a11y": {
@@ -42,6 +68,94 @@
   "env": {
     "builtin": true
   },
+  "overrides": [
+    {
+      "files": ["src/backend/modules/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/backend/modules/*",
+                  "@/backend/modules/*/**",
+                  "!@/backend/modules/*/public",
+                  "!@/backend/modules/*/model"
+                ],
+                "message": "Import peer backend modules from '@/backend/modules/<module>/public' (runtime) or '@/backend/modules/<module>/model' (schemas/types)."
+              },
+              {
+                "group": ["../*/**"],
+                "message": "Do not bypass module boundaries with relative parent imports. Use '@/backend/modules/<module>/public' or '@/backend/modules/<module>/model'."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/backend/modules/*/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/backend/modules/*",
+                  "@/backend/modules/*/**",
+                  "!@/backend/modules/*/public",
+                  "!@/backend/modules/*/model"
+                ],
+                "message": "Import peer backend modules from '@/backend/modules/<module>/public' (runtime) or '@/backend/modules/<module>/model' (schemas/types)."
+              },
+              {
+                "group": ["../*", "../**"],
+                "message": "Do not bypass module boundaries with relative parent imports. Use '@/backend/modules/<module>/public' or '@/backend/modules/<module>/model'."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/frontend/**/*.ts", "src/frontend/**/*.tsx"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/backend/modules/*",
+                  "@/backend/modules/*/**",
+                  "!@/backend/modules/*/model"
+                ],
+                "message": "Frontend code may only import from '@/backend/modules/<module>/model' (use 'import type')."
+              },
+              {
+                "group": ["../**/backend/**"],
+                "message": "Do not use relative imports into backend from frontend. Use '@/backend/modules/<module>/model' with 'import type'."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/*.test.ts", "**/*.test.tsx"],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    },
+    {
+      "files": ["src/backend/server.ts"],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    }
+  ],
   "globals": {},
   "ignorePatterns": []
 }

@@ -13,7 +13,7 @@ Bun fullstack monorepo. One Elysia server serves both the API and the built SPA.
     │   ├── commands.ts        # CLI command surface
     │   ├── server.ts          # composition root + listen
     │   ├── lib/               # cross-cutting infra
-    │   └── modules/<feature>/ # index.ts routes · service.ts logic · model.ts schemas
+    │   └── modules/<feature>/ # index.ts routes · service.ts logic · model.ts schemas · public.ts (optional peer API)
     ├── frontend/
     │   ├── frontend.tsx       # React root (QueryClientProvider)
     │   ├── pages/<feature>/   # page + its <Route> fragment (incl. guard) · components/ · hooks/
@@ -24,6 +24,7 @@ Bun fullstack monorepo. One Elysia server serves both the API and the built SPA.
 ```
 
 - Backend modules follow `index.ts` (routes) + `service.ts` (logic) + `model.ts` (Zod schemas and inferred types). Keep backend-only response schemas and service-boundary contracts in the owning module's `model.ts`; keep parsing, persistence, and contextual business rules in `service.ts`. Modules may carry additional infra files (`constants.ts` and `drain.ts` already do); media's `cleanup.ts` is the durable queue's home alongside index/service/model.
+- Cross-module backend runtime imports go through the owning module's `public.ts` (added only for modules with peer consumers; never re-export peer functions from `index.ts`, and keep schemas/types in `model.ts`). Enforced by `oxlint` (`no-restricted-imports` + `import/no-cycle`), with `server.ts` and `*.test.ts` exempted.
 - Put browser-safe schemas, normalization, and types in `src/shared/` only when both frontend and backend execute the same runtime contract. Shared modules are dependency leaves: they must not import from `frontend/` or `backend/`.
 - Import contracts from their canonical owner: cross-runtime contracts from `shared/`, and backend-only contracts from the owning module's `model.ts`. Frontend references to backend models must be type-only.
 - Infer Zod types from their canonical schemas with `z.infer`, or with explicit `z.input` and `z.output` when transforms change the type. Do not maintain parallel handwritten request or response types.
@@ -55,7 +56,7 @@ These solved problems keep reappearing as page-local reimplementations. Check th
 ## Background work
 
 - In-process background work uses internal timers started in `server.ts` `main()`, not external cron jobs.
-- Durable `mediaCleanupJobs` queue: account deletion triggers `databaseHooks.user.delete.before` in `src/backend/lib/auth.ts`, which calls `enqueueOwnedMediaCleanup` in `src/backend/modules/media/cleanup.ts` to record cleanup candidates in `mediaCleanupJobs`. An in-process worker (`startMediaCleanupWorker` in `src/backend/modules/media/cleanup.ts`) claims and processes jobs on an internal timer, deleting storage objects asynchronously and retrying failures with backoff. The full chain deletion → hook → `media/cleanup.ts` enqueue → jobs table → `media/cleanup.ts` worker is greppable at every hop.
+- Durable `mediaCleanupJobs` queue: account deletion triggers `databaseHooks.user.delete.before` in `src/backend/lib/auth.ts`, which calls `enqueueOwnedMediaCleanup` (via `media/public.ts`, implemented in `src/backend/modules/media/cleanup.ts`) to record cleanup candidates in `mediaCleanupJobs`. An in-process worker (`startMediaCleanupWorker` in `src/backend/modules/media/cleanup.ts`) claims and processes jobs on an internal timer, deleting storage objects asynchronously and retrying failures with backoff. The full chain deletion → hook → `media/cleanup.ts` enqueue → jobs table → `media/cleanup.ts` worker is greppable at every hop.
 - Durable queue placement: kept inside the owning feature module (`src/backend/modules/media/cleanup.ts`), not a generic `workers/` or `lib/queue/`. Near-term workloads either share this queue (story GC is a second producer calling cleanup via an expiry sweep timer) or do not need durability (host monitoring is a plain timer without retry). Revisit trigger for extracting a generic runner to `lib/queue/`: when a genuinely durable second workload appears that must survive restarts and retry with backoff (email sending, webhook delivery, transcoding).
 
 ## Database safety

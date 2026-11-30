@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 
 import { profiles, user } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
-import { provisionUser } from "@/backend/modules/users/service";
+import { provisionUser } from "@/backend/modules/users/public";
 import { app } from "@/backend/server";
 import { uniqueUsername } from "@/backend/tests/helpers";
 

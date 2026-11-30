@@ -22,13 +22,15 @@ import {
   notFound
 } from "@/backend/lib/errors";
 import { paginated, type Paginated } from "@/backend/lib/responses";
-import { retireUnreferencedMedia } from "@/backend/modules/media/cleanup";
 import type { MediaView } from "@/backend/modules/media/model";
-import { getMediaViews } from "@/backend/modules/media/service";
+import {
+  getMediaViews,
+  retireUnreferencedMedia
+} from "@/backend/modules/media/public";
 import type { ReactionSummary } from "@/backend/modules/reactions/model";
-import { reactionSummariesForComments } from "@/backend/modules/reactions/service";
+import { reactionSummariesForComments } from "@/backend/modules/reactions/public";
 import type { UserSummary } from "@/backend/modules/users/model";
-import { getUserSummaries } from "@/backend/modules/users/service";
+import { getUserSummaries } from "@/backend/modules/users/public";
 
 import { DEFAULT_PAGE_SIZE } from "./constants";
 import type {

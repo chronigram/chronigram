@@ -4,7 +4,7 @@ import { comments, posts, reactions } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 import { conflict, notFound } from "@/backend/lib/errors";
 import type { UserSummary } from "@/backend/modules/users/model";
-import { getUserSummaries } from "@/backend/modules/users/service";
+import { getUserSummaries } from "@/backend/modules/users/public";
 import type { ReactionEmoji } from "@/shared/reactions";
 
 import type {

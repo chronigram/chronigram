@@ -6,13 +6,13 @@ import { profiles, user, type Profile } from "@/backend/db/schema";
 import { auth } from "@/backend/lib/auth";
 import { db } from "@/backend/lib/db";
 import { AppError, badRequest, conflict, notFound } from "@/backend/lib/errors";
-import { retireUnreferencedMedia } from "@/backend/modules/media/cleanup";
 import type { MediaView } from "@/backend/modules/media/model";
 import {
   findOwnedMediaView,
   getMediaView,
-  getMediaViews
-} from "@/backend/modules/media/service";
+  getMediaViews,
+  retireUnreferencedMedia
+} from "@/backend/modules/media/public";
 import { BOOTSTRAP_ADMIN_USERNAME } from "@/shared/bootstrap";
 import {
   normalizeUsername,

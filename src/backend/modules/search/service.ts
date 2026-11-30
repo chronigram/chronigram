@@ -3,7 +3,7 @@ import { asc, eq, isNotNull } from "drizzle-orm";
 import { media, profiles, user } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 import { paginated, type Paginated } from "@/backend/lib/responses";
-import { toMediaView } from "@/backend/modules/media/service";
+import { toMediaView } from "@/backend/modules/media/public";
 import type { PublicUser } from "@/backend/modules/users/model";
 
 export function rankUser(

@@ -3,7 +3,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin } from "better-auth/plugins";
 
 import * as schema from "@/backend/db/schema";
-import { enqueueOwnedMediaCleanup } from "@/backend/modules/media/cleanup";
+import { enqueueOwnedMediaCleanup } from "@/backend/modules/media/public";
 
 import { db } from "./db";
 

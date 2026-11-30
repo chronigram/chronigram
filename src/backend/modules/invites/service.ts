@@ -18,7 +18,7 @@ import {
   isOnboarded,
   markCredentialsUserSet,
   provisionUser
-} from "@/backend/modules/users/service";
+} from "@/backend/modules/users/public";
 import { INVITE_TTL_MS } from "@/shared/invites";
 import {
   PASSWORD_MAX_LENGTH_MESSAGE,
