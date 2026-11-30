@@ -29,6 +29,8 @@ import { membersModule } from "./modules/members";
 import { postsModule } from "./modules/posts";
 import { reactionsModule } from "./modules/reactions";
 import { searchModule } from "./modules/search";
+import { systemModule } from "./modules/system";
+import { initSystemCollectors } from "./modules/system/service";
 import { usersModule } from "./modules/users";
 import index from "../../public/index.html";
 
@@ -43,7 +45,8 @@ const api = new Elysia({ prefix: "/api" })
   .use(postsModule)
   .use(commentsModule)
   .use(reactionsModule)
-  .use(searchModule);
+  .use(searchModule)
+  .use(systemModule);
 
 export const app = new Elysia()
   // context: true propagates a requestId onto every log record for the request.
@@ -105,6 +108,7 @@ export async function startServer(
   await loggerConfigured;
   await runMigrations();
   await seedBootstrapAdmin();
+  initSystemCollectors();
   const capabilities = await probeImageDecodeSupport();
   const mediaLog = getLogger(["app", "media"]);
   const probeSummary = Object.entries(capabilities)

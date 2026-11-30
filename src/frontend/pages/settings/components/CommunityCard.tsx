@@ -1,4 +1,4 @@
-import { ChevronRight, UserPlus, Users } from "lucide-react";
+import { ChevronRight, Server, UserPlus, Users } from "lucide-react";
 import { Link } from "react-router";
 
 import { usePendingInvites } from "@/frontend/api/invites/query/usePendingInvites";
@@ -41,6 +41,17 @@ export function CommunityCard() {
             {invitesTotal} pending
           </span>
         )}
+        <ChevronRight
+          aria-hidden="true"
+          className="size-4 shrink-0 text-muted-foreground/70"
+        />
+      </Link>
+      <Link
+        to="admin/system"
+        className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/45"
+      >
+        <Server aria-hidden="true" className="size-5 shrink-0 text-primary" />
+        <span className="flex-1 min-w-0 text-sm font-medium">System</span>
         <ChevronRight
           aria-hidden="true"
           className="size-4 shrink-0 text-muted-foreground/70"
