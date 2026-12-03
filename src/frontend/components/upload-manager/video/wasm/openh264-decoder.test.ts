@@ -109,9 +109,11 @@ describe("decodeAvcKeyframeToI420", () => {
   // Needs an ffmpeg with libx264 (High profile, CABAC, 8x8 transform). The
   // fixtures in the repo are Baseline/Constrained, so the test skips without it.
   const hasLibx264 =
-    Bun.spawnSync(["ffmpeg", "-hide_banner", "-encoders"])
+    Bun.which("ffmpeg") !== null &&
+    (Bun.spawnSync(["ffmpeg", "-hide_banner", "-encoders"])
       .stdout?.toString()
-      .includes("libx264") ?? false;
+      .includes("libx264") ??
+      false);
 
   it.skipIf(!hasLibx264)(
     "decodes a High profile CABAC 1080p clip",
