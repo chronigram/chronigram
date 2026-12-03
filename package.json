@@ -20,6 +20,7 @@
     "fmt:check": "oxfmt --check",
     "typecheck": "tsc -b",
     "media:cleanup": "bun src/backend/modules/media/drain.ts",
+    "release": "bun scripts/release.ts",
     "prepare": "husky || true"
   },
   "dependencies": {

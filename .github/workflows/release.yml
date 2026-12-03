@@ -5,20 +5,43 @@ on:
     tags:
       - "v*"
 
-permissions:
-  contents: write
-  packages: write
+permissions: {}
 
 jobs:
   verify:
     name: Verify
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      image_repo: ${{ steps.meta.outputs.image_repo }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.2
+
+      - name: Validate tag version and compute release metadata
+        id: meta
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          TAG_VERSION="${TAG#v}"
+          PKG_VERSION="$(bun -p 'require("./package.json").version')"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "Error: tag version ($TAG_VERSION) does not match package.json version ($PKG_VERSION)" >&2
+            exit 1
+          fi
+
+          if [[ "$TAG" == *-* ]]; then
+            echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          IMAGE_REPO="ghcr.io/$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          echo "image_repo=${IMAGE_REPO}" >> "$GITHUB_OUTPUT"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -32,10 +55,7 @@ jobs:
       - name: Format check
         run: bun run fmt:check
 
-      - name: Test
-        run: bun test
-
-      - name: Compile smoke
+      - name: Test and compile smoke
         run: COMPILE_SMOKE=1 bun test
 
       - name: Build frontend SPA bundle
@@ -45,6 +65,8 @@ jobs:
     name: Build Linux x64 (glibc)
     needs: [verify]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -52,7 +74,7 @@ jobs:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
       - name: Compile binary
-        run: bun compile.ts --target bun-linux-x64 --outfile dist/chronigram-linux-x64
+        run: bun compile.ts --target bun-linux-x64-baseline --outfile dist/chronigram-linux-x64
       - name: Run smoke tests
         run: |
           chmod +x dist/chronigram-linux-x64
@@ -67,6 +89,8 @@ jobs:
     needs: [verify]
     # Native arm runner; fallback note: if ubuntu-24.04-arm is unavailable, QEMU or self-hosted can be used
     runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -88,6 +112,8 @@ jobs:
     name: Build macOS (arm64 & x64)
     needs: [verify]
     runs-on: macos-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -104,7 +130,7 @@ jobs:
           bun scripts/smoke.ts dist/chronigram-darwin-arm64
       - name: Cross-compile darwin-x64 binary (unsmoked)
         run: |
-          bun compile.ts --target bun-darwin-x64 --outfile dist/chronigram-darwin-x64
+          bun compile.ts --target bun-darwin-x64-baseline --outfile dist/chronigram-darwin-x64
           codesign --sign - dist/chronigram-darwin-x64
       - uses: actions/upload-artifact@v4
         with:
@@ -117,6 +143,8 @@ jobs:
     name: Build Windows x64
     needs: [verify]
     runs-on: windows-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -124,7 +152,7 @@ jobs:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
       - name: Compile windows-x64 binary
-        run: bun compile.ts --target bun-windows-x64 --outfile dist/chronigram-windows-x64.exe
+        run: bun compile.ts --target bun-windows-x64-baseline --outfile dist/chronigram-windows-x64.exe
       - name: Smoke test windows-x64 binary (--version)
         run: bun scripts/smoke.ts dist/chronigram-windows-x64.exe --version-only
       - uses: actions/upload-artifact@v4
@@ -136,63 +164,84 @@ jobs:
     name: Docker Build (amd64)
     needs: [verify]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and push by digest
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64
-          push: true
-          tags: ghcr.io/${{ github.repository }}:amd64-${{ github.ref_name }}
+          outputs: type=image,name=${{ needs.verify.outputs.image_repo }},push-by-digest=true,name-canonical=true,push=true
 
   docker-arm64:
     name: Docker Build (arm64)
     needs: [verify]
     runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and push by digest
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/arm64
-          push: true
-          tags: ghcr.io/${{ github.repository }}:arm64-${{ github.ref_name }}
+          outputs: type=image,name=${{ needs.verify.outputs.image_repo }},push-by-digest=true,name-canonical=true,push=true
 
   docker-merge:
     name: Merge Docker Manifests
-    needs: [docker-amd64, docker-arm64]
+    needs: [verify, docker-amd64, docker-arm64]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Create and push multi-arch manifest
+      - name: Create and push versioned multi-arch manifest
+        env:
+          IMAGE_REPO: ${{ needs.verify.outputs.image_repo }}
+          AMD64_DIGEST: ${{ needs.docker-amd64.outputs.digest }}
+          ARM64_DIGEST: ${{ needs.docker-arm64.outputs.digest }}
         run: |
           TAG="${GITHUB_REF_NAME}"
           docker buildx imagetools create \
-            -t ghcr.io/${{ github.repository }}:${TAG} \
-            -t ghcr.io/${{ github.repository }}:latest \
-            ghcr.io/${{ github.repository }}:amd64-${TAG} \
-            ghcr.io/${{ github.repository }}:arm64-${TAG}
+            -t "${IMAGE_REPO}:${TAG}" \
+            "${IMAGE_REPO}@${AMD64_DIGEST}" \
+            "${IMAGE_REPO}@${ARM64_DIGEST}"
 
   compose-smoke:
     name: Docker Compose Smoke
-    needs: [docker-merge]
+    needs: [verify, docker-merge]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
     steps:
       - uses: actions/checkout@v4
       - uses: docker/login-action@v3
@@ -200,10 +249,11 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Point compose to fork repository if running on a fork
-        if: github.repository != 'chronigram/chronigram'
+      - name: Point compose to the versioned release image
+        env:
+          IMAGE_REPO: ${{ needs.verify.outputs.image_repo }}
         run: |
-          sed -i "s|ghcr.io/chronigram/chronigram:latest|ghcr.io/${{ github.repository }}:latest|g" compose.yaml
+          sed -i "s|ghcr.io/chronigram/chronigram:latest|${IMAGE_REPO}:${GITHUB_REF_NAME}|g" compose.yaml
       - name: Start Chronigram with Docker Compose
         run: docker compose up -d
       - name: Wait for health check and verify status
@@ -225,16 +275,46 @@ jobs:
         if: always()
         run: docker compose down
 
-  release:
-    name: GitHub Release
+  docker-promote-latest:
+    name: Promote Docker latest Tag
     needs:
+      - verify
       - build-linux-x64
       - build-linux-arm64
       - build-macos
       - build-windows
-      - docker-merge
+      - compose-smoke
+    if: needs.verify.outputs.is_prerelease != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tag versioned multi-arch manifest as latest
+        env:
+          IMAGE_REPO: ${{ needs.verify.outputs.image_repo }}
+        run: |
+          docker buildx imagetools create \
+            -t "${IMAGE_REPO}:latest" \
+            "${IMAGE_REPO}:${GITHUB_REF_NAME}"
+
+  release:
+    name: GitHub Release
+    needs:
+      - verify
+      - build-linux-x64
+      - build-linux-arm64
+      - build-macos
+      - build-windows
       - compose-smoke
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -249,23 +329,32 @@ jobs:
       - name: Create GitHub Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_REPO: ${{ needs.verify.outputs.image_repo }}
+          IS_PRERELEASE: ${{ needs.verify.outputs.is_prerelease }}
         run: |
           TAG="${GITHUB_REF_NAME}"
+          PRERELEASE_ARGS=()
+          if [ "${IS_PRERELEASE}" = "true" ]; then
+            PRERELEASE_ARGS+=(--prerelease)
+          fi
+
           gh release create "${TAG}" release-artifacts/* \
             --title "Chronigram ${TAG}" \
+            "${PRERELEASE_ARGS[@]}" \
+            --generate-notes \
             --notes "$(cat <<EOF
           ## Chronigram ${TAG}
 
           ### Download Binaries
 
           Supported platforms:
-          - Linux x64 (glibc)
+          - Linux x64 (glibc, baseline)
           - Linux arm64 (glibc)
           - macOS Apple Silicon (arm64, ad-hoc signed)
-          - macOS Intel (x64, ad-hoc signed, cross-compiled)
+          - macOS Intel (x64, baseline, ad-hoc signed, cross-compiled)
 
           Experimental:
-          - Windows x64 (experimental release)
+          - Windows x64 (baseline, experimental release)
 
           ### Docker Image
 
@@ -273,7 +362,7 @@ jobs:
           \`\`\`yaml
           services:
             chronigram:
-              image: ghcr.io/${{ github.repository }}:${TAG}
+              image: ${IMAGE_REPO}:${TAG}
               container_name: chronigram
               restart: unless-stopped
               ports:
@@ -291,7 +380,7 @@ jobs:
             -p 3000:3000 \\
             -v "\$PWD/data:/data" \\
             -e TRUSTED_ORIGINS=https://your-domain.example.com \\
-            ghcr.io/${{ github.repository }}:${TAG}
+            ${IMAGE_REPO}:${TAG}
           \`\`\`
 
           ### Verifying Checksums

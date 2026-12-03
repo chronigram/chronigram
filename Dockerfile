@@ -5,7 +5,12 @@ COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --production
 COPY . .
 ARG TARGETARCH
-RUN bun compile.ts --target bun-linux-${TARGETARCH}-musl --outfile /out/chronigram
+RUN case "${TARGETARCH}" in \
+      amd64) TARGET="bun-linux-x64-baseline-musl" ;; \
+      arm64) TARGET="bun-linux-arm64-musl" ;; \
+      *) echo "Unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac && \
+    bun compile.ts --target "${TARGET}" --outfile /out/chronigram
 
 FROM alpine:3.21
 RUN apk add --no-cache libstdc++
