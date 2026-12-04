@@ -361,29 +361,12 @@ jobs:
 
           ### Docker Image
 
-          Docker Compose:
-          \`\`\`yaml
-          services:
-            chronigram:
-              image: ${IMAGE_REPO}:${TAG}
-              container_name: chronigram
-              restart: unless-stopped
-              ports:
-                - "3000:3000"
-              volumes:
-                - ./data:/data
-          \`\`\`
+          Image: \`${IMAGE_REPO}:${TAG}\`
 
-          Run with \`docker compose up -d\`.
-
-          Alternative plain \`docker run\`:
+          Download [\`compose.yaml\`](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/compose.yaml) and start with Docker Compose:
           \`\`\`bash
-          docker run -d \\
-            --name chronigram \\
-            -p 3000:3000 \\
-            -v "\$PWD/data:/data" \\
-            -e TRUSTED_ORIGINS=https://your-domain.example.com \\
-            ${IMAGE_REPO}:${TAG}
+          curl -fsSLO https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${TAG}/compose.yaml
+          docker compose up -d
           \`\`\`
 
           ### Verifying Checksums
