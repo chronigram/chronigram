@@ -321,6 +321,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
+          pattern: chronigram-*
           path: release-artifacts
           merge-multiple: true
       - name: Compute SHA256 checksums
