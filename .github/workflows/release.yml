@@ -123,7 +123,8 @@ jobs:
       - name: Compile darwin-arm64 binary
         run: |
           bun compile.ts --target bun-darwin-arm64 --outfile dist/chronigram-darwin-arm64
-          codesign --sign - dist/chronigram-darwin-arm64
+          codesign --force --sign - dist/chronigram-darwin-arm64
+          codesign --verify --strict dist/chronigram-darwin-arm64
       - name: Smoke test darwin-arm64 binary
         run: |
           chmod +x dist/chronigram-darwin-arm64
@@ -131,7 +132,8 @@ jobs:
       - name: Cross-compile darwin-x64 binary (unsmoked)
         run: |
           bun compile.ts --target bun-darwin-x64-baseline --outfile dist/chronigram-darwin-x64
-          codesign --sign - dist/chronigram-darwin-x64
+          codesign --force --sign - dist/chronigram-darwin-x64
+          codesign --verify --strict dist/chronigram-darwin-x64
       - uses: actions/upload-artifact@v4
         with:
           name: chronigram-darwin-binaries
