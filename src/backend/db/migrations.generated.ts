@@ -59,5 +59,11 @@ export const migrationsManifest: ReadonlyArray<{
     "when": 1794389676388,
     "breakpoints": true,
     "sql": "ALTER TABLE `media` ADD `kind` text DEFAULT 'image' NOT NULL;--> statement-breakpoint\nALTER TABLE `media` ADD `duration_ms` integer;--> statement-breakpoint\nALTER TABLE `media` ADD `codec` text;--> statement-breakpoint\nALTER TABLE `media` ADD `rotation` integer;"
+  },
+  {
+    "tag": "0009_auto_embed_gifs",
+    "when": 1796394167860,
+    "breakpoints": true,
+    "sql": "ALTER TABLE `profiles` ADD `auto_embed_gifs` integer DEFAULT true NOT NULL;"
   }
 ];

@@ -66,7 +66,8 @@ export const UpdateProfileBodySchema = z
     username: usernameSchema.optional(),
     bio: nullableBioSchema.optional(),
     avatarMediaId: nullableAvatarMediaIdSchema.optional(),
-    letterboxStyle: letterboxStyleSchema.optional()
+    letterboxStyle: letterboxStyleSchema.optional(),
+    autoEmbedGifs: z.boolean().optional()
   })
   .strict();
 

@@ -1,0 +1,1 @@
+ALTER TABLE `profiles` ADD `auto_embed_gifs` integer DEFAULT true NOT NULL;

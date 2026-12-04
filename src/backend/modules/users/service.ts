@@ -49,7 +49,7 @@ type AccountUpdate = {
 };
 type ProfileUpdate = Pick<
   Profile,
-  "username" | "bio" | "avatarMediaId" | "letterboxStyle"
+  "username" | "bio" | "avatarMediaId" | "letterboxStyle" | "autoEmbedGifs"
 >;
 
 export function validateUsernameForAssignment(raw: string): string {
@@ -90,7 +90,8 @@ function toCurrentUser(
     bio: profile.bio,
     avatarMediaId: profile.avatarMediaId,
     avatar: avatar ?? null,
-    letterboxStyle: profile.letterboxStyle
+    letterboxStyle: profile.letterboxStyle,
+    autoEmbedGifs: profile.autoEmbedGifs
   };
 }
 
@@ -173,7 +174,7 @@ function prepareProfileUpdate(
   userId: string,
   body: Pick<
     UpdateProfileBody,
-    "username" | "bio" | "avatarMediaId" | "letterboxStyle"
+    "username" | "bio" | "avatarMediaId" | "letterboxStyle" | "autoEmbedGifs"
   >
 ): Partial<ProfileUpdate> {
   const update: Partial<ProfileUpdate> = {};
@@ -203,6 +204,10 @@ function prepareProfileUpdate(
 
   if (body.letterboxStyle !== undefined) {
     update.letterboxStyle = body.letterboxStyle;
+  }
+
+  if (body.autoEmbedGifs !== undefined) {
+    update.autoEmbedGifs = body.autoEmbedGifs;
   }
 
   return update;

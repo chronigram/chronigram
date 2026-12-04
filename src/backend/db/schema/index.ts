@@ -107,7 +107,10 @@ export const profiles = sqliteTable("profiles", {
   letterboxStyle: text("letterbox_style")
     .notNull()
     .default("transparent")
-    .$type<LetterboxStyle>()
+    .$type<LetterboxStyle>(),
+  autoEmbedGifs: integer("auto_embed_gifs", { mode: "boolean" })
+    .notNull()
+    .default(true)
 });
 
 export const posts = sqliteTable(

@@ -150,6 +150,33 @@ describe("user routes", () => {
     expect(await currentResponse.json()).toEqual(patched);
   });
 
+  test("autoEmbedGifs defaults on and survives a round trip", async () => {
+    const routeUser = await createRouteUser();
+
+    const current = (await (
+      await routeRequest("/api/users", {
+        headers: { cookie: routeUser.cookie }
+      })
+    ).json()) as Record<string, unknown>;
+    expect(current.autoEmbedGifs).toBe(true);
+
+    const patchResponse = await patchUser(routeUser.cookie, {
+      autoEmbedGifs: false
+    });
+    expect(patchResponse.status).toBe(200);
+    expect(await patchResponse.json()).toMatchObject({ autoEmbedGifs: false });
+
+    const reread = (await (
+      await routeRequest("/api/users", {
+        headers: { cookie: routeUser.cookie }
+      })
+    ).json()) as Record<string, unknown>;
+    expect(reread.autoEmbedGifs).toBe(false);
+
+    const invalid = await patchUser(routeUser.cookie, { autoEmbedGifs: "no" });
+    expect(invalid.status).toBe(422);
+  });
+
   test("setup rejects a user whose onboarding is already complete", async () => {
     const routeUser = await createRouteUser();
     const response = await routeRequest("/api/users/setup", {

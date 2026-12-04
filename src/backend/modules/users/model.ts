@@ -18,7 +18,8 @@ export const CurrentUserSchema = z.object({
   bio: z.string().nullable(),
   avatarMediaId: z.string().nullable(),
   avatar: MediaSchema.nullable(),
-  letterboxStyle: letterboxStyleSchema
+  letterboxStyle: letterboxStyleSchema,
+  autoEmbedGifs: z.boolean()
 });
 export type CurrentUser = z.infer<typeof CurrentUserSchema>;
 

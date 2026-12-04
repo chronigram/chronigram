@@ -163,7 +163,8 @@ test("bootstrap provisioning creates an application-owned profile", () => {
     username: adminHandle,
     bio: null,
     avatarMediaId: null,
-    letterboxStyle: "transparent"
+    letterboxStyle: "transparent",
+    autoEmbedGifs: true
   });
 });
 
@@ -1058,6 +1059,53 @@ test("updateProfile updates letterboxStyle", () => {
     expect(fetched.letterboxStyle).toBe("blur");
   } finally {
     deleteUsersWithUsername("lbuser");
+  }
+});
+
+test("getCurrentUser defaults autoEmbedGifs to true", () => {
+  const id = insertTestUser("gifdefault");
+  try {
+    expect(getCurrentUser(id).autoEmbedGifs).toBe(true);
+  } finally {
+    deleteUsersWithUsername("gifdefault");
+  }
+});
+
+test("updateProfile persists autoEmbedGifs", () => {
+  const id = insertTestUser("gifuser");
+  try {
+    const updated = updateProfile(id, { autoEmbedGifs: false });
+    expect(updated.autoEmbedGifs).toBe(false);
+
+    const profileRow = db
+      .select({ autoEmbedGifs: profiles.autoEmbedGifs })
+      .from(profiles)
+      .where(eq(profiles.userId, id))
+      .get();
+    expect(profileRow?.autoEmbedGifs).toBe(false);
+
+    expect(getCurrentUser(id).autoEmbedGifs).toBe(false);
+    expect(updateProfile(id, { autoEmbedGifs: true }).autoEmbedGifs).toBe(true);
+  } finally {
+    deleteUsersWithUsername("gifuser");
+  }
+});
+
+test("updateProfile rejects a non-boolean autoEmbedGifs", () => {
+  const id = insertTestUser("gifinvalid");
+  try {
+    let thrown: AppError | undefined;
+    try {
+      updateProfile(id, { autoEmbedGifs: "nope" as any });
+    } catch (e) {
+      thrown = e as AppError;
+    }
+    expect(thrown?.status).toBe(400);
+    expect(thrown?.body.violations?.[0]).toMatchObject({
+      field: "autoEmbedGifs"
+    });
+  } finally {
+    deleteUsersWithUsername("gifinvalid");
   }
 });
 
