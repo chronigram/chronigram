@@ -18,6 +18,7 @@ import { publicAssetRoutes } from "./lib/public-assets";
 import { apiError } from "./lib/responses";
 import { installSignalHandlers, runShutdownHooks } from "./lib/shutdown";
 import { commentsModule } from "./modules/comments";
+import { gifsModule } from "./modules/gifs";
 import { invitesModule } from "./modules/invites";
 import { mediaModule, mediaServeModule } from "./modules/media";
 import { probeImageDecodeSupport } from "./modules/media/capabilities";
@@ -45,6 +46,7 @@ const api = new Elysia({ prefix: "/api" })
   .use(postsModule)
   .use(commentsModule)
   .use(reactionsModule)
+  .use(gifsModule)
   .use(searchModule)
   .use(systemModule);
 
