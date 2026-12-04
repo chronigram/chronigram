@@ -1,7 +1,10 @@
+import { useId } from "react";
+
 import { cn } from "cn";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 
+import { useUpdateAutoEmbedGifs } from "@/frontend/api/users/mutation/useUpdateAutoEmbedGifs";
 import { useUpdateLetterboxStyle } from "@/frontend/api/users/mutation/useUpdateLetterboxStyle";
 import { useUser } from "@/frontend/api/users/query/useUser";
 import {
@@ -13,6 +16,7 @@ import {
   SegmentedControlItem
 } from "@/frontend/components/segmented-control/SegmentedControl";
 import { Card } from "@/frontend/components/ui/card";
+import { Switch } from "@/frontend/components/ui/switch";
 import {
   DEFAULT_LETTERBOX_STYLE,
   LETTERBOX_STYLES,
@@ -29,7 +33,9 @@ export function PreferencesCard() {
   const { theme, setTheme } = useTheme();
   const activeTheme = theme ?? "light";
 
+  const switchId = useId();
   const { data: user } = useUser();
+  const { mutate: updateAutoEmbedGifs } = useUpdateAutoEmbedGifs();
   const { mutate: updateStyle, isPending } = useUpdateLetterboxStyle();
   const currentStyle = user?.letterboxStyle ?? DEFAULT_LETTERBOX_STYLE;
 
@@ -50,6 +56,24 @@ export function PreferencesCard() {
             </SegmentedControlItem>
           ))}
         </SegmentedControl>
+      </div>
+
+      {/* Auto-embed GIF links */}
+      <div className="flex items-center justify-between gap-3 px-4 py-3.5">
+        <label htmlFor={switchId} className="cursor-pointer">
+          <span className="block text-sm font-medium">
+            Auto-embed GIF links
+          </span>
+          <span className="block text-xs text-muted-foreground">
+            Turn pasted or typed Tenor, Klipy, and Giphy links in comments into
+            images.
+          </span>
+        </label>
+        <Switch
+          id={switchId}
+          checked={user?.autoEmbedGifs ?? true}
+          onCheckedChange={updateAutoEmbedGifs}
+        />
       </div>
 
       {/* Letterbox pref */}
@@ -85,7 +109,7 @@ export function PreferencesCard() {
           <img
             src="/letterbox-preview.jpg"
             alt=""
-            className="relative z-[1] h-[82%] w-auto"
+            className="relative z-1 h-[82%] w-auto"
           />
 
           {/* Overlay pill (dock language) */}

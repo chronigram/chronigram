@@ -27,12 +27,13 @@ export function CommentComposer({
 }) {
   const {
     body,
-    setBody,
+    handleBodyChange,
     attachment,
     uploadError,
     isUploading,
     isPosting,
     isPreparing,
+    isSubmittingGif,
     canSubmit,
     fileInputRef,
     textareaRef,
@@ -126,9 +127,10 @@ export function CommentComposer({
           <textarea
             ref={textareaRef}
             value={body}
-            onChange={event => setBody(event.target.value)}
+            onChange={handleBodyChange}
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
+            disabled={isSubmittingGif}
             maxLength={MAX_COMMENT_LENGTH}
             placeholder={
               replyTarget
@@ -159,7 +161,7 @@ export function CommentComposer({
               onClick={submit}
               className="h-8 rounded-full px-3.5 text-xs font-semibold shadow-none transition-all"
             >
-              {isPosting ? (
+              {isPosting || isSubmittingGif ? (
                 <Loader2 className="size-3.5 animate-spin" />
               ) : (
                 "Post"
