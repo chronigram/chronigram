@@ -3,7 +3,10 @@ import { useId } from "react";
 import { cn } from "cn";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
+import { Link } from "react-router";
 
+import { userIsAdmin } from "@/frontend/api/auth";
+import { useAdminGifSettings } from "@/frontend/api/gifs/query/useAdminGifSettings";
 import { useUpdateAutoEmbedGifs } from "@/frontend/api/users/mutation/useUpdateAutoEmbedGifs";
 import { useUpdateLetterboxStyle } from "@/frontend/api/users/mutation/useUpdateLetterboxStyle";
 import { useUser } from "@/frontend/api/users/query/useUser";
@@ -39,6 +42,12 @@ export function PreferencesCard() {
   const { mutate: updateStyle, isPending } = useUpdateLetterboxStyle();
   const currentStyle = user?.letterboxStyle ?? DEFAULT_LETTERBOX_STYLE;
 
+  const isAdmin = userIsAdmin(user);
+  const autoEmbedGifs = user?.autoEmbedGifs ?? true;
+  const gifSettings = useAdminGifSettings({ enabled: isAdmin });
+  const showKlipyKeyNote =
+    isAdmin && autoEmbedGifs && gifSettings.data?.hasKlipyApiKey === false;
+
   return (
     <Card className="gap-0! py-0! overflow-hidden @container divide-y divide-border">
       {/* Theme row */}
@@ -60,18 +69,31 @@ export function PreferencesCard() {
 
       {/* Auto-embed GIF links */}
       <div className="flex items-center justify-between gap-3 px-4 py-3.5">
-        <label htmlFor={switchId} className="cursor-pointer">
-          <span className="block text-sm font-medium">
-            Auto-embed GIF links
-          </span>
-          <span className="block text-xs text-muted-foreground">
-            Turn pasted or typed Tenor, Klipy, and Giphy links in comments into
-            images.
-          </span>
-        </label>
+        <div className="min-w-0">
+          <label htmlFor={switchId} className="cursor-pointer">
+            <span className="block text-sm font-medium">
+              Auto-embed GIF links
+            </span>
+            <span className="block text-xs text-muted-foreground">
+              Turn pasted or typed Tenor, Klipy, and Giphy links in comments
+              into images.
+            </span>
+          </label>
+          {showKlipyKeyNote && (
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              Klipy page links may not embed without an API key.{" "}
+              <Link
+                to="/settings/admin/gifs"
+                className="font-medium text-foreground underline underline-offset-2 hover:text-primary"
+              >
+                Add a Klipy API key
+              </Link>
+            </p>
+          )}
+        </div>
         <Switch
           id={switchId}
-          checked={user?.autoEmbedGifs ?? true}
+          checked={autoEmbedGifs}
           onCheckedChange={updateAutoEmbedGifs}
         />
       </div>

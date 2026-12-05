@@ -2,7 +2,10 @@ import type { GifContentRating } from "@/shared/gifs";
 
 import type { GifPickerPageResponse } from "../model";
 
-export type GifResolverContext = { fetchImpl?: typeof fetch };
+export type GifResolverContext = {
+  fetchImpl?: typeof fetch;
+  apiKey?: string | null;
+};
 
 export type GifShareResolver = (
   sourceUrl: string,

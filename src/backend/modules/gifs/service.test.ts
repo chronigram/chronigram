@@ -1,11 +1,17 @@
-import { describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 
+import { gifPickerSettings } from "@/backend/db/schema";
+import { db } from "@/backend/lib/db";
 import { AppError } from "@/backend/lib/errors";
 import { mockFetch } from "@/backend/tests/mock-fetch";
 
+import { GIF_SETTINGS_ID } from "./constants";
 import { resolveGifShareUrl } from "./service";
 
 const CDN_URL = "https://media1.tenor.com/m/abc/cat.gif";
+const KLIPY_CDN_URL = "https://cdn.klipy.com/ii/abc.gif";
+const KLIPY_SHARE_URL = "https://klipy.com/gifs/funny-cat";
+const KLIPY_ITEMS_URL = "https://api.klipy.com/api/v1/saved-key/gifs/items";
 const OEMBED_PREFIX = "https://giphy.com/services/oembed";
 
 const isOembed = (url: string) => url.startsWith(OEMBED_PREFIX);
@@ -22,6 +28,40 @@ const jsonResponse = (body: unknown) =>
     headers: { "content-type": "application/json" }
   });
 
+const challengeResponse = () =>
+  new Response("<title>Just a moment...</title>", {
+    status: 403,
+    headers: { "cf-mitigated": "challenge" }
+  });
+
+const klipyItemsOk = () =>
+  jsonResponse({
+    result: true,
+    data: {
+      data: [
+        {
+          type: "gif",
+          file: { md: { gif: { url: KLIPY_CDN_URL, size: 1_000 } } }
+        }
+      ]
+    }
+  });
+
+function seedGifSettings(
+  overrides: Partial<typeof gifPickerSettings.$inferInsert> = {}
+) {
+  db.insert(gifPickerSettings)
+    .values({
+      id: GIF_SETTINGS_ID,
+      enabled: false,
+      provider: "klipy",
+      klipyApiKey: "saved-key",
+      contentRating: "pg",
+      ...overrides
+    })
+    .run();
+}
+
 async function expectBadRequest(promise: Promise<unknown>): Promise<AppError> {
   try {
     await promise;
@@ -33,6 +73,10 @@ async function expectBadRequest(promise: Promise<unknown>): Promise<AppError> {
 }
 
 describe("resolveGifShareUrl", () => {
+  beforeEach(() => {
+    db.delete(gifPickerSettings).run();
+  });
+
   test("returns direct CDN links without a network call", async () => {
     const { fetchImpl, calls } = mockFetch(() => {
       throw new Error("should not fetch");
@@ -61,17 +105,70 @@ describe("resolveGifShareUrl", () => {
     ).resolves.toBe(CDN_URL);
   });
 
-  test("reads the og:image on a klipy share page", async () => {
-    const klipyUrl = "https://cdn.klipy.com/ii/abc.gif";
-    const { fetchImpl } = mockFetch(() =>
+  test("falls back to the klipy og:image when no API key is saved", async () => {
+    const { fetchImpl, calls } = mockFetch(() =>
       htmlResponse(
-        `<html><head><meta property="og:image" content="${klipyUrl}"></head></html>`
+        `<html><head><meta property="og:image" content="${KLIPY_CDN_URL}"></head></html>`
       )
     );
 
     await expect(
-      resolveGifShareUrl("https://klipy.com/gifs/funny-cat", { fetchImpl })
-    ).resolves.toBe(klipyUrl);
+      resolveGifShareUrl(KLIPY_SHARE_URL, { fetchImpl })
+    ).resolves.toBe(KLIPY_CDN_URL);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe(KLIPY_SHARE_URL);
+  });
+
+  test("resolves klipy share links through the saved API key while the picker is off", async () => {
+    seedGifSettings({ klipyApiKey: "saved-key", enabled: false });
+    const { fetchImpl, calls } = mockFetch(url =>
+      url.startsWith("https://api.klipy.com")
+        ? klipyItemsOk()
+        : challengeResponse()
+    );
+
+    await expect(
+      resolveGifShareUrl(KLIPY_SHARE_URL, { fetchImpl })
+    ).resolves.toBe(KLIPY_CDN_URL);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe(`${KLIPY_ITEMS_URL}?slugs=funny-cat`);
+  });
+
+  test("uses the saved klipy key even when the picker provider is giphy", async () => {
+    seedGifSettings({
+      klipyApiKey: "saved-key",
+      giphyApiKey: "giphy-key",
+      provider: "giphy",
+      enabled: true
+    });
+    const { fetchImpl, calls } = mockFetch(url =>
+      url.startsWith("https://api.klipy.com")
+        ? klipyItemsOk()
+        : challengeResponse()
+    );
+
+    await expect(
+      resolveGifShareUrl(KLIPY_SHARE_URL, { fetchImpl })
+    ).resolves.toBe(KLIPY_CDN_URL);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe(`${KLIPY_ITEMS_URL}?slugs=funny-cat`);
+  });
+
+  test("rejects the link when the klipy API and HTML fallback both fail", async () => {
+    seedGifSettings({ klipyApiKey: "saved-key" });
+    const { fetchImpl, calls } = mockFetch(() => challengeResponse());
+
+    const error = await expectBadRequest(
+      resolveGifShareUrl(KLIPY_SHARE_URL, { fetchImpl })
+    );
+    expect(error.status).toBe(400);
+    expect(error.body.message).toBe("Could not find a GIF at that link");
+    expect(calls.map(call => call.url)).toEqual([
+      `${KLIPY_ITEMS_URL}?slugs=funny-cat`,
+      KLIPY_SHARE_URL
+    ]);
   });
 
   test("falls back to the giphy oembed endpoint with manual redirects", async () => {

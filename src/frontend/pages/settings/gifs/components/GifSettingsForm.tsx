@@ -115,7 +115,6 @@ export function GifSettingsForm({
 
   const handleServerError = useServerErrors(setError);
 
-  const provider = watch("provider");
   const contentRating = watch("contentRating");
   const klipyApiKey = watch("klipyApiKey") ?? "";
   const giphyApiKey = watch("giphyApiKey") ?? "";
@@ -283,7 +282,6 @@ export function GifSettingsForm({
                       value={field.value}
                       onValueChange={value => {
                         field.onChange(value);
-                        invalidateTestRequest();
                         clearErrors(["provider", "klipyApiKey", "giphyApiKey"]);
                         clearErrors("root");
                       }}
@@ -307,7 +305,8 @@ export function GifSettingsForm({
                     </RadioGroup>
                     <FieldDescription>
                       Both providers keep their own key below. Only the selected
-                      one is used.
+                      one is used for the picker. A saved Klipy key is also used
+                      to resolve Klipy links.
                     </FieldDescription>
                     {fieldState.invalid && (
                       <FieldError errors={[fieldState.error]} />
@@ -353,11 +352,11 @@ export function GifSettingsForm({
                   key={config.provider}
                   control={control}
                   config={config}
-                  active={provider === config.provider}
                   clearing={
                     config.provider === "klipy" ? clearingKlipy : clearingGiphy
                   }
                   saving={saving}
+                  testPending={testKey.isPending}
                   testing={
                     testKey.isPending &&
                     testKey.variables?.provider === config.provider
@@ -403,9 +402,9 @@ export function GifSettingsForm({
 type GifApiKeyFieldProps = {
   control: Control<GifSettingsFormValues>;
   config: KeyFieldConfig;
-  active: boolean;
   clearing: boolean;
   saving: boolean;
+  testPending: boolean;
   testing: boolean;
   testFeedback: TestFeedback | null;
   onTest: () => void;
@@ -417,9 +416,9 @@ type GifApiKeyFieldProps = {
 function GifApiKeyField({
   control,
   config,
-  active,
   clearing,
   saving,
+  testPending,
   testing,
   testFeedback,
   onTest,
@@ -437,20 +436,18 @@ function GifApiKeyField({
         <Field data-invalid={fieldState.invalid}>
           <div className="flex items-center justify-between gap-3">
             <FieldLabel htmlFor={field.name}>{label}</FieldLabel>
-            {active && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={onTest}
-                disabled={saving || testing}
-              >
-                {testing && (
-                  <Loader2 aria-hidden="true" className="animate-spin" />
-                )}
-                Test key
-              </Button>
-            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onTest}
+              disabled={saving || testPending}
+            >
+              {testing && (
+                <Loader2 aria-hidden="true" className="animate-spin" />
+              )}
+              Test key
+            </Button>
           </div>
           <PasswordInput
             {...field}

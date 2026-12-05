@@ -11,6 +11,9 @@ export const adminGifSettingsOptions = queryOptions({
   }
 });
 
-export function useAdminGifSettings() {
-  return useQuery(adminGifSettingsOptions);
+export function useAdminGifSettings(options?: { enabled?: boolean }) {
+  return useQuery({
+    ...adminGifSettingsOptions,
+    enabled: options?.enabled
+  });
 }

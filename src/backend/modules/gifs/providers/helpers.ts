@@ -9,18 +9,27 @@ export function isRecord(value: unknown): value is JsonRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function readRendition(candidate: unknown): GifPickerRendition | null {
+function readAllowedMediaUrl(candidate: unknown): string | null {
   if (!isRecord(candidate)) return null;
 
   const url = candidate["url"];
   if (typeof url !== "string" || !isAllowedGifMediaUrl(url)) return null;
 
+  const bytes = readByteSize(candidate["size"]);
+  if (bytes !== null && bytes > MAX_IMAGE_SIZE_BYTES) return null;
+
+  return url;
+}
+
+function readRendition(candidate: unknown): GifPickerRendition | null {
+  if (!isRecord(candidate)) return null;
+
+  const url = readAllowedMediaUrl(candidate);
+  if (!url) return null;
+
   const width = readPositiveInt(candidate["width"]);
   const height = readPositiveInt(candidate["height"]);
   if (!width || !height) return null;
-
-  const bytes = readByteSize(candidate["size"]);
-  if (bytes !== null && bytes > MAX_IMAGE_SIZE_BYTES) return null;
 
   return { url, width, height };
 }
@@ -31,6 +40,16 @@ export function firstRendition(
   for (const candidate of candidates) {
     const rendition = readRendition(candidate);
     if (rendition) return rendition;
+  }
+  return null;
+}
+
+export function firstAllowedMediaUrl(
+  candidates: readonly unknown[]
+): string | null {
+  for (const candidate of candidates) {
+    const url = readAllowedMediaUrl(candidate);
+    if (url) return url;
   }
   return null;
 }

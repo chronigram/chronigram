@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { mockFetch } from "@/backend/tests/mock-fetch";
 import { MAX_IMAGE_SIZE_BYTES } from "@/shared/media";
 
-import { klipySearchProvider } from "./klipy";
+import { klipySearchProvider, resolveKlipyShareUrl } from "./klipy";
 import { GifProviderError, type GifSearchContext } from "./types";
 
 const CTX: GifSearchContext = {
@@ -333,5 +333,287 @@ describe("klipySearchProvider failures", () => {
         "unavailable"
       );
     }
+  });
+});
+
+describe("resolveKlipyShareUrl", () => {
+  const htmlResponse = (html: string) =>
+    new Response(html, {
+      status: 200,
+      headers: { "content-type": "text/html" }
+    });
+
+  const itemsResponse = (items: unknown[]) =>
+    jsonResponse({ result: true, data: { data: items } });
+
+  const ogImageHtml = (mediaUrl: string) =>
+    `<html><head><meta property="og:image" content="${mediaUrl}"></head></html>`;
+
+  test("maps share paths to items endpoints without scraping HTML", async () => {
+    const cases = [
+      {
+        share: "https://klipy.com/gifs/anya-anya-forger-anime-4",
+        resource: "gifs",
+        slug: "anya-anya-forger-anime-4"
+      },
+      {
+        share: "https://klipy.com/ai-gifs/dream-cat-9",
+        resource: "gifs",
+        slug: "dream-cat-9"
+      },
+      {
+        share: "https://klipy.com/stickers/wave-b6c8f",
+        resource: "stickers",
+        slug: "wave-b6c8f"
+      },
+      {
+        share: "https://klipy.com/memes/drake-123",
+        resource: "static-memes",
+        slug: "drake-123"
+      }
+    ] as const;
+
+    for (const { share, resource, slug } of cases) {
+      const { fetchImpl, calls } = mockFetch(() =>
+        itemsResponse([klipyItem()])
+      );
+
+      await expect(
+        resolveKlipyShareUrl(share, { apiKey: "test-key", fetchImpl })
+      ).resolves.toBe(url("md.gif"));
+
+      expect(calls).toHaveLength(1);
+      const requestUrl = new URL(calls[0]!.url);
+      expect(requestUrl.origin + requestUrl.pathname).toBe(
+        `https://api.klipy.com/api/v1/test-key/${resource}/items`
+      );
+      expect(requestUrl.searchParams.get("slugs")).toBe(slug);
+    }
+  });
+
+  test("encodes the API key inside the items path", async () => {
+    const { fetchImpl, calls } = mockFetch(() => itemsResponse([klipyItem()]));
+
+    await resolveKlipyShareUrl("https://klipy.com/gifs/hello", {
+      apiKey: "key/with space",
+      fetchImpl
+    });
+
+    expect(new URL(calls[0]!.url).pathname).toBe(
+      "/api/v1/key%2Fwith%20space/gifs/items"
+    );
+  });
+
+  test("ignores trailing slashes and query params on share URLs", async () => {
+    const { fetchImpl, calls } = mockFetch(() => itemsResponse([klipyItem()]));
+
+    await expect(
+      resolveKlipyShareUrl(
+        "https://klipy.com/gifs/anya-anya-forger-anime-4/?utm_source=copy",
+        { apiKey: "test-key", fetchImpl }
+      )
+    ).resolves.toBe(url("md.gif"));
+
+    const requestUrl = new URL(calls[0]!.url);
+    expect(requestUrl.pathname).toBe("/api/v1/test-key/gifs/items");
+    expect(requestUrl.searchParams.get("slugs")).toBe(
+      "anya-anya-forger-anime-4"
+    );
+  });
+
+  test("picks renditions in md, hd, sm priority without needing dimensions", async () => {
+    const { fetchImpl } = mockFetch(() =>
+      itemsResponse([
+        {
+          type: "sticker",
+          file: {
+            hd: { gif: { url: url("hd.gif"), size: 1_000 } },
+            md: {
+              gif: { url: url("md.gif"), size: 1_000 },
+              webp: { url: url("md.webp"), size: 1_000 }
+            },
+            sm: { gif: { url: url("sm.gif"), size: 1_000 } }
+          }
+        }
+      ])
+    );
+
+    await expect(
+      resolveKlipyShareUrl("https://klipy.com/stickers/wave", {
+        apiKey: "test-key",
+        fetchImpl
+      })
+    ).resolves.toBe(url("md.gif"));
+  });
+
+  test("skips oversized and disallowed-host renditions", async () => {
+    const { fetchImpl } = mockFetch(() =>
+      itemsResponse([
+        klipyItem({
+          type: "meme",
+          file: {
+            md: {
+              gif: rendition("md.gif", { size: MAX_IMAGE_SIZE_BYTES + 1 }),
+              webp: rendition("md.webp", { url: "https://evil.test/md.webp" })
+            },
+            hd: { gif: rendition("hd.gif") }
+          }
+        })
+      ])
+    );
+
+    await expect(
+      resolveKlipyShareUrl("https://klipy.com/memes/drake", {
+        apiKey: "test-key",
+        fetchImpl
+      })
+    ).resolves.toBe(url("hd.gif"));
+  });
+
+  test("falls back to sm renditions as a last resort", async () => {
+    const { fetchImpl } = mockFetch(() =>
+      itemsResponse([
+        { file: { sm: { webp: { url: url("sm.webp"), size: 1_000 } } } }
+      ])
+    );
+
+    await expect(
+      resolveKlipyShareUrl("https://klipy.com/gifs/hello", {
+        apiKey: "test-key",
+        fetchImpl
+      })
+    ).resolves.toBe(url("sm.webp"));
+  });
+
+  test("falls back across md webp, hd webp, and sm gif renditions", async () => {
+    const cases = [
+      {
+        file: {
+          md: { webp: { url: url("md.webp"), size: 1_000 } },
+          hd: { gif: { url: url("hd.gif"), size: 1_000 } }
+        },
+        expected: url("md.webp")
+      },
+      {
+        file: {
+          hd: { webp: { url: url("hd.webp"), size: 1_000 } },
+          sm: { gif: { url: url("sm.gif"), size: 1_000 } }
+        },
+        expected: url("hd.webp")
+      },
+      {
+        file: { sm: { gif: { url: url("sm.gif"), size: 1_000 } } },
+        expected: url("sm.gif")
+      }
+    ];
+
+    for (const { file, expected } of cases) {
+      const { fetchImpl } = mockFetch(() => itemsResponse([{ file }]));
+
+      await expect(
+        resolveKlipyShareUrl("https://klipy.com/gifs/hello", {
+          apiKey: "test-key",
+          fetchImpl
+        })
+      ).resolves.toBe(expected);
+    }
+  });
+
+  test("falls back to HTML metadata when no API key is provided", async () => {
+    const { fetchImpl, calls } = mockFetch(() =>
+      htmlResponse(ogImageHtml(url("hd.gif")))
+    );
+
+    await expect(
+      resolveKlipyShareUrl("https://klipy.com/gifs/hello", { fetchImpl })
+    ).resolves.toBe(url("hd.gif"));
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe("https://klipy.com/gifs/hello");
+  });
+
+  test("falls back to HTML for unmapped share paths", async () => {
+    const unmapped = [
+      "https://klipy.com/gifs/anya-anya-forger-anime-4/extra",
+      "https://klipy.com/gifs/hello,world",
+      "https://klipy.com/gifs/a%2Fb",
+      "https://klipy.com/gifs/%ZZ",
+      "https://klipy.com/constructor/hello"
+    ];
+
+    for (const share of unmapped) {
+      const { fetchImpl, calls } = mockFetch(requestUrl =>
+        requestUrl.startsWith("https://api.klipy.com")
+          ? itemsResponse([klipyItem()])
+          : htmlResponse(ogImageHtml(url("hd.gif")))
+      );
+
+      await expect(
+        resolveKlipyShareUrl(share, { apiKey: "test-key", fetchImpl })
+      ).resolves.toBe(url("hd.gif"));
+
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.url).toBe(share);
+    }
+  });
+
+  test("falls back to HTML when the items API fails", async () => {
+    const apiFailures: Array<() => Response> = [
+      () => jsonResponse({ result: false, message: "Invalid API key" }),
+      () => jsonResponse({ message: "nope" }, 401),
+      () => jsonResponse({ message: "nope" }, 403),
+      () => jsonResponse({ message: "boom" }, 500),
+      () => jsonResponse({ result: true }),
+      () => jsonResponse({ result: true, data: { data: [] } }),
+      () => {
+        throw new Error("socket closed");
+      }
+    ];
+
+    for (const apiFailure of apiFailures) {
+      const { fetchImpl, calls } = mockFetch(requestUrl =>
+        requestUrl.startsWith("https://api.klipy.com")
+          ? apiFailure()
+          : htmlResponse(ogImageHtml(url("hd.gif")))
+      );
+
+      await expect(
+        resolveKlipyShareUrl("https://klipy.com/gifs/hello", {
+          apiKey: "test-key",
+          fetchImpl
+        })
+      ).resolves.toBe(url("hd.gif"));
+
+      expect(calls).toHaveLength(2);
+      expect(calls[0]?.url).toBe(
+        "https://api.klipy.com/api/v1/test-key/gifs/items?slugs=hello"
+      );
+      expect(calls[1]?.url).toBe("https://klipy.com/gifs/hello");
+    }
+  });
+
+  test("falls back to HTML when the API returns only non-GIF assets", async () => {
+    const { fetchImpl, calls } = mockFetch(requestUrl =>
+      requestUrl.startsWith("https://api.klipy.com")
+        ? itemsResponse([
+            klipyItem({
+              type: "meme",
+              file: {
+                md: { gif: { url: url("md.jpg"), size: 1_000 } },
+                sm: { gif: { url: url("sm.png"), size: 1_000 } }
+              }
+            })
+          ])
+        : htmlResponse(ogImageHtml(url("hd.gif")))
+    );
+
+    await expect(
+      resolveKlipyShareUrl("https://klipy.com/memes/drake", {
+        apiKey: "test-key",
+        fetchImpl
+      })
+    ).resolves.toBe(url("hd.gif"));
+
+    expect(calls).toHaveLength(2);
   });
 });

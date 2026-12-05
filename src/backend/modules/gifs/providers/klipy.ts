@@ -1,8 +1,14 @@
 import { GIF_PICKER_PAGE_SIZE, type GifContentRating } from "@/shared/gifs";
 
-import { firstRendition, isRecord, readNonEmptyString } from "./helpers";
+import {
+  firstAllowedMediaUrl,
+  firstRendition,
+  isRecord,
+  readNonEmptyString
+} from "./helpers";
 import {
   GifProviderError,
+  type GifResolverContext,
   type GifSearchContext,
   type GifSearchPage,
   type GifSearchProviderAdapter,
@@ -27,8 +33,110 @@ const KLIPY_CONTENT_FILTERS: Record<GifContentRating, string> = {
   off: "off"
 };
 
-export const resolveKlipyShareUrl: GifShareResolver =
-  createHtmlMetaResolver(KLIPY_META_TAGS);
+type KlipyItemsResource = "gifs" | "stickers" | "static-memes";
+
+const SHARE_RESOURCE_BY_CATEGORY = new Map<string, KlipyItemsResource>([
+  ["gifs", "gifs"],
+  ["ai-gifs", "gifs"],
+  ["stickers", "stickers"],
+  ["memes", "static-memes"]
+]);
+
+function parseKlipyShareTarget(
+  sourceUrl: string
+): { resource: KlipyItemsResource; slug: string } | null {
+  let url: URL;
+  try {
+    url = new URL(sourceUrl);
+  } catch {
+    return null;
+  }
+
+  const segments = url.pathname.replace(/\/+$/, "").split("/").filter(Boolean);
+  if (segments.length !== 2) return null;
+
+  const resource = SHARE_RESOURCE_BY_CATEGORY.get(segments[0]!.toLowerCase());
+  if (!resource) return null;
+
+  let slug: string;
+  try {
+    slug = decodeURIComponent(segments[1]!).trim();
+  } catch {
+    return null;
+  }
+  if (!slug || slug.includes(",") || slug.includes("/")) return null;
+
+  return { resource, slug };
+}
+
+function buildItemsUrl(
+  apiKey: string,
+  resource: KlipyItemsResource,
+  slug: string
+): string {
+  const url = new URL(
+    `${KLIPY_API_BASE}/${encodeURIComponent(apiKey)}/${resource}/items`
+  );
+  url.searchParams.set("slugs", slug);
+  return url.toString();
+}
+
+function extractShareMediaUrl(body: unknown): string | null {
+  if (!isRecord(body) || body["result"] !== true) return null;
+  const data = body["data"];
+  if (!isRecord(data) || !Array.isArray(data["data"])) return null;
+
+  for (const rawItem of data["data"]) {
+    if (!isRecord(rawItem) || !isRecord(rawItem["file"])) continue;
+    const file = rawItem["file"];
+    const md = isRecord(file["md"]) ? file["md"] : null;
+    const hd = isRecord(file["hd"]) ? file["hd"] : null;
+    const sm = isRecord(file["sm"]) ? file["sm"] : null;
+
+    const mediaUrl = firstAllowedMediaUrl([
+      md?.["gif"],
+      md?.["webp"],
+      hd?.["gif"],
+      hd?.["webp"],
+      sm?.["gif"],
+      sm?.["webp"]
+    ]);
+    if (mediaUrl) return mediaUrl;
+  }
+  return null;
+}
+
+async function resolveFromKlipyApi(
+  sourceUrl: string,
+  apiKey: string,
+  ctx: GifResolverContext
+): Promise<string | null> {
+  const target = parseKlipyShareTarget(sourceUrl);
+  if (!target) return null;
+
+  try {
+    const body = await requestGifProviderJson(
+      buildItemsUrl(apiKey, target.resource, target.slug),
+      ctx
+    );
+    return extractShareMediaUrl(body);
+  } catch {
+    return null;
+  }
+}
+
+const resolveKlipyShareHtml = createHtmlMetaResolver(KLIPY_META_TAGS);
+
+export const resolveKlipyShareUrl: GifShareResolver = async (
+  sourceUrl,
+  ctx
+) => {
+  if (ctx.apiKey) {
+    const fromApi = await resolveFromKlipyApi(sourceUrl, ctx.apiKey, ctx);
+    if (fromApi) return fromApi;
+  }
+  return resolveKlipyShareHtml(sourceUrl, ctx);
+};
 
 function readPage(cursor: string | null): number {
   const parsed = cursor === null ? 1 : Number.parseInt(cursor, 10);

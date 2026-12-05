@@ -45,9 +45,11 @@ export async function resolveGifShareUrl(
   if (!parsed) throw badRequest("Unsupported GIF link");
   if (parsed.kind === "direct") return parsed.mediaUrl;
 
+  const apiKey =
+    parsed.provider === "klipy" ? getStoredGifSettings().klipyApiKey : null;
   const resolved = await GIF_SHARE_RESOLVERS[parsed.provider](
     parsed.sourceUrl,
-    { fetchImpl: deps?.fetchImpl }
+    { fetchImpl: deps?.fetchImpl, apiKey }
   );
   if (!resolved || !isAllowedGifMediaUrl(resolved)) {
     throw badRequest("Could not find a GIF at that link");
