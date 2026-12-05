@@ -1,16 +1,41 @@
-import { ChevronRight, Server, UserPlus, Users } from "lucide-react";
+import {
+  ChevronRight,
+  Clapperboard,
+  Server,
+  UserPlus,
+  Users
+} from "lucide-react";
 import { Link } from "react-router";
 
+import { useAdminGifSettings } from "@/frontend/api/gifs/query/useAdminGifSettings";
 import { usePendingInvites } from "@/frontend/api/invites/query/usePendingInvites";
 import { useMembers } from "@/frontend/api/members/query/useMembers";
 import { Card } from "@/frontend/components/ui/card";
+import type { GifSearchProvider } from "@/shared/gifs";
+
+const GIF_PROVIDER_LABELS: Record<GifSearchProvider, string> = {
+  klipy: "Klipy",
+  giphy: "Giphy"
+};
 
 export function CommunityCard() {
   const members = useMembers();
   const pending = usePendingInvites();
+  const gifSettings = useAdminGifSettings();
 
   const membersTotal = members.data?.total;
   const invitesTotal = pending.data?.total;
+  const gifData = gifSettings.data;
+  const gifProviderHasKey = gifData
+    ? gifData.provider === "klipy"
+      ? gifData.hasKlipyApiKey
+      : gifData.hasGiphyApiKey
+    : false;
+  const gifStatus = gifData
+    ? gifData.enabled && gifProviderHasKey
+      ? GIF_PROVIDER_LABELS[gifData.provider]
+      : "Off"
+    : null;
 
   return (
     <Card className="gap-0! py-0! overflow-hidden divide-y divide-border">
@@ -39,6 +64,25 @@ export function CommunityCard() {
         {typeof invitesTotal === "number" && (
           <span className="text-xs text-muted-foreground whitespace-nowrap">
             {invitesTotal} pending
+          </span>
+        )}
+        <ChevronRight
+          aria-hidden="true"
+          className="size-4 shrink-0 text-muted-foreground/70"
+        />
+      </Link>
+      <Link
+        to="admin/gifs"
+        className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/45"
+      >
+        <Clapperboard
+          aria-hidden="true"
+          className="size-5 shrink-0 text-primary"
+        />
+        <span className="flex-1 min-w-0 text-sm font-medium">GIF picker</span>
+        {gifStatus && (
+          <span className="text-xs text-muted-foreground whitespace-nowrap">
+            {gifStatus}
           </span>
         )}
         <ChevronRight

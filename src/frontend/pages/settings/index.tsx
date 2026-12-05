@@ -4,6 +4,7 @@ import { ProtectedRoute } from "@/frontend/components/auth/ProtectedRoute";
 
 import { EditProfilePage } from "./account/EditProfilePage";
 import { AdminOutlet } from "./components/AdminOutlet";
+import { GifSettingsPage } from "./gifs/GifSettingsPage";
 import { InvitesPage } from "./invites/InvitesPage";
 import { MembersPage } from "./members/MembersPage";
 import { SettingsPage } from "./SettingsPage";
@@ -17,6 +18,7 @@ export const settingsRoutes = (
       <Route index element={<Navigate to=".." />} />
       <Route path="invites" element={<InvitesPage />} />
       <Route path="members" element={<MembersPage />} />
+      <Route path="gifs" element={<GifSettingsPage />} />
       <Route path="system" element={<SystemPage />} />
     </Route>
   </Route>
