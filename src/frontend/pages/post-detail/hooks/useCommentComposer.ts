@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ChangeEvent, ClipboardEvent } from "react";
 
 import type { CommentView } from "@/backend/modules/comments/model";
+import type { GifPickerItem } from "@/backend/modules/gifs/model";
 import { useSession } from "@/frontend/api/auth";
 import { useCreateComment } from "@/frontend/api/comments/mutation/useCreateComment";
 import { useResolveGif } from "@/frontend/api/gifs/mutation/useResolveGif";
@@ -17,7 +18,7 @@ import { validatePickedImageFile } from "@/frontend/components/upload-manager/qu
 import { apiErrorMessage } from "@/frontend/lib/api-error";
 import { extractPastedImage } from "@/frontend/lib/clipboard";
 import { MAX_COMMENT_LENGTH } from "@/shared/comments";
-import type { ParsedGifUrl } from "@/shared/gifs";
+import type { GifSearchProvider, ParsedGifUrl } from "@/shared/gifs";
 
 import type { ReplyTarget } from "../components/CommentComposer";
 import {
@@ -311,6 +312,34 @@ export function useCommentComposer({
     });
   }
 
+  function handleGifSelect(gif: GifPickerItem, provider: GifSearchProvider) {
+    if (!canAttach) return;
+
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+
+    const parsed: ParsedGifUrl = {
+      kind: "direct",
+      provider,
+      sourceUrl: gif.media.url,
+      mediaUrl: gif.media.url
+    };
+
+    void ingestPreparedOrFetchedFile({
+      initialAttachment: {
+        file: null,
+        previewUrl: gif.preview.url,
+        mediaId: null
+      },
+      loadFile: signal =>
+        fetchGifAsFile(parsed, { resolveUrl: resolveGifUrl, signal }),
+      fallbackError: "Could not attach GIF",
+      silentError: false
+    });
+  }
+
   function handleBodyChange(event: ChangeEvent<HTMLTextAreaElement>) {
     const nextValue = event.target.value;
     if (nextValue.trim().length === 0) {
@@ -474,6 +503,7 @@ export function useCommentComposer({
     textareaRef,
     handleFileSelect,
     handlePaste,
+    handleGifSelect,
     clearAttachment,
     submit,
     isPostError: createCommentMutation.isError

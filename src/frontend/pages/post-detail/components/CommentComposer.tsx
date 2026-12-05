@@ -3,6 +3,8 @@ import type React from "react";
 import { ImagePlus, Loader2, X } from "lucide-react";
 
 import type { CommentView } from "@/backend/modules/comments/model";
+import { useGifConfig } from "@/frontend/api/gifs/query/useGifConfig";
+import { GifPicker } from "@/frontend/components/gif-picker/GifPicker";
 import { Button } from "@/frontend/components/ui/button";
 import { MAX_COMMENT_LENGTH } from "@/shared/comments";
 import { CLIENT_IMAGE_TYPES_ACCEPT } from "@/shared/media";
@@ -25,6 +27,8 @@ export function CommentComposer({
   onClearReply?: () => void;
   onPosted?: (comment: CommentView) => void;
 }) {
+  const { data: gifConfig } = useGifConfig();
+  const gifProvider = gifConfig?.enabled ? gifConfig.provider : null;
   const {
     body,
     handleBodyChange,
@@ -39,6 +43,7 @@ export function CommentComposer({
     textareaRef,
     handleFileSelect,
     handlePaste,
+    handleGifSelect,
     clearAttachment,
     submit,
     isPostError
@@ -153,6 +158,14 @@ export function CommentComposer({
             >
               <ImagePlus className="size-4" />
             </Button>
+
+            {gifProvider && (
+              <GifPicker
+                provider={gifProvider}
+                disabled={Boolean(attachment) || isUploading || isPreparing}
+                onSelect={gif => handleGifSelect(gif, gifProvider)}
+              />
+            )}
 
             <Button
               type="button"
