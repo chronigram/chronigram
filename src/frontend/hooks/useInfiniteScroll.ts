@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-import { useInView } from "./useInView";
+import { type InViewOptions, useInView } from "./useInView";
 
 export type InfiniteQueryControls = {
   hasNextPage: boolean;
@@ -8,13 +8,52 @@ export type InfiniteQueryControls = {
   fetchNextPage: () => unknown;
 };
 
+export type ViewportBounds = {
+  top: number;
+  bottom: number;
+};
+
 export type NextPageTrigger = {
   inView: boolean;
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
   sentinel: { top: number; bottom: number } | null;
-  viewportHeight: number;
+  viewport: ViewportBounds;
 };
+
+const ROOT_MARGIN_PX = /^(-?\d+(?:\.\d+)?)px$/;
+
+function marginPx(token: string | undefined): number {
+  if (!token) return 0;
+  const match = ROOT_MARGIN_PX.exec(token);
+  return match ? Number(match[1]) : 0;
+}
+
+function verticalRootMargin(rootMargin: string | undefined): {
+  top: number;
+  bottom: number;
+} {
+  const tokens = rootMargin?.trim().split(/\s+/).filter(Boolean) ?? [];
+  const top = tokens[0];
+  const bottom = tokens[2] ?? top;
+  return { top: marginPx(top), bottom: marginPx(bottom) };
+}
+
+export function scrollViewportBounds(
+  root: Element | null,
+  rootMargin: string | undefined,
+  viewportHeight: number
+): ViewportBounds {
+  const margin = verticalRootMargin(rootMargin);
+  if (!root) {
+    return { top: 0 - margin.top, bottom: viewportHeight + margin.bottom };
+  }
+  const rect = root.getBoundingClientRect();
+  return {
+    top: rect.top - margin.top,
+    bottom: rect.bottom + margin.bottom
+  };
+}
 
 export function shouldFetchNextPage(trigger: NextPageTrigger): boolean {
   if (!trigger.inView || !trigger.hasNextPage || trigger.isFetchingNextPage) {
@@ -22,14 +61,22 @@ export function shouldFetchNextPage(trigger: NextPageTrigger): boolean {
   }
   if (!trigger.sentinel) return true;
   return (
-    trigger.sentinel.bottom > 0 && trigger.sentinel.top < trigger.viewportHeight
+    trigger.sentinel.bottom > trigger.viewport.top &&
+    trigger.sentinel.top < trigger.viewport.bottom
   );
 }
 
-export function useInfiniteScroll(query: InfiniteQueryControls) {
+export function useInfiniteScroll(
+  query: InfiniteQueryControls,
+  options?: InViewOptions
+) {
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
-  const [sentinelRef, sentinelInView, getSentinel] =
-    useInView<HTMLDivElement>();
+  const root = options?.root ?? null;
+  const rootMargin = options?.rootMargin;
+  const [sentinelRef, sentinelInView, getSentinel] = useInView<HTMLDivElement>({
+    root,
+    rootMargin
+  });
 
   useEffect(() => {
     const node = getSentinel();
@@ -40,12 +87,14 @@ export function useInfiniteScroll(query: InfiniteQueryControls) {
         hasNextPage,
         isFetchingNextPage,
         sentinel: rect ? { top: rect.top, bottom: rect.bottom } : null,
-        viewportHeight: window.innerHeight
+        viewport: scrollViewportBounds(root, rootMargin, window.innerHeight)
       })
     ) {
       fetchNextPage();
     }
   }, [
+    root,
+    rootMargin,
     sentinelInView,
     hasNextPage,
     isFetchingNextPage,
