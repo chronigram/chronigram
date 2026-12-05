@@ -65,5 +65,11 @@ export const migrationsManifest: ReadonlyArray<{
     "when": 1796394167860,
     "breakpoints": true,
     "sql": "ALTER TABLE `profiles` ADD `auto_embed_gifs` integer DEFAULT true NOT NULL;"
+  },
+  {
+    "tag": "0010_gif_picker_settings",
+    "when": 1796446760565,
+    "breakpoints": true,
+    "sql": "CREATE TABLE `gif_picker_settings` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`enabled` integer DEFAULT false NOT NULL,\n\t`provider` text DEFAULT 'klipy' NOT NULL,\n\t`klipy_api_key` text,\n\t`giphy_api_key` text,\n\t`content_rating` text DEFAULT 'pg' NOT NULL,\n\t`updated_at` integer DEFAULT (unixepoch()) NOT NULL\n);\n"
   }
 ];

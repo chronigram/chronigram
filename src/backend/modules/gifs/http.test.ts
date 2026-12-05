@@ -3,10 +3,10 @@ import { describe, expect, test } from "bun:test";
 import { AppError } from "@/backend/lib/errors";
 import { mockFetch } from "@/backend/tests/mock-fetch";
 
+import { GIF_USER_AGENT } from "./constants";
 import {
   extractHtmlMetaImage,
   fetchSharePageHead,
-  GIF_USER_AGENT,
   type GifPageHead
 } from "./http";
 

@@ -20,6 +20,7 @@ import {
   type AnySQLiteColumn
 } from "drizzle-orm/sqlite-core";
 
+import type { GifContentRating, GifSearchProvider } from "@/shared/gifs";
 import type { LetterboxStyle, MediaKind, MediaVariant } from "@/shared/media";
 
 // Import `user` as a local binding so domain tables can FK to it; the
@@ -232,6 +233,27 @@ export const inviteTombstones = sqliteTable(
   t => [index("invite_tombstones_user_id_idx").on(t.userId)]
 );
 
+// Single-row instance configuration for the GIF picker ("default"). API keys
+// stay plaintext: rotating BETTER_AUTH_SECRET must never invalidate them, and
+// admin reads are masked in the gifs service.
+export const gifPickerSettings = sqliteTable("gif_picker_settings", {
+  id: text("id").primaryKey(),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(false),
+  provider: text("provider")
+    .$type<GifSearchProvider>()
+    .notNull()
+    .default("klipy"),
+  klipyApiKey: text("klipy_api_key"),
+  giphyApiKey: text("giphy_api_key"),
+  contentRating: text("content_rating")
+    .$type<GifContentRating>()
+    .notNull()
+    .default("pg"),
+  updatedAt: integer("updated_at", { mode: "timestamp" })
+    .notNull()
+    .default(sql`(unixepoch())`)
+});
+
 // Generated WebP variant storage keys, keyed by variant name. The original
 // bytes are addressed by media.path; this holds only the derived variants.
 export type MediaVariants = Record<MediaVariant, string>;
@@ -242,3 +264,4 @@ export type Post = typeof posts.$inferSelect;
 export type Comment = typeof comments.$inferSelect;
 export type Reaction = typeof reactions.$inferSelect;
 export type InviteTombstone = typeof inviteTombstones.$inferSelect;
+export type GifPickerSettings = typeof gifPickerSettings.$inferSelect;

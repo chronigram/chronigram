@@ -5,7 +5,14 @@ import { klipyProvider } from "./providers/klipy";
 import { tenorProvider } from "./providers/tenor";
 import type { GifProvider, GifProviderSpec, ParsedGifUrl } from "./types";
 
-export type { GifProvider, GifProviderSpec, ParsedGifUrl } from "./types";
+export type {
+  GifContentRating,
+  GifProvider,
+  GifProviderSpec,
+  GifSearchProvider,
+  ParsedGifUrl
+} from "./types";
+export * from "./picker";
 
 export const GIF_PROVIDERS = {
   tenor: tenorProvider,

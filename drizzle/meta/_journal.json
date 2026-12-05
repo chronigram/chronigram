@@ -71,6 +71,13 @@
       "when": 1796394167860,
       "tag": "0009_auto_embed_gifs",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796446760565,
+      "tag": "0010_gif_picker_settings",
+      "breakpoints": true
     }
   ]
 }

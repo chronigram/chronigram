@@ -1,17 +1,23 @@
 import { badRequest } from "@/backend/lib/errors";
 import { isAllowedGifMediaUrl, parseGifUrl } from "@/shared/gifs";
 
-import type { GifResolverContext, GifShareResolver } from "./providers/types";
+import {
+  GIF_REQUEST_TIMEOUT_MS,
+  GIF_USER_AGENT,
+  MAX_METADATA_BYTES
+} from "./constants";
+import {
+  GifProviderError,
+  type GifResolverContext,
+  type GifShareResolver
+} from "./providers/types";
 
 const MAX_REDIRECTS = 4;
-
-export const MAX_METADATA_BYTES = 64 * 1024;
-export const GIF_REQUEST_TIMEOUT_MS = 5_000;
-export const GIF_USER_AGENT = "Chronigram/1.0";
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const IMAGE_CONTENT_TYPES = new Set(["image/gif", "image/webp"]);
 const HTML_ACCEPT = "text/html,application/xhtml+xml";
+const JSON_ACCEPT = "application/json";
 const HTML_HEAD_CLOSE = /<\/head>/i;
 
 const META_TAG = /<meta\b[^>]*>/gi;
@@ -33,6 +39,40 @@ export async function cancelResponseBody(response: Response): Promise<void> {
     await response.body?.cancel();
   } catch {
     return;
+  }
+}
+
+export async function requestGifProviderJson(
+  url: string,
+  ctx: GifResolverContext
+): Promise<unknown> {
+  const fetchImpl = ctx.fetchImpl ?? fetch;
+
+  let response: Response;
+  try {
+    response = await fetchImpl(url, {
+      redirect: "manual",
+      headers: { accept: JSON_ACCEPT, "user-agent": GIF_USER_AGENT },
+      signal: AbortSignal.timeout(GIF_REQUEST_TIMEOUT_MS)
+    });
+  } catch {
+    throw new GifProviderError("unavailable");
+  }
+
+  if (response.status === 401 || response.status === 403) {
+    await cancelResponseBody(response);
+    throw new GifProviderError("auth");
+  }
+
+  if (response.status !== 200) {
+    await cancelResponseBody(response);
+    throw new GifProviderError("unavailable");
+  }
+
+  try {
+    return await response.json();
+  } catch {
+    throw new GifProviderError("unavailable");
   }
 }
 
