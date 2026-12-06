@@ -9,7 +9,7 @@ import { Button } from "@/frontend/components/ui/button";
 import { MAX_COMMENT_LENGTH } from "@/shared/comments";
 import { CLIENT_IMAGE_TYPES_ACCEPT } from "@/shared/media";
 
-import { useCommentComposer } from "../hooks/useCommentComposer";
+import { useCommentComposer } from "./useCommentComposer";
 
 export type ReplyTarget = {
   commentId: string;

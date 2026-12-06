@@ -6,6 +6,7 @@ import { Link, useNavigate, useParams } from "react-router";
 
 import { usePostComments } from "@/frontend/api/comments/query/usePostComments";
 import { usePostDetail } from "@/frontend/api/posts/query/usePostDetail";
+import { CommentComposer } from "@/frontend/components/comment-composer/CommentComposer";
 import { executeBackNavigation } from "@/frontend/components/layout/back-navigation";
 import { PageHeader } from "@/frontend/components/layout/PageHeader";
 import { PageLayout } from "@/frontend/components/layout/PageLayout";
@@ -22,7 +23,6 @@ import { formatRelativeTime } from "@/frontend/lib/date";
 import { mediaUrl } from "@/frontend/lib/media";
 import { initials } from "@/frontend/lib/string";
 
-import { CommentComposer } from "./components/CommentComposer";
 import { CommentList } from "./components/CommentList";
 import { MediaCarousel } from "./components/MediaCarousel";
 import { PostDetailCaption } from "./components/PostDetailCaption";

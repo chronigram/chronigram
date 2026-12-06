@@ -8,9 +8,8 @@ import {
   fetchRepliesPage,
   repliesKey
 } from "@/frontend/api/comments/query/useThreadReplies";
+import type { ReplyTarget } from "@/frontend/components/comment-composer/CommentComposer";
 import { useInView } from "@/frontend/hooks/useInView";
-
-import type { ReplyTarget } from "../components/CommentComposer";
 
 export function usePostDetailActions() {
   const qc = useQueryClient();

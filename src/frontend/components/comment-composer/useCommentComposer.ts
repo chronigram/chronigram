@@ -3,37 +3,22 @@ import type { ChangeEvent, ClipboardEvent } from "react";
 
 import type { CommentView } from "@/backend/modules/comments/model";
 import type { GifPickerItem } from "@/backend/modules/gifs/model";
-import { useSession } from "@/frontend/api/auth";
 import { useCreateComment } from "@/frontend/api/comments/mutation/useCreateComment";
 import { useResolveGif } from "@/frontend/api/gifs/mutation/useResolveGif";
-import { useUploadMedia } from "@/frontend/api/media/mutation/useUploadMedia";
-import { useMediaCapabilities } from "@/frontend/api/media/query/useMediaCapabilities";
 import { useUser } from "@/frontend/api/users/query/useUser";
-import {
-  convertHeicFile,
-  isHeicFile
-} from "@/frontend/components/upload-manager/image/heic";
-import { ensureServerDecodable } from "@/frontend/components/upload-manager/image/reencode";
-import { validatePickedImageFile } from "@/frontend/components/upload-manager/queue/manager";
-import { apiErrorMessage } from "@/frontend/lib/api-error";
 import { extractPastedImage } from "@/frontend/lib/clipboard";
 import { MAX_COMMENT_LENGTH } from "@/shared/comments";
 import type { GifSearchProvider, ParsedGifUrl } from "@/shared/gifs";
 
-import type { ReplyTarget } from "../components/CommentComposer";
+import type { ReplyTarget } from "./CommentComposer";
 import {
   applyPastedGifExtraction,
   applySubmitGifExtraction,
   applyWhitespaceGifExtraction,
   fetchGifAsFile,
   restoreGifToken
-} from "../helpers";
-
-interface CommentAttachment {
-  file: File | null;
-  previewUrl: string | null;
-  mediaId: string | null;
-}
+} from "./helpers";
+import { useCommentAttachment } from "./useCommentAttachment";
 
 interface GifRecovery {
   expectedBody: string;
@@ -42,7 +27,7 @@ interface GifRecovery {
   restoreBody?: string;
 }
 
-export function canSubmitComment(
+function canSubmitComment(
   body: string,
   mediaId: string | null | undefined,
   isPending: boolean
@@ -62,49 +47,26 @@ export function useCommentComposer({
   onClearReply?: () => void;
   onPosted?: (comment: CommentView) => void;
 }) {
-  const { data: session } = useSession();
   const { data: user } = useUser();
   const autoEmbedGifs = user?.autoEmbedGifs ?? true;
-  const decodable = useMediaCapabilities();
+  const att = useCommentAttachment();
   const [body, setBody] = useState("");
-  const [attachment, setAttachment] = useState<CommentAttachment | null>(null);
-  const [uploadError, setUploadError] = useState<string | null>(null);
-  const [isPreparing, setIsPreparing] = useState(false);
   const [isSubmittingGif, setIsSubmittingGif] = useState(false);
 
-  const isProcessingRef = useRef(false);
-  const requestIdRef = useRef(0);
-  const abortControllerRef = useRef<AbortController | null>(null);
-  const previewUrlRef = useRef<string | null>(null);
   const failedGifUrlsRef = useRef<Set<string>>(new Set());
   const pendingCursorRef = useRef<number | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const resolveGifMutation = useResolveGif();
-  const uploadMediaMutation = useUploadMedia();
   const createCommentMutation = useCreateComment(postId);
 
-  const isUploading = uploadMediaMutation.isPending;
   const isPosting = createCommentMutation.isPending;
-  const canAttach =
-    !isProcessingRef.current && !attachment && !isUploading && !isPreparing;
 
   const canSubmit = canSubmitComment(
     body,
-    attachment?.mediaId,
-    isUploading || isPosting || isPreparing || isSubmittingGif
+    att.attachment?.mediaId,
+    att.isUploading || isPosting || att.isPreparing || isSubmittingGif
   );
-
-  useEffect(() => {
-    return () => {
-      abortControllerRef.current?.abort();
-      abortControllerRef.current = null;
-      if (previewUrlRef.current) {
-        URL.revokeObjectURL(previewUrlRef.current);
-      }
-    };
-  }, []);
 
   useEffect(() => {
     if (replyTarget) {
@@ -120,34 +82,11 @@ export function useCommentComposer({
   }, [body]);
 
   function clearAttachment() {
-    requestIdRef.current += 1;
-    abortControllerRef.current?.abort();
-    abortControllerRef.current = null;
-    isProcessingRef.current = false;
-    setIsPreparing(false);
+    att.clearAttachment();
     setIsSubmittingGif(false);
-    if (previewUrlRef.current) {
-      URL.revokeObjectURL(previewUrlRef.current);
-      previewUrlRef.current = null;
-    }
-    setAttachment(null);
-    setUploadError(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
   }
 
-  function setPreviewUrl(file: File): string {
-    if (previewUrlRef.current) {
-      URL.revokeObjectURL(previewUrlRef.current);
-    }
-    const url = URL.createObjectURL(file);
-    previewUrlRef.current = url;
-    return url;
-  }
-
-  function restoreStrippedGif(recovery?: GifRecovery) {
-    if (!recovery) return;
+  function restoreStrippedGif(recovery: GifRecovery) {
     setBody(current =>
       restoreGifToken(
         current,
@@ -168,157 +107,23 @@ export function useCommentComposer({
     return resolved.url;
   }
 
-  async function ingestPreparedOrFetchedFile(options: {
-    initialAttachment: CommentAttachment;
-    loadFile: (signal: AbortSignal) => Promise<File>;
-    fallbackError: string;
-    recovery?: GifRecovery;
-    silentError?: boolean;
-    onFailed?: () => void;
-    onUploaded?: (mediaId: string) => void;
-  }) {
-    const userId = session?.user?.id;
-    if (!userId) {
-      if (previewUrlRef.current) {
-        URL.revokeObjectURL(previewUrlRef.current);
-        previewUrlRef.current = null;
-      }
-      setIsSubmittingGif(false);
-      restoreStrippedGif(options.recovery);
-      if (!options.silentError) {
-        setUploadError("You must be signed in to attach an image");
-      }
-      return;
-    }
-
-    const requestId = ++requestIdRef.current;
-    abortControllerRef.current?.abort();
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-
-    setAttachment(options.initialAttachment);
-    setUploadError(null);
-    isProcessingRef.current = true;
-    setIsPreparing(true);
-
-    let phase: "prepare" | "upload" = "prepare";
-
-    try {
-      const workingFile = await options.loadFile(controller.signal);
-      if (requestIdRef.current !== requestId || controller.signal.aborted) {
-        return;
-      }
-
-      if (!previewUrlRef.current) {
-        const previewUrl = setPreviewUrl(workingFile);
-        setAttachment({ file: workingFile, previewUrl, mediaId: null });
-      }
-
-      const prepared = await ensureServerDecodable(workingFile, decodable);
-      if (requestIdRef.current !== requestId || controller.signal.aborted) {
-        return;
-      }
-
-      setAttachment(prev => (prev ? { ...prev, file: prepared } : null));
-      setIsPreparing(false);
-      phase = "upload";
-
-      const media = await uploadMediaMutation.mutateAsync({
-        file: prepared,
-        expectedUploaderId: userId,
-        signal: controller.signal
-      });
-      if (requestIdRef.current !== requestId || controller.signal.aborted) {
-        return;
-      }
-
-      setAttachment(prev => (prev ? { ...prev, mediaId: media.id } : null));
-      options.onUploaded?.(media.id);
-    } catch (err) {
-      if (requestIdRef.current !== requestId || controller.signal.aborted) {
-        return;
-      }
-      clearAttachment();
-      restoreStrippedGif(options.recovery);
-      if (options.silentError) {
-        options.onFailed?.();
-      } else {
-        setUploadError(
-          apiErrorMessage(
-            err,
-            phase === "upload" ? "Upload failed" : options.fallbackError
-          )
-        );
-      }
-    } finally {
-      if (abortControllerRef.current === controller) {
-        abortControllerRef.current = null;
-      }
-      if (requestIdRef.current === requestId) {
-        isProcessingRef.current = false;
-        setIsPreparing(false);
-        setIsSubmittingGif(false);
-      }
-    }
-  }
-
-  async function handleFileSelect(file: File) {
-    if (!canAttach) return;
-
-    const validationError = validatePickedImageFile(file);
-    if (validationError) {
-      setUploadError(validationError);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
-      }
-      return;
-    }
-
-    if (previewUrlRef.current) {
-      URL.revokeObjectURL(previewUrlRef.current);
-      previewUrlRef.current = null;
-    }
-
-    const isHeic = isHeicFile(file);
-    const initialAttachment: CommentAttachment = isHeic
-      ? { file, previewUrl: null, mediaId: null }
-      : { file, previewUrl: setPreviewUrl(file), mediaId: null };
-
-    await ingestPreparedOrFetchedFile({
-      initialAttachment,
-      loadFile: async signal => {
-        if (!isHeic) return file;
-        const converted = await convertHeicFile(file, { signal });
-        return converted.file;
-      },
-      fallbackError: "Failed to process image"
-    });
-  }
-
   function startGifIngest(parsed: ParsedGifUrl, recovery: GifRecovery) {
-    if (previewUrlRef.current) {
-      URL.revokeObjectURL(previewUrlRef.current);
-      previewUrlRef.current = null;
-    }
-
-    void ingestPreparedOrFetchedFile({
+    void att.ingestFile({
       initialAttachment: { file: null, previewUrl: null, mediaId: null },
       loadFile: signal =>
         fetchGifAsFile(parsed, { resolveUrl: resolveGifUrl, signal }),
       fallbackError: "Could not embed GIF",
-      recovery,
       silentError: true,
-      onFailed: () => failedGifUrlsRef.current.add(parsed.sourceUrl)
+      onUnauthenticated: () => restoreStrippedGif(recovery),
+      onFailed: () => {
+        restoreStrippedGif(recovery);
+        failedGifUrlsRef.current.add(parsed.sourceUrl);
+      }
     });
   }
 
   function handleGifSelect(gif: GifPickerItem, provider: GifSearchProvider) {
-    if (!canAttach) return;
-
-    if (previewUrlRef.current) {
-      URL.revokeObjectURL(previewUrlRef.current);
-      previewUrlRef.current = null;
-    }
+    if (!att.canAttach || att.isBusy()) return;
 
     const parsed: ParsedGifUrl = {
       kind: "direct",
@@ -327,7 +132,7 @@ export function useCommentComposer({
       mediaUrl: gif.media.url
     };
 
-    void ingestPreparedOrFetchedFile({
+    void att.ingestFile({
       initialAttachment: {
         file: null,
         previewUrl: gif.preview.url,
@@ -349,7 +154,7 @@ export function useCommentComposer({
     const isComposing =
       "isComposing" in nativeEvent && Boolean(nativeEvent.isComposing);
 
-    if (!isComposing && autoEmbedGifs && canAttach) {
+    if (!isComposing && autoEmbedGifs && att.canAttach && !att.isBusy()) {
       const cursor = event.target.selectionStart ?? nextValue.length;
       const extracted = applyWhitespaceGifExtraction(body, nextValue, cursor);
       if (
@@ -383,15 +188,15 @@ export function useCommentComposer({
     const file = extractPastedImage(event.clipboardData);
     if (file) {
       event.preventDefault();
-      if (!canAttach) {
-        setUploadError("Remove the attached image first");
+      if (!att.canAttach || att.isBusy()) {
+        att.setUploadError("Remove the attached image first");
         return;
       }
-      handleFileSelect(file);
+      att.handleFileSelect(file);
       return;
     }
 
-    if (!autoEmbedGifs || !canAttach) return;
+    if (!autoEmbedGifs || !att.canAttach || att.isBusy()) return;
 
     const pastedText = event.clipboardData?.getData("text/plain");
     if (!pastedText) return;
@@ -450,21 +255,17 @@ export function useCommentComposer({
   }
 
   function submit() {
-    if (!canSubmit || isProcessingRef.current) return;
+    if (!canSubmit || att.isBusy()) return;
 
-    if (autoEmbedGifs && !attachment) {
+    if (autoEmbedGifs && !att.attachment) {
       const extracted = applySubmitGifExtraction(body);
       if (
         extracted &&
         !failedGifUrlsRef.current.has(extracted.parsed.sourceUrl)
       ) {
-        if (previewUrlRef.current) {
-          URL.revokeObjectURL(previewUrlRef.current);
-          previewUrlRef.current = null;
-        }
         const originalBody = body;
         setIsSubmittingGif(true);
-        void ingestPreparedOrFetchedFile({
+        void att.ingestFile({
           initialAttachment: { file: null, previewUrl: null, mediaId: null },
           loadFile: signal =>
             fetchGifAsFile(extracted.parsed, {
@@ -473,6 +274,7 @@ export function useCommentComposer({
             }),
           fallbackError: "Could not embed GIF",
           silentError: true,
+          onUnauthenticated: () => setIsSubmittingGif(false),
           onFailed: () => {
             failedGifUrlsRef.current.add(extracted.parsed.sourceUrl);
             postComment(originalBody.trim(), null);
@@ -480,28 +282,29 @@ export function useCommentComposer({
           onUploaded: mediaId => {
             setBody(extracted.strippedBody);
             postComment(extracted.strippedBody, mediaId);
-          }
+          },
+          onSettled: () => setIsSubmittingGif(false)
         });
         return;
       }
     }
 
-    postComment(body.trim(), attachment?.mediaId ?? null);
+    postComment(body.trim(), att.attachment?.mediaId ?? null);
   }
 
   return {
     body,
     handleBodyChange,
-    attachment,
-    uploadError,
-    isUploading,
+    attachment: att.attachment,
+    uploadError: att.uploadError,
+    isUploading: att.isUploading,
     isPosting,
-    isPreparing,
+    isPreparing: att.isPreparing,
     isSubmittingGif,
     canSubmit,
-    fileInputRef,
+    fileInputRef: att.fileInputRef,
     textareaRef,
-    handleFileSelect,
+    handleFileSelect: att.handleFileSelect,
     handlePaste,
     handleGifSelect,
     clearAttachment,
