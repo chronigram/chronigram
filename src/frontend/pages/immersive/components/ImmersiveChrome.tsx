@@ -90,11 +90,6 @@ export function ImmersiveChrome({
                 <span className="flex-none text-[12.5px] text-white/70">
                   · {timeAgoText}
                 </span>
-                {totalMedia > 1 && (
-                  <span className="flex-none px-1.5 py-0.5 rounded-full bg-white/20 text-[11.5px] font-semibold font-mono leading-none">
-                    {mediaIndex + 1}/{totalMedia}
-                  </span>
-                )}
               </div>
 
               {post.caption.trim().length > 0 && (
