@@ -129,13 +129,18 @@ function PhotoStripItem({
       </button>
 
       {index === 0 && (
-        <span className="pointer-events-none absolute top-1.5 left-1.5 rounded-[4px] bg-primary px-1.5 py-0.5 text-[10px] font-medium tracking-wider text-primary-foreground uppercase shadow-xs">
+        <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-[4px] bg-primary px-1.5 py-0.5 text-[10px] font-medium tracking-wider text-primary-foreground uppercase shadow-xs">
           Cover
         </span>
       )}
 
       {isVideo && image.duration !== undefined && (
-        <span className="pointer-events-none absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1 py-0.5 text-[9px] font-medium text-white shadow-xs backdrop-blur-xs">
+        <span
+          className={cn(
+            "pointer-events-none absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1 py-0.5 text-[9px] font-medium text-white shadow-xs backdrop-blur-xs",
+            index === 0 && "hidden min-[440px]:inline"
+          )}
+        >
           {formatDuration(image.duration)}
         </span>
       )}
@@ -148,9 +153,9 @@ function PhotoStripItem({
           e.stopPropagation();
           onRemove(image.id);
         }}
-        className="absolute top-1.5 right-1.5 flex size-6 cursor-pointer items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition-all hover:bg-destructive focus-visible:opacity-100 group-hover:opacity-100"
+        className="absolute top-1.5 right-1.5 flex size-6 cursor-pointer items-center justify-center rounded-full bg-black/70 text-white transition-all pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-visible:opacity-100 hover:bg-destructive active:bg-destructive pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-['']"
       >
-        <X className="size-3" />
+        <X className="size-3" aria-hidden="true" />
       </button>
     </div>
   );
