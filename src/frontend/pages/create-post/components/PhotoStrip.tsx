@@ -44,19 +44,21 @@ export function PhotoStrip({
       })}
 
       {images.length < MAX_MEDIA_PER_POST && (
-        <button
-          type="button"
-          onClick={onAdd}
-          aria-label="Add media"
-          className="group flex aspect-square cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg bg-secondary p-2 text-center transition-colors hover:bg-secondary/80"
-        >
-          <span className="flex size-8 items-center justify-center rounded-full bg-accent text-primary transition-transform group-hover:scale-105">
-            <ImagePlus className="size-5" />
-          </span>
-          <span className="text-[11px] font-semibold leading-tight">
-            Add media
-          </span>
-        </button>
+        <div className="group aspect-square overflow-hidden rounded-lg shadow-xs transition-shadow hover:shadow-sm has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-card">
+          <button
+            type="button"
+            onClick={onAdd}
+            aria-label="Add media"
+            className="flex size-full cursor-pointer flex-col items-center justify-center gap-1.5 bg-secondary p-2 text-center transition-colors hover:bg-secondary/80 focus-visible:outline-hidden"
+          >
+            <span className="flex size-8 items-center justify-center rounded-full bg-accent text-primary transition-transform group-hover:scale-105">
+              <ImagePlus className="size-5" />
+            </span>
+            <span className="hidden min-[440px]:block text-[11px] font-semibold leading-tight">
+              Add media
+            </span>
+          </button>
+        </div>
       )}
     </div>
   );
