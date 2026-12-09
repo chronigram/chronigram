@@ -16,32 +16,41 @@ const GIF_NETSCAPE_LOOP = [
   0x4e, 0x45, 0x54, 0x53, 0x43, 0x41, 0x50, 0x45, 0x32, 0x2e, 0x30
 ];
 
-function isAnimatedGif(bytes: Uint8Array): boolean {
-  if (bytes.length < 6) return false;
-  const isGif =
+function hasGifSignature(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 6 &&
     bytes[0] === 0x47 &&
     bytes[1] === 0x49 &&
     bytes[2] === 0x46 &&
     bytes[3] === 0x38 &&
     (bytes[4] === 0x37 || bytes[4] === 0x39) &&
-    bytes[5] === 0x61;
-  if (!isGif) return false;
-
-  return hasByteSequence(bytes, GIF_NETSCAPE_LOOP);
+    bytes[5] === 0x61
+  );
 }
 
-function isAnimatedWebP(bytes: Uint8Array): boolean {
-  if (bytes.length < 12) return false;
-  if (
-    bytes[0] !== 0x52 || // 'R'
-    bytes[1] !== 0x49 || // 'I'
-    bytes[2] !== 0x46 || // 'F'
-    bytes[3] !== 0x46 || // 'F'
-    bytes[8] !== 0x57 || // 'W'
-    bytes[9] !== 0x45 || // 'E'
-    bytes[10] !== 0x42 || // 'B'
-    bytes[11] !== 0x50 // 'P'
-  ) {
+function isAnimatedGif(bytes: Uint8Array, complete: boolean): boolean | null {
+  if (!hasGifSignature(bytes)) return false;
+  if (hasByteSequence(bytes, GIF_NETSCAPE_LOOP)) return true;
+
+  return complete ? false : null;
+}
+
+function hasWebpSignature(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 && // 'R'
+    bytes[1] === 0x49 && // 'I'
+    bytes[2] === 0x46 && // 'F'
+    bytes[3] === 0x46 && // 'F'
+    bytes[8] === 0x57 && // 'W'
+    bytes[9] === 0x45 && // 'E'
+    bytes[10] === 0x42 && // 'B'
+    bytes[11] === 0x50 // 'P'
+  );
+}
+
+function isAnimatedWebP(bytes: Uint8Array, complete: boolean): boolean | null {
+  if (!hasWebpSignature(bytes)) {
     return false;
   }
 
@@ -59,22 +68,31 @@ function isAnimatedWebP(bytes: Uint8Array): boolean {
     }
     const chunkSize = view.getUint32(offset + 4, true);
     const paddedSize = chunkSize + (chunkSize & 1);
-    if (offset + 8 + paddedSize <= offset) {
-      break;
+    const nextOffset = offset + 8 + paddedSize;
+    if (nextOffset <= offset) {
+      return false;
     }
-    offset += 8 + paddedSize;
+    if (nextOffset > bytes.length) {
+      return complete ? false : null;
+    }
+    offset = nextOffset;
   }
 
-  return false;
+  return complete ? false : null;
 }
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
-function isAnimatedPng(bytes: Uint8Array): boolean {
+function hasPngSignature(bytes: Uint8Array): boolean {
   if (bytes.length < 8) return false;
   for (let i = 0; i < 8; i++) {
     if (bytes[i] !== PNG_SIGNATURE[i]) return false;
   }
+  return true;
+}
+
+function isAnimatedPng(bytes: Uint8Array, complete: boolean): boolean | null {
+  if (!hasPngSignature(bytes)) return false;
 
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let offset = 8;
@@ -93,15 +111,36 @@ function isAnimatedPng(bytes: Uint8Array): boolean {
       return false;
     }
     const nextOffset = offset + 8 + length + 4;
-    if (nextOffset <= offset || nextOffset > bytes.length) {
-      break;
+    if (nextOffset <= offset) {
+      return false;
+    }
+    if (nextOffset > bytes.length) {
+      return complete ? false : null;
     }
     offset = nextOffset;
   }
 
-  return false;
+  return complete ? false : null;
+}
+
+function detectAnimatedImageInternal(
+  bytes: Uint8Array,
+  complete: boolean
+): boolean | null {
+  const gif = isAnimatedGif(bytes, complete);
+  if (gif !== false) return gif;
+  const webp = isAnimatedWebP(bytes, complete);
+  if (webp !== false) return webp;
+  return isAnimatedPng(bytes, complete);
 }
 
 export function detectAnimatedImage(bytes: Uint8Array): boolean {
-  return isAnimatedGif(bytes) || isAnimatedWebP(bytes) || isAnimatedPng(bytes);
+  return detectAnimatedImageInternal(bytes, true) ?? false;
+}
+
+export function detectAnimatedImagePrefix(
+  bytes: Uint8Array,
+  complete: boolean
+): boolean | null {
+  return detectAnimatedImageInternal(bytes, complete);
 }

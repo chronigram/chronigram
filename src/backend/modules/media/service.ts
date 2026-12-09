@@ -15,8 +15,8 @@ import {
   MAX_VIDEO_SIZE_BYTES,
   VIDEO_PAYLOAD_TOO_LARGE_MESSAGE
 } from "@/shared/media";
+import { detectAnimatedImage } from "@/shared/media-animation";
 
-import { detectAnimatedImage } from "./animation";
 import {
   MAX_IMAGE_MEGAPIXELS,
   MAX_PIXELS,

@@ -11,6 +11,10 @@ import {
   getCroppedFile,
   loadImageSize
 } from "@/frontend/components/crop/crop-image";
+import {
+  isPristine,
+  type CropStatusInput
+} from "@/frontend/components/crop/crop-status";
 import type { CropCommit } from "@/frontend/components/crop/CropOverlay";
 import {
   convertHeicFile,
@@ -44,14 +48,14 @@ import {
   VIDEO_UNDECODABLE_MESSAGE,
   type MediaKind
 } from "@/shared/media";
+import {
+  detectAnimatedImage,
+  detectAnimatedImagePrefix
+} from "@/shared/media-animation";
 import { MAX_MEDIA_PER_POST } from "@/shared/posts";
 
-export type CropState = {
-  mode: AspectRatioMode;
-  zoom: number;
+export type CropState = CropStatusInput & {
   crop: Point;
-  croppedAreaPixels: Area | null;
-  mediaSize: { width: number; height: number } | null;
   interacted?: boolean;
 };
 
@@ -64,6 +68,7 @@ export type SelectedImage = {
   posterFile?: File | null;
   duration?: number;
   probing?: boolean;
+  animated?: boolean;
   videoProbe?: ProbeDetails | null;
   slowOptimizeWarning?: boolean;
   crop: CropState;
@@ -129,34 +134,21 @@ type RejectedFile = {
   reason: string;
 };
 
-export function isFullFrame(
-  area: Area,
-  mediaSize: { width: number; height: number } | null
-): boolean {
-  if (!mediaSize || mediaSize.width <= 0 || mediaSize.height <= 0) {
-    return false;
-  }
-  const eps = 2;
-  return (
-    Math.abs(area.x) <= eps &&
-    Math.abs(area.y) <= eps &&
-    Math.abs(area.width - mediaSize.width) <= eps &&
-    Math.abs(area.height - mediaSize.height) <= eps
+const ANIMATION_SNIFF_PREFIX_BYTES = 64 * 1024;
+
+async function sniffAnimatedImage(file: File): Promise<boolean> {
+  const prefix = new Uint8Array(
+    await file.slice(0, ANIMATION_SNIFF_PREFIX_BYTES).arrayBuffer()
   );
-}
-
-export function isPristine(crop: CropState): boolean {
-  if (crop.mode !== "original" || crop.zoom > 1.01) {
-    return false;
+  const prefixResult = detectAnimatedImagePrefix(
+    prefix,
+    file.size <= ANIMATION_SNIFF_PREFIX_BYTES
+  );
+  if (prefixResult !== null) {
+    return prefixResult;
   }
-  if (crop.croppedAreaPixels === null) {
-    return true;
-  }
-  return isFullFrame(crop.croppedAreaPixels, crop.mediaSize);
-}
-
-export function shouldShowReset(crop: CropState): boolean {
-  return !isPristine(crop);
+  const buf = await file.arrayBuffer();
+  return detectAnimatedImage(new Uint8Array(buf));
 }
 
 type FilterSelectedFilesResult = {
@@ -570,6 +562,21 @@ export function useCreatePostDraft() {
                   item.id === img.id && item.crop.mediaSize === null
                     ? { ...item, crop: { ...item.crop, mediaSize: dims } }
                     : item
+                )
+              );
+            })
+            .catch(() => {});
+          sniffAnimatedImage(img.originalFile)
+            .then(animated => {
+              if (!animated) {
+                return;
+              }
+              if (!urlsRef.current.has(img.id)) {
+                return;
+              }
+              setImages(current =>
+                current.map(item =>
+                  item.id === img.id ? { ...item, animated: true } : item
                 )
               );
             })

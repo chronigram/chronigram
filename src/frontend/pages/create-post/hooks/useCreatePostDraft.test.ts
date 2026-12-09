@@ -1,5 +1,13 @@
 import { describe, expect, it } from "bun:test";
 
+import {
+  getAnimatedCropStatus,
+  isFullFrame,
+  isPristine,
+  shouldShowCropResetButton,
+  shouldShowReset,
+  type CropStatusInput
+} from "@/frontend/components/crop/crop-status";
 import type { DeviceCapabilities } from "@/frontend/components/upload-manager/video/capabilities";
 import type { ProbeDetails } from "@/frontend/components/upload-manager/video/probe";
 import {
@@ -11,11 +19,8 @@ import {
 import {
   evaluatePickedVideoPolicy,
   filterSelectedFiles,
-  isFullFrame,
-  isPristine,
   isVideoItem,
   resolveUploadFile,
-  shouldShowReset,
   type CropState,
   type SelectedImage
 } from "./useCreatePostDraft";
@@ -159,6 +164,198 @@ describe("shouldShowReset", () => {
       mediaSize: { width: 800, height: 600 }
     };
     expect(shouldShowReset(crop)).toBe(true);
+  });
+});
+
+describe("getAnimatedCropStatus", () => {
+  const pristineCrop: CropStatusInput = {
+    mode: "original",
+    zoom: 1,
+    croppedAreaPixels: null,
+    mediaSize: { width: 800, height: 600 }
+  };
+
+  it("returns none when animated is false or undefined", () => {
+    expect(getAnimatedCropStatus(false, pristineCrop)).toBe("none");
+    expect(getAnimatedCropStatus(undefined, pristineCrop)).toBe("none");
+    expect(
+      getAnimatedCropStatus(false, {
+        ...pristineCrop,
+        mode: "4:5",
+        mediaSize: { width: 8000, height: 6000 }
+      })
+    ).toBe("none");
+  });
+
+  it("returns preserved for pristine crop without croppedAreaPixels", () => {
+    expect(getAnimatedCropStatus(true, pristineCrop)).toBe("preserved");
+  });
+
+  it("returns preserved for original mode with full-frame croppedAreaPixels", () => {
+    expect(
+      getAnimatedCropStatus(true, {
+        mode: "original",
+        zoom: 1,
+        croppedAreaPixels: { x: 0, y: 0, width: 800, height: 600 },
+        mediaSize: { width: 800, height: 600 }
+      })
+    ).toBe("preserved");
+  });
+
+  it("returns flattened-crop when ratio mode changes", () => {
+    expect(
+      getAnimatedCropStatus(true, {
+        ...pristineCrop,
+        mode: "4:5",
+        croppedAreaPixels: { x: 0, y: 0, width: 480, height: 600 }
+      })
+    ).toBe("flattened-crop");
+  });
+
+  it("returns flattened-crop when zoom is above 1.01", () => {
+    expect(getAnimatedCropStatus(true, { ...pristineCrop, zoom: 1.5 })).toBe(
+      "flattened-crop"
+    );
+  });
+
+  it("returns preserved when zoom is 1.005, below the 1.01 threshold", () => {
+    expect(
+      getAnimatedCropStatus(true, {
+        mode: "original",
+        zoom: 1.005,
+        croppedAreaPixels: null,
+        mediaSize: { width: 800, height: 600 }
+      })
+    ).toBe("preserved");
+  });
+
+  it("returns flattened-crop when zoom is 1.02, above the 1.01 threshold", () => {
+    expect(
+      getAnimatedCropStatus(true, {
+        mode: "original",
+        zoom: 1.02,
+        croppedAreaPixels: null,
+        mediaSize: { width: 800, height: 600 }
+      })
+    ).toBe("flattened-crop");
+  });
+
+  it("returns flattened-crop for a panned sub-area croppedAreaPixels", () => {
+    expect(
+      getAnimatedCropStatus(true, {
+        ...pristineCrop,
+        croppedAreaPixels: { x: 20, y: 0, width: 780, height: 600 }
+      })
+    ).toBe("flattened-crop");
+  });
+
+  it("returns flattened-oversized for oversized mediaSize when pristine", () => {
+    expect(
+      getAnimatedCropStatus(true, {
+        ...pristineCrop,
+        mediaSize: { width: 8000, height: 6000 }
+      })
+    ).toBe("flattened-oversized");
+  });
+
+  it("returns flattened-oversized for oversized mediaSize when cropped", () => {
+    expect(
+      getAnimatedCropStatus(true, {
+        mode: "4:5",
+        zoom: 1.5,
+        croppedAreaPixels: { x: 0, y: 0, width: 4800, height: 6000 },
+        mediaSize: { width: 8000, height: 6000 }
+      })
+    ).toBe("flattened-oversized");
+  });
+
+  it("never returns flattened-oversized when mediaSize is null", () => {
+    expect(
+      getAnimatedCropStatus(true, { ...pristineCrop, mediaSize: null })
+    ).toBe("preserved");
+    expect(
+      getAnimatedCropStatus(true, {
+        ...pristineCrop,
+        mode: "4:5",
+        mediaSize: null
+      })
+    ).toBe("flattened-crop");
+  });
+});
+
+describe("shouldShowCropResetButton", () => {
+  const pristineCrop: CropStatusInput = {
+    mode: "original",
+    zoom: 1,
+    croppedAreaPixels: null,
+    mediaSize: { width: 800, height: 600 }
+  };
+  const croppedCrop: CropStatusInput = {
+    mode: "4:5",
+    zoom: 1.5,
+    croppedAreaPixels: { x: 0, y: 0, width: 480, height: 600 },
+    mediaSize: { width: 800, height: 600 }
+  };
+  const oversizedPristineCrop: CropStatusInput = {
+    ...pristineCrop,
+    mediaSize: { width: 8000, height: 6000 }
+  };
+  const oversizedCroppedCrop: CropStatusInput = {
+    mode: "4:5",
+    zoom: 1.5,
+    croppedAreaPixels: { x: 0, y: 0, width: 4800, height: 6000 },
+    mediaSize: { width: 8000, height: 6000 }
+  };
+
+  it("shows Reset for a cropped non-animated image, not for a pristine one", () => {
+    expect(
+      shouldShowCropResetButton(
+        croppedCrop,
+        getAnimatedCropStatus(false, croppedCrop)
+      )
+    ).toBe(true);
+    expect(
+      shouldShowCropResetButton(
+        pristineCrop,
+        getAnimatedCropStatus(false, pristineCrop)
+      )
+    ).toBe(false);
+  });
+
+  it("does not duplicate the pill Restore for flattened-crop", () => {
+    const status = getAnimatedCropStatus(true, croppedCrop);
+    expect(status).toBe("flattened-crop");
+    expect(shouldShowCropResetButton(croppedCrop, status)).toBe(false);
+  });
+
+  it("shows no Reset for preserved or pristine oversized animated images", () => {
+    expect(
+      shouldShowCropResetButton(
+        pristineCrop,
+        getAnimatedCropStatus(true, pristineCrop)
+      )
+    ).toBe(false);
+    const oversizedStatus = getAnimatedCropStatus(true, oversizedPristineCrop);
+    expect(oversizedStatus).toBe("flattened-oversized");
+    expect(
+      shouldShowCropResetButton(oversizedPristineCrop, oversizedStatus)
+    ).toBe(false);
+  });
+
+  it("shows Reset when an oversized animated image is cropped or zoomed", () => {
+    const croppedStatus = getAnimatedCropStatus(true, oversizedCroppedCrop);
+    expect(croppedStatus).toBe("flattened-oversized");
+    expect(shouldShowCropResetButton(oversizedCroppedCrop, croppedStatus)).toBe(
+      true
+    );
+
+    const zoomedCrop: CropStatusInput = {
+      ...oversizedPristineCrop,
+      zoom: 2
+    };
+    const zoomedStatus = getAnimatedCropStatus(true, zoomedCrop);
+    expect(zoomedStatus).toBe("flattened-oversized");
+    expect(shouldShowCropResetButton(zoomedCrop, zoomedStatus)).toBe(true);
   });
 });
 

@@ -9,11 +9,11 @@ import {
   aspectForMode,
   type AspectRatioMode
 } from "@/frontend/components/crop/constants";
+import { shouldShowReset } from "@/frontend/components/crop/crop-status";
 import { CropControls } from "@/frontend/pages/create-post/components/CropControls";
 import { VideoPreviewDialog } from "@/frontend/pages/create-post/components/VideoPreviewDialog";
 import {
   isVideoItem,
-  shouldShowReset,
   type SelectedImage
 } from "@/frontend/pages/create-post/hooks/useCreatePostDraft";
 import { formatDuration } from "@/shared/media";

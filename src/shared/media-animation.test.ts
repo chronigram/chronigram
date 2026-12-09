@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { detectAnimatedImage } from "./animation";
+import {
+  detectAnimatedImage,
+  detectAnimatedImagePrefix
+} from "./media-animation";
 
 function createPngChunk(
   type: string,
@@ -149,5 +152,113 @@ describe("detectAnimatedImage", () => {
     expect(detectAnimatedImage(new Uint8Array(0))).toBe(false);
     expect(detectAnimatedImage(new Uint8Array(4))).toBe(false);
     expect(detectAnimatedImage(new Uint8Array(6))).toBe(false);
+  });
+});
+
+describe("detectAnimatedImagePrefix", () => {
+  const pngHeader = new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a
+  ]);
+  const ihdrChunk = createPngChunk("IHDR", new Uint8Array(13));
+
+  test("settles PNGs whose acTL or IDAT sits in the prefix", () => {
+    const apngPrefix = concatBytes(
+      pngHeader,
+      ihdrChunk,
+      createPngChunk("acTL", new Uint8Array(8))
+    );
+    expect(detectAnimatedImagePrefix(apngPrefix, false)).toBe(true);
+
+    const staticPngPrefix = concatBytes(
+      pngHeader,
+      ihdrChunk,
+      createPngChunk("IDAT", new Uint8Array(10))
+    );
+    expect(detectAnimatedImagePrefix(staticPngPrefix, false)).toBe(false);
+  });
+
+  test("returns null for a PNG prefix with neither acTL nor IDAT", () => {
+    const headerOnly = concatBytes(pngHeader, ihdrChunk);
+    expect(detectAnimatedImagePrefix(headerOnly, false)).toBeNull();
+    expect(detectAnimatedImagePrefix(headerOnly, true)).toBe(false);
+
+    const oversizedChunk = concatBytes(
+      pngHeader,
+      ihdrChunk,
+      createPngChunk("iCCP", new Uint8Array(100))
+    );
+    const truncated = oversizedChunk.subarray(
+      0,
+      pngHeader.length + ihdrChunk.length + 16
+    );
+    expect(detectAnimatedImagePrefix(truncated, false)).toBeNull();
+  });
+
+  test("settles WebP prefixes at ANIM, null when the walk leaves the prefix", () => {
+    const animatedPrefix = concatBytes(
+      new TextEncoder().encode("RIFF"),
+      new Uint8Array([30, 0, 0, 0]),
+      new TextEncoder().encode("WEBPANIM"),
+      new Uint8Array([6, 0, 0, 0]),
+      new Uint8Array(6)
+    );
+    expect(detectAnimatedImagePrefix(animatedPrefix, false)).toBe(true);
+
+    const simpleWebpPrefix = concatBytes(
+      new TextEncoder().encode("RIFF"),
+      new Uint8Array([20, 0, 0, 0]),
+      new TextEncoder().encode("WEBPVP8 "),
+      new Uint8Array([0xe8, 0x03, 0, 0]),
+      new Uint8Array(10)
+    );
+    expect(detectAnimatedImagePrefix(simpleWebpPrefix, false)).toBeNull();
+    expect(detectAnimatedImagePrefix(simpleWebpPrefix, true)).toBe(false);
+
+    const partialHeaderPrefix = concatBytes(
+      new TextEncoder().encode("RIFF"),
+      new Uint8Array([30, 0, 0, 0]),
+      new TextEncoder().encode("WEBPVP8X"),
+      new Uint8Array([10, 0, 0, 0]),
+      new Uint8Array(10),
+      new TextEncoder().encode("ANIM")
+    );
+    expect(detectAnimatedImagePrefix(partialHeaderPrefix, false)).toBeNull();
+  });
+
+  test("settles GIFs at the loop marker, null when it is absent", () => {
+    const animatedGif = concatBytes(
+      new TextEncoder().encode("GIF89a"),
+      new Uint8Array([0x21, 0xff, 0x0b]),
+      new TextEncoder().encode("NETSCAPE2.0"),
+      new Uint8Array([0x03, 0x01, 0x00, 0x00, 0x00, 0x3b])
+    );
+    expect(detectAnimatedImagePrefix(animatedGif, false)).toBe(true);
+
+    const staticGifPrefix = new TextEncoder().encode(
+      "GIF89a\x01\x00\x01\x00\x80\x00\x00"
+    );
+    expect(detectAnimatedImagePrefix(staticGifPrefix, false)).toBeNull();
+    expect(detectAnimatedImagePrefix(staticGifPrefix, true)).toBe(false);
+  });
+
+  test("JPEG and AVIF signatures are definitive negatives, even truncated", () => {
+    expect(
+      detectAnimatedImagePrefix(
+        new Uint8Array([
+          0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01
+        ]),
+        false
+      )
+    ).toBe(false);
+    expect(
+      detectAnimatedImagePrefix(
+        concatBytes(
+          new Uint8Array([0x00, 0x00, 0x00, 0x1c]),
+          new TextEncoder().encode("ftypavif"),
+          new Uint8Array(16)
+        ),
+        false
+      )
+    ).toBe(false);
   });
 });
