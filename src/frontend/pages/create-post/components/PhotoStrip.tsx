@@ -3,6 +3,7 @@ import { useState } from "react";
 import { cn } from "cn";
 import { ImagePlus, Loader2, Play, X } from "lucide-react";
 
+import { getAnimatedCropStatus } from "@/frontend/components/crop/crop-status";
 import {
   isVideoItem,
   type SelectedImage
@@ -82,6 +83,7 @@ function PhotoStripItem({
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const posterSrc = image.posterUrl || image.previewUrl;
   const showPlaceholder = !posterSrc || failedSrc === posterSrc;
+  const animatedStatus = getAnimatedCropStatus(image.animated, image.crop);
 
   return (
     <div
@@ -142,6 +144,20 @@ function PhotoStripItem({
           )}
         >
           {formatDuration(image.duration)}
+        </span>
+      )}
+
+      {!isVideo && !image.probing && animatedStatus !== "none" && (
+        <span
+          className={cn(
+            "pointer-events-none absolute bottom-1.5 right-1.5 rounded px-1 py-0.5 text-[9px] font-medium shadow-xs backdrop-blur-xs",
+            animatedStatus === "preserved"
+              ? "bg-black/70 text-white"
+              : "bg-amber-600/90 text-white",
+            index === 0 && "hidden min-[440px]:inline"
+          )}
+        >
+          {animatedStatus === "preserved" ? "GIF" : "Still"}
         </span>
       )}
 

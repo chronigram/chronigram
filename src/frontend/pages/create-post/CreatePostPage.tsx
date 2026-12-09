@@ -59,6 +59,7 @@ export function CreatePostPage() {
         <CropOverlay
           key={selectedImage.id}
           source={{ kind: "file", file: selectedImage.originalFile }}
+          isAnimated={Boolean(selectedImage.animated)}
           initialCrop={
             selectedImage.crop.croppedAreaPixels
               ? {

@@ -1,15 +1,20 @@
 import { useState, useRef } from "react";
 
-import { Loader2, Play, RotateCcw } from "lucide-react";
+import { Loader2, Play } from "lucide-react";
 import Cropper, { type Area, type Point } from "react-easy-crop";
 
 import "react-easy-crop/react-easy-crop.css";
 
+import { AnimatedFlattenPill } from "@/frontend/components/crop/AnimatedFlattenPill";
 import {
   aspectForMode,
   type AspectRatioMode
 } from "@/frontend/components/crop/constants";
-import { shouldShowReset } from "@/frontend/components/crop/crop-status";
+import {
+  getAnimatedCropStatus,
+  shouldShowCropResetButton
+} from "@/frontend/components/crop/crop-status";
+import { CropResetButton } from "@/frontend/components/crop/CropResetButton";
 import { CropControls } from "@/frontend/pages/create-post/components/CropControls";
 import { VideoPreviewDialog } from "@/frontend/pages/create-post/components/VideoPreviewDialog";
 import {
@@ -183,7 +188,8 @@ export function CropFrame({
   }
 
   const aspect = aspectForMode(image.crop.mode, image.crop.mediaSize);
-  const showReset = shouldShowReset(image.crop);
+  const animatedStatus = getAnimatedCropStatus(image.animated, image.crop);
+  const showCropReset = shouldShowCropResetButton(image.crop, animatedStatus);
 
   return (
     <div
@@ -224,19 +230,16 @@ export function CropFrame({
         {index + 1} of {total} {total === 1 ? "Photo" : "Photos"}
       </span>
 
-      {showReset && (
-        <button
-          type="button"
-          onClick={e => {
-            e.stopPropagation();
-            resetSelectedCrop();
-          }}
-          title="Back to original"
-          className="absolute top-2.5 right-2.5 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/10 bg-black/60 px-3 py-1 text-xs text-white shadow-xs backdrop-blur-md transition-colors hover:bg-black/80 z-10"
-        >
-          <RotateCcw className="size-3.5" />
-          <span>Reset</span>
-        </button>
+      {(animatedStatus !== "none" || showCropReset) && (
+        <div className="absolute top-2.5 right-2.5 z-10 flex flex-col items-end gap-1.5">
+          {animatedStatus !== "none" && (
+            <AnimatedFlattenPill
+              status={animatedStatus}
+              onRestore={resetSelectedCrop}
+            />
+          )}
+          {showCropReset && <CropResetButton onReset={resetSelectedCrop} />}
+        </div>
       )}
 
       <span className="pointer-events-none absolute bottom-14 left-2.5 max-w-[70%] truncate rounded-md border border-white/10 bg-black/60 px-2 py-1 text-xs text-white shadow-xs backdrop-blur-md opacity-0 transition-opacity group-hover:opacity-100 z-10">

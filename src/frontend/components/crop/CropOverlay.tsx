@@ -6,12 +6,18 @@ import { Loader2, X, ZoomIn } from "lucide-react";
 import "react-easy-crop/react-easy-crop.css";
 import Cropper, { type Area, type Point } from "react-easy-crop";
 
+import { AnimatedFlattenPill } from "@/frontend/components/crop/AnimatedFlattenPill";
 import {
   aspectForMode,
   type AspectRatioMode,
   RATIO_OPTIONS
 } from "@/frontend/components/crop/constants";
 import { getCroppedFile } from "@/frontend/components/crop/crop-image";
+import {
+  getAnimatedCropStatus,
+  shouldShowCropResetButton
+} from "@/frontend/components/crop/crop-status";
+import { CropResetButton } from "@/frontend/components/crop/CropResetButton";
 import { Button } from "@/frontend/components/ui/button";
 import { Slider } from "@/frontend/components/ui/slider";
 
@@ -33,6 +39,7 @@ type BaseProps = {
   headerLabel?: string;
   applyLabel?: string;
   lockAspect?: number;
+  isAnimated?: boolean;
   initialCrop?: { mode: AspectRatioMode; croppedAreaPixels: Area };
   onCancel: () => void;
 };
@@ -57,6 +64,7 @@ export function CropOverlay(props: CropOverlayProps) {
     headerLabel,
     applyLabel,
     lockAspect,
+    isAnimated,
     initialCrop,
     onCancel
   } = props;
@@ -76,6 +84,7 @@ export function CropOverlay(props: CropOverlayProps) {
   );
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [seedVersion, setSeedVersion] = useState(0);
 
   useEffect(() => {
     const originalOverflow = document.body.style.overflow;
@@ -104,7 +113,7 @@ export function CropOverlay(props: CropOverlayProps) {
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && !isProcessing) {
+      if (event.key === "Escape" && !isProcessing && !event.defaultPrevented) {
         onCancel();
       }
     }
@@ -119,6 +128,34 @@ export function CropOverlay(props: CropOverlayProps) {
 
   const resolvedApplyLabel =
     applyLabel ?? (position ? (isLast ? "Done" : "Next") : "Done");
+
+  const cropStatusInput = {
+    mode: aspectMode,
+    zoom,
+    croppedAreaPixels,
+    mediaSize: loadedMediaSize
+  };
+  const animatedStatus = getAnimatedCropStatus(isAnimated, cropStatusInput);
+  const showCropReset =
+    lockAspect === undefined &&
+    shouldShowCropResetButton(cropStatusInput, animatedStatus);
+
+  function handleResetCrop() {
+    setAspectMode("original");
+    setZoom(1);
+    setCrop({ x: 0, y: 0 });
+    setCroppedAreaPixels(
+      loadedMediaSize
+        ? {
+            x: 0,
+            y: 0,
+            width: loadedMediaSize.width,
+            height: loadedMediaSize.height
+          }
+        : null
+    );
+    setSeedVersion(v => v + 1);
+  }
 
   async function handleApply() {
     if (!imageUrl || !croppedAreaPixels || !loadedMediaSize || isProcessing) {
@@ -206,6 +243,7 @@ export function CropOverlay(props: CropOverlayProps) {
       <div className="relative min-h-0 flex-1 w-full bg-neutral-950">
         {imageUrl && (
           <Cropper
+            key={seedVersion}
             image={imageUrl}
             crop={crop}
             zoom={zoom}
@@ -214,7 +252,9 @@ export function CropOverlay(props: CropOverlayProps) {
             maxZoom={3}
             restrictPosition={true}
             showGrid={true}
-            initialCroppedAreaPixels={initialCrop?.croppedAreaPixels}
+            initialCroppedAreaPixels={
+              seedVersion === 0 ? initialCrop?.croppedAreaPixels : undefined
+            }
             onCropChange={setCrop}
             onZoomChange={setZoom}
             onCropComplete={(_, areaPixels) => setCroppedAreaPixels(areaPixels)}
@@ -225,6 +265,22 @@ export function CropOverlay(props: CropOverlayProps) {
               });
             }}
           />
+        )}
+        {loadedMediaSize && (animatedStatus !== "none" || showCropReset) && (
+          <div className="absolute top-2.5 right-2.5 z-10 flex flex-col items-end gap-1.5">
+            {animatedStatus !== "none" && (
+              <AnimatedFlattenPill
+                status={animatedStatus}
+                onRestore={handleResetCrop}
+              />
+            )}
+            {showCropReset && (
+              <CropResetButton
+                onReset={handleResetCrop}
+                disabled={isProcessing}
+              />
+            )}
+          </div>
         )}
       </div>
 
