@@ -339,6 +339,13 @@ jobs:
           PRERELEASE_ARGS=()
           if [ "${IS_PRERELEASE}" = "true" ]; then
             PRERELEASE_ARGS+=(--prerelease)
+            sed "s|ghcr.io/chronigram/chronigram:latest|${IMAGE_REPO}:${TAG}|g" compose.yaml > release-artifacts/compose.yaml
+            grep -q "${IMAGE_REPO}:${TAG}" release-artifacts/compose.yaml
+            COMPOSE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/compose.yaml"
+            COMPOSE_LINK="[\`compose.yaml\`](${COMPOSE_URL})"
+          else
+            COMPOSE_URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${TAG}/compose.yaml"
+            COMPOSE_LINK="[\`compose.yaml\`](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/compose.yaml)"
           fi
 
           gh release create "${TAG}" release-artifacts/* \
@@ -363,9 +370,9 @@ jobs:
 
           Image: \`${IMAGE_REPO}:${TAG}\`
 
-          Download [\`compose.yaml\`](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/compose.yaml) and start with Docker Compose:
+          Download ${COMPOSE_LINK} and start with Docker Compose:
           \`\`\`bash
-          curl -fsSLO https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${TAG}/compose.yaml
+          curl -fsSLO ${COMPOSE_URL}
           docker compose up -d
           \`\`\`
 
