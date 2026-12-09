@@ -131,7 +131,7 @@ function PhotoStripItem({
       </button>
 
       {index === 0 && (
-        <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-[4px] bg-primary px-1.5 py-0.5 text-[10px] font-medium tracking-wider text-primary-foreground uppercase shadow-xs">
+        <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-lg bg-primary px-1.5 py-0.5 text-[10px] font-medium tracking-wider text-primary-foreground uppercase shadow-xs">
           Cover
         </span>
       )}

@@ -643,6 +643,52 @@ export function createUploadManager({
     );
   }
 
+  function resetRetryableItem(item: UploadItem): UploadItem {
+    return item.status === "error" && item.retryable
+      ? {
+          ...item,
+          status: "queued",
+          error: null,
+          progress: undefined,
+          etaSeconds: undefined,
+          stageLabel: undefined
+        }
+      : item;
+  }
+
+  function retryMany(ids: readonly string[]): void {
+    const idSet = new Set(ids);
+    let changed = false;
+    const next = items.map(item => {
+      if (!idSet.has(item.id)) return item;
+      const reset = resetRetryableItem(item);
+      if (reset !== item) changed = true;
+      return reset;
+    });
+    if (!changed) return;
+    setItems(next);
+    pump();
+  }
+
+  function removeMany(ids: readonly string[]): void {
+    const idSet = new Set(ids);
+    const matching = items.filter(item => idSet.has(item.id));
+    if (matching.length === 0) return;
+    for (const item of matching) {
+      const controller = controllers.get(item.id);
+      if (controller) {
+        controller.abort();
+        controllers.delete(item.id);
+      }
+      activeOptimizationIds.delete(item.id);
+      activeUploadIds.delete(item.id);
+      normalizedFiles.delete(item.id);
+      URL.revokeObjectURL(item.previewUrl);
+    }
+    setItems(items.filter(entry => !idSet.has(entry.id)));
+    pump();
+  }
+
   return {
     enqueue(ownerId: string, files: EnqueueInput[]): UploadItem[] {
       const created = files.map(entry => {
@@ -680,57 +726,28 @@ export function createUploadManager({
     },
 
     retry(id: string): void {
-      update(id, item =>
-        item.status === "error" && item.retryable
-          ? {
-              ...item,
-              status: "queued",
-              error: null,
-              progress: undefined,
-              etaSeconds: undefined,
-              stageLabel: undefined
-            }
-          : item
-      );
-      pump();
+      retryMany([id]);
     },
 
+    retryMany,
+
     retryAllFailed(): void {
-      if (!items.some(item => item.status === "error" && item.retryable)) {
-        return;
-      }
-      setItems(
-        items.map(item =>
-          item.status === "error" && item.retryable
-            ? {
-                ...item,
-                status: "queued",
-                error: null,
-                progress: undefined,
-                etaSeconds: undefined,
-                stageLabel: undefined
-              }
-            : item
-        )
-      );
+      let changed = false;
+      const next = items.map(item => {
+        const reset = resetRetryableItem(item);
+        if (reset !== item) changed = true;
+        return reset;
+      });
+      if (!changed) return;
+      setItems(next);
       pump();
     },
 
     remove(id: string): void {
-      const item = items.find(entry => entry.id === id);
-      if (!item) return;
-      const controller = controllers.get(id);
-      if (controller) {
-        controller.abort();
-        controllers.delete(id);
-      }
-      activeOptimizationIds.delete(id);
-      activeUploadIds.delete(id);
-      normalizedFiles.delete(id);
-      URL.revokeObjectURL(item.previewUrl);
-      setItems(items.filter(entry => entry.id !== id));
-      pump();
+      removeMany([id]);
     },
+
+    removeMany,
 
     clear(): void {
       for (const controller of controllers.values()) {

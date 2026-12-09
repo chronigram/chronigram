@@ -107,7 +107,9 @@ export function createPostQueue({
   }
 
   function evaluate(): void {
-    for (const post of [...pendingPosts]) {
+    for (const snapshotPost of [...pendingPosts]) {
+      const post = pendingPosts.find(entry => entry.id === snapshotPost.id);
+      if (!post) continue;
       const items = trackedItems(post);
 
       // Every upload was removed; nothing left to publish or show. This also
@@ -126,6 +128,12 @@ export function createPostQueue({
         post.status === "failed"
       )
         continue;
+
+      if (items.length < post.uploadItemIds.length) {
+        dropPost(post.id);
+        manager.removeMany(items.map(item => item.id));
+        continue;
+      }
 
       if (
         items.some(
@@ -179,16 +187,27 @@ export function createPostQueue({
       const post = pendingPosts.find(entry => entry.id === id);
       if (!post || post.status !== "failed") return;
       const items = trackedItems(post);
-      if (items.length === 0 || !items.every(item => item.status === "done")) {
+      if (
+        items.length === 0 ||
+        items.length !== post.uploadItemIds.length ||
+        !items.every(item => item.status === "done")
+      ) {
         return;
       }
       publish(post, items);
+    },
+
+    retryUploads(id: string): void {
+      const post = pendingPosts.find(entry => entry.id === id);
+      if (!post || post.status !== "blocked") return;
+      manager.retryMany(post.uploadItemIds);
     },
 
     discard(id: string): void {
       const post = pendingPosts.find(entry => entry.id === id);
       if (!post || post.status === "publishing") return;
       dropPost(id);
+      manager.removeMany(post.uploadItemIds);
     },
 
     subscribe(listener: () => void): () => void {

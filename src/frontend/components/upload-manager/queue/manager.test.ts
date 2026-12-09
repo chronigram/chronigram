@@ -1139,3 +1139,241 @@ test("native capture source lifecycle notifies listeners and aborts on remove", 
   expect(abortedError).toBeInstanceOf(DOMException);
   expect((abortedError as DOMException).name).toBe("AbortError");
 });
+
+test("removeMany aborts optimizing and uploading items atomically and advances the next queued video", async () => {
+  const optGates = new Map<
+    string,
+    ReturnType<typeof deferred<NormalizeVideoResult>>
+  >();
+  const optSignals = new Map<string, AbortSignal | undefined>();
+  const uploadGates = new Map<string, ReturnType<typeof deferred<MediaView>>>();
+  const uploadSignals = new Map<string, AbortSignal | undefined>();
+
+  const manager = createUploadManager({
+    normalizeVideo: ({ file, onStage, signal }) => {
+      optSignals.set(file.name, signal);
+      // The advancing item stays silent so pump adds no emission of its own.
+      if (file.name !== "next.mp4") onStage?.("optimizing");
+      const gate = deferred<NormalizeVideoResult>();
+      optGates.set(file.name, gate);
+      return gate.promise;
+    },
+    uploadVideo: (file, _ownerId, _onProgress, signal) => {
+      uploadSignals.set(file.name, signal);
+      const gate = deferred<MediaView>();
+      uploadGates.set(file.name, gate);
+      return gate.promise;
+    },
+    capturePoster: async () => null
+  });
+
+  const [uploading] = manager.enqueue(OWNER_ID, [videoFile("uploading.mp4")]);
+  if (!uploading) throw new Error("expected the uploading video to be tracked");
+  optGates.get("uploading.mp4")?.resolve({
+    file: videoFile("uploading.mp4"),
+    didOptimize: true,
+    duration: 3
+  });
+  await flush();
+  expect(
+    manager.getSnapshot().find(item => item.id === uploading.id)?.status
+  ).toBe("uploading");
+
+  const [optimizing, queuedSibling, next] = manager.enqueue(OWNER_ID, [
+    videoFile("optimizing.mp4"),
+    videoFile("queued-sibling.mp4"),
+    videoFile("next.mp4")
+  ]);
+  if (!optimizing || !queuedSibling || !next) {
+    throw new Error("expected the queued videos to be tracked");
+  }
+  expect(optGates.has("optimizing.mp4")).toBe(true);
+  expect(optGates.has("queued-sibling.mp4")).toBe(false);
+  expect(optGates.has("next.mp4")).toBe(false);
+  expect(
+    manager.getSnapshot().find(item => item.id === optimizing.id)?.status
+  ).toBe("optimizing");
+
+  const removedIds = [uploading.id, optimizing.id, queuedSibling.id];
+  const removedUrls = manager
+    .getSnapshot()
+    .filter(item => removedIds.includes(item.id))
+    .map(item => item.previewUrl);
+  expect(removedUrls).toHaveLength(3);
+
+  const originalRevoke = URL.revokeObjectURL;
+  const revokedUrls: string[] = [];
+  URL.revokeObjectURL = (url: string) => {
+    revokedUrls.push(url);
+    originalRevoke(url);
+  };
+  let emissions = 0;
+  const unsubscribe = manager.subscribe(() => {
+    emissions += 1;
+  });
+  try {
+    manager.removeMany([...removedIds, optimizing.id]);
+  } finally {
+    unsubscribe();
+    URL.revokeObjectURL = originalRevoke;
+  }
+
+  expect(emissions).toBe(1);
+  expect([...revokedUrls].sort()).toEqual([...removedUrls].sort());
+  expect(uploadSignals.get("uploading.mp4")?.aborted).toBe(true);
+  expect(optSignals.get("optimizing.mp4")?.aborted).toBe(true);
+  expect(optGates.has("queued-sibling.mp4")).toBe(false);
+  expect(optSignals.has("queued-sibling.mp4")).toBe(false);
+  expect(optGates.has("next.mp4")).toBe(true);
+  expect(manager.getSnapshot().map(item => item.id)).toEqual([next.id]);
+
+  optGates
+    .get("optimizing.mp4")
+    ?.reject(new DOMException("Aborted", "AbortError"));
+  uploadGates
+    .get("uploading.mp4")
+    ?.reject(new DOMException("Aborted", "AbortError"));
+  optGates.get("next.mp4")?.resolve({
+    file: videoFile("next.mp4"),
+    didOptimize: true,
+    duration: 2
+  });
+  await flush();
+  uploadGates.get("next.mp4")?.resolve(videoMedia("v-next.mp4"));
+  await flush();
+  await flush();
+
+  expect(optGates.has("queued-sibling.mp4")).toBe(false);
+  expect(manager.getSnapshot()).toHaveLength(1);
+  expect(manager.getSnapshot()[0]).toMatchObject({
+    id: next.id,
+    status: "done",
+    mediaId: "v-next.mp4"
+  });
+});
+
+test("removeMany with empty or unknown ids is a no-op", () => {
+  const manager = createUploadManager({ upload: neverResolvingUpload() });
+  const [item] = manager.enqueue(OWNER_ID, [imageFile("keep.jpg")]);
+  if (!item) throw new Error("expected the upload to be tracked");
+
+  const before = manager.getSnapshot();
+  let emissions = 0;
+  const unsubscribe = manager.subscribe(() => {
+    emissions += 1;
+  });
+  manager.removeMany([]);
+  manager.removeMany(["missing-id", "also-missing"]);
+  unsubscribe();
+
+  expect(emissions).toBe(0);
+  expect(manager.getSnapshot()).toBe(before);
+
+  manager.clear();
+});
+
+test("retryMany resets only matching retryable failed items in a single update", async () => {
+  let shouldFail = true;
+  const uploadedNames: string[] = [];
+  const manager = createUploadManager({
+    upload: file => {
+      uploadedNames.push(file.name);
+      return shouldFail && file.name !== "ok.jpg"
+        ? Promise.reject({ value: { message: "offline" } })
+        : Promise.resolve(media(`m-${file.name}`));
+    }
+  });
+
+  manager.enqueue(OWNER_ID, [
+    imageFile("flaky-1.jpg"),
+    imageFile("flaky-2.jpg"),
+    imageFile("other.jpg"),
+    imageFile("bad.heic", "image/heic"),
+    imageFile("ok.jpg")
+  ]);
+  await flush();
+  await flush();
+
+  const byName = (name: string) =>
+    manager.getSnapshot().find(item => item.fileName === name);
+  const flaky1 = byName("flaky-1.jpg");
+  const flaky2 = byName("flaky-2.jpg");
+  const otherBefore = byName("other.jpg");
+  const badBefore = byName("bad.heic");
+  const okBefore = byName("ok.jpg");
+  if (!flaky1 || !flaky2 || !otherBefore || !badBefore || !okBefore) {
+    throw new Error("expected every upload to be tracked");
+  }
+  expect(flaky1).toMatchObject({ status: "error", retryable: true });
+  expect(flaky2).toMatchObject({ status: "error", retryable: true });
+  expect(otherBefore).toMatchObject({ status: "error", retryable: true });
+  expect(badBefore).toMatchObject({ status: "error", retryable: false });
+  expect(okBefore).toMatchObject({ status: "done" });
+
+  shouldFail = false;
+  uploadedNames.length = 0;
+
+  let firstSnapshot: ReturnType<typeof manager.getSnapshot> | undefined;
+  const unsubscribe = manager.subscribe(() => {
+    if (!firstSnapshot) firstSnapshot = manager.getSnapshot();
+  });
+  manager.retryMany([
+    flaky1.id,
+    flaky2.id,
+    badBefore.id,
+    okBefore.id,
+    flaky1.id,
+    "missing-id"
+  ]);
+  unsubscribe();
+
+  // The first emission carries both resets together, before pump re-uploads.
+  expect(firstSnapshot?.find(item => item.id === flaky1.id)).toMatchObject({
+    status: "queued",
+    error: null
+  });
+  expect(firstSnapshot?.find(item => item.id === flaky2.id)).toMatchObject({
+    status: "queued",
+    error: null
+  });
+  expect(firstSnapshot?.find(item => item.id === badBefore.id)).toBe(badBefore);
+  expect(firstSnapshot?.find(item => item.id === otherBefore.id)).toBe(
+    otherBefore
+  );
+  expect(firstSnapshot?.find(item => item.id === okBefore.id)).toBe(okBefore);
+
+  await flush();
+  await flush();
+
+  expect(byName("flaky-1.jpg")).toMatchObject({
+    status: "done",
+    mediaId: "m-flaky-1.jpg",
+    error: null
+  });
+  expect(byName("flaky-2.jpg")).toMatchObject({
+    status: "done",
+    mediaId: "m-flaky-2.jpg",
+    error: null
+  });
+  expect(byName("other.jpg")).toMatchObject({
+    status: "error",
+    retryable: true,
+    error: "offline"
+  });
+  expect(byName("bad.heic")).toMatchObject({
+    status: "error",
+    retryable: false
+  });
+  expect([...uploadedNames].sort()).toEqual(["flaky-1.jpg", "flaky-2.jpg"]);
+
+  const beforeNoop = manager.getSnapshot();
+  let emissions = 0;
+  const unsubscribeNoop = manager.subscribe(() => {
+    emissions += 1;
+  });
+  manager.retryMany([badBefore.id, okBefore.id, "missing-id"]);
+  manager.retryMany([]);
+  unsubscribeNoop();
+  expect(emissions).toBe(0);
+  expect(manager.getSnapshot()).toBe(beforeNoop);
+});

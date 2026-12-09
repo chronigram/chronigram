@@ -197,7 +197,7 @@ export function CropOverlay(props: CropOverlayProps) {
       role="dialog"
       aria-modal="true"
       aria-label="Crop image"
-      className="fixed inset-0 z-[100] flex flex-col bg-black text-white"
+      className="fixed inset-0 z-100 flex flex-col bg-black text-white"
     >
       {/* Header */}
       <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
@@ -303,7 +303,7 @@ export function CropOverlay(props: CropOverlayProps) {
             onValueChange={vals => setZoom(vals[0] ?? 1)}
             disabled={isProcessing}
             aria-label="Zoom"
-            className="[&_[data-slot=slider-range]]:bg-white [&_[data-slot=slider-thumb]]:border-neutral-300 [&_[data-slot=slider-thumb]]:bg-white [&_[data-slot=slider-track]]:bg-neutral-800"
+            className="**:data-[slot=slider-range]:bg-white **:data-[slot=slider-thumb]:border-neutral-300 **:data-[slot=slider-thumb]:bg-white **:data-[slot=slider-track]:bg-neutral-800"
           />
         </div>
 
