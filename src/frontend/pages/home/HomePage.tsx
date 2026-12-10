@@ -2,6 +2,7 @@ import { Camera, Presentation } from "lucide-react";
 import { Link } from "react-router";
 
 import { useTimeline } from "@/frontend/api/posts/query/useTimeline";
+import { ChronigramLogotype } from "@/frontend/components/brand/ChronigramLogotype";
 import { PageHeader } from "@/frontend/components/layout/PageHeader";
 import { PageLayout } from "@/frontend/components/layout/PageLayout";
 import { TIMELINE_COLUMN_PX } from "@/frontend/components/media/constants";
@@ -44,7 +45,15 @@ export function HomePage() {
     <PageLayout
       header={
         <PageHeader
-          title="Chronigram"
+          title={
+            <>
+              <span className="sr-only">Chronigram</span>
+              <ChronigramLogotype
+                aria-hidden="true"
+                className="block h-8 w-auto"
+              />
+            </>
+          }
           trailing={
             <Tooltip>
               <TooltipTrigger asChild>

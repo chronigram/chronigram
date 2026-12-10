@@ -13,6 +13,11 @@ declare module "*.jpg" {
   export = path;
 }
 
+declare module "*.svg" {
+  var path: string;
+  export = path;
+}
+
 declare module "*.webmanifest" {
   var path: string;
   export = path;

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="chronigram-grad" gradientUnits="userSpaceOnUse" x1="7" y1="44" x2="56" y2="24">
+      <stop offset="0%" stop-color="#1E74F5" />
+      <stop offset="38%" stop-color="#5B54F0" />
+      <stop offset="72%" stop-color="#DB4879" />
+      <stop offset="100%" stop-color="#F57C29" />
+    </linearGradient>
+  </defs>
+  <path
+    d="M 47.72 14.54 A 23.5 23.5 0 0 0 8.5 32 L 8.5 45.5 A 10 10 0 0 0 18.5 55.5 L 32 55.5 A 23.5 23.5 0 0 0 36.08 55.14"
+    stroke="url(#chronigram-grad)"
+    stroke-width="6.2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M 24.2 26.8 L 31.5 33.5 L 42.6 23.6"
+    stroke="url(#chronigram-grad)"
+    stroke-width="5.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <circle cx="54.59" cy="25.52" r="3.4" fill="url(#chronigram-grad)" />
+  <circle cx="54.59" cy="38.48" r="3.4" fill="url(#chronigram-grad)" />
+  <circle cx="47.72" cy="49.46" r="3.4" fill="url(#chronigram-grad)" />
+</svg>

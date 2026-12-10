@@ -25,6 +25,10 @@ import favicon16 from "../../../public/favicon-16x16.png" with { type: "file" };
 import favicon32 from "../../../public/favicon-32x32.png" with { type: "file" };
 import faviconIco from "../../../public/favicon.ico" with { type: "file" };
 import letterboxPreview from "../../../public/letterbox-preview.jpg" with { type: "file" };
+import logoSvg from "../../../public/logo.svg" with { type: "file" };
+import logotypeGradientSvg from "../../../public/logotype-gradient.svg" with { type: "file" };
+import logotypeMonochromeSvg from "../../../public/logotype-monochrome.svg" with { type: "file" };
+import logotypeSvg from "../../../public/logotype.svg" with { type: "file" };
 import siteWebmanifest from "../../../public/site.webmanifest" with { type: "file" };
 import h264Worker from "../../../public/vendor/video/h264-worker.js" with { type: "file" };
 
@@ -32,6 +36,22 @@ export const publicAssetRoutes: Record<string, () => Response> = Object.assign(
   Object.create(null) as Record<string, () => Response>,
   {
     "/favicon.ico": () => new Response(Bun.file(faviconIco)),
+    "/logo.svg": () =>
+      new Response(Bun.file(logoSvg), {
+        headers: { "content-type": "image/svg+xml; charset=utf-8" }
+      }),
+    "/logotype.svg": () =>
+      new Response(Bun.file(logotypeSvg), {
+        headers: { "content-type": "image/svg+xml; charset=utf-8" }
+      }),
+    "/logotype-gradient.svg": () =>
+      new Response(Bun.file(logotypeGradientSvg), {
+        headers: { "content-type": "image/svg+xml; charset=utf-8" }
+      }),
+    "/logotype-monochrome.svg": () =>
+      new Response(Bun.file(logotypeMonochromeSvg), {
+        headers: { "content-type": "image/svg+xml; charset=utf-8" }
+      }),
     "/favicon-32x32.png": () => new Response(Bun.file(favicon32)),
     "/favicon-16x16.png": () => new Response(Bun.file(favicon16)),
     "/apple-touch-icon.png": () => new Response(Bun.file(appleTouchIcon)),

@@ -169,11 +169,11 @@ export function SetupPage() {
       <section className="text-center flex flex-col items-center gap-y-6 mb-6">
         <div>
           <img
-            src="/apple-touch-icon.png"
+            src="/logo.svg"
             alt=""
             aria-hidden="true"
-            width={32}
-            height={32}
+            width={36}
+            height={36}
           />
         </div>
         <div>

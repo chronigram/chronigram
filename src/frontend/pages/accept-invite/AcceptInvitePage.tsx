@@ -25,7 +25,13 @@ export function AcceptInvitePage() {
     <PageLayout centered className="max-w-sm">
       <section className="text-center flex flex-col items-center gap-y-6 mb-6">
         <div>
-          <img src="/apple-touch-icon.png" alt="Chronogram logo" width={32} />
+          <img
+            src="/logo.svg"
+            alt=""
+            aria-hidden="true"
+            width={36}
+            height={36}
+          />
         </div>
         {status === "ready" && (
           <div>

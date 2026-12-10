@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="public/logo.svg" alt="Chronigram logo" width="72" height="72" />
+</p>
+
 # chronigram
 
 A self-hosted, private, shared photo timeline for families and small communities.

@@ -41,6 +41,25 @@ test("publicAssetRoutes serves all 6 video and image vendor assets with valid MI
   }
 });
 
+test("publicAssetRoutes serves logo and logotype SVGs with SVG MIME type", async () => {
+  for (const route of [
+    "/logo.svg",
+    "/logotype.svg",
+    "/logotype-gradient.svg",
+    "/logotype-monochrome.svg"
+  ]) {
+    const handler = publicAssetRoutes[route];
+    expect(typeof handler).toBe("function");
+    const response = handler!();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe(
+      "image/svg+xml; charset=utf-8"
+    );
+    const body = await response.text();
+    expect(body).toContain("<svg");
+  }
+});
+
 test("publicAssetRoutes returns undefined for unknown and prototype keys", () => {
   expect(publicAssetRoutes["/vendor/video/missing.js"]).toBeUndefined();
   expect(publicAssetRoutes["constructor"]).toBeUndefined();
