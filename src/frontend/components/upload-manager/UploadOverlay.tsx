@@ -276,7 +276,7 @@ export function UploadOverlay() {
       aria-live="polite"
       className="pointer-events-auto mx-auto flex w-full max-w-xs flex-col-reverse gap-2"
     >
-      <div className="flex items-center gap-1 rounded-[1.4rem] border border-white/60 bg-white/55 p-1.5 shadow-[0_18px_45px_-16px_rgb(15_23_42/0.45)] backdrop-blur-2xl backdrop-saturate-150 dark:border-white/15 dark:bg-zinc-950/55">
+      <div className="flex items-center gap-1 rounded-[1.4rem] border border-black/10 bg-zinc-100/85 p-1.5 shadow-[0_18px_45px_-16px_rgb(15_23_42/0.45)] backdrop-blur-2xl backdrop-saturate-150 dark:border-white/15 dark:bg-zinc-950/55">
         <span className="grid size-8 shrink-0 place-items-center">
           {busy ? (
             <LoaderCircle
@@ -327,7 +327,7 @@ export function UploadOverlay() {
         </Button>
       </div>
       {expanded && (
-        <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto rounded-2xl border border-white/60 bg-white/70 p-1 shadow-[0_18px_45px_-16px_rgb(15_23_42/0.45)] backdrop-blur-2xl backdrop-saturate-150 dark:border-white/15 dark:bg-zinc-950/70">
+        <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto rounded-2xl border border-black/10 bg-zinc-100/90 p-1 shadow-[0_18px_45px_-16px_rgb(15_23_42/0.45)] backdrop-blur-2xl backdrop-saturate-150 dark:border-white/15 dark:bg-zinc-950/70">
           {postGroups.map(({ post, items }) => (
             <PendingPostItem key={post.id} post={post} items={items} />
           ))}
@@ -431,7 +431,9 @@ function PendingPostItem({
     <p
       className={cn(
         "text-[0.6875rem]",
-        status.isError ? "text-destructive" : "text-muted-foreground"
+        status.isError
+          ? "text-destructive"
+          : "text-foreground/70 dark:text-muted-foreground"
       )}
     >
       {status.text}
@@ -496,7 +498,7 @@ function MediaSubRow({ item }: { item: UploadItem }) {
             "text-[0.6875rem]",
             item.status === "error"
               ? "text-destructive"
-              : "text-muted-foreground"
+              : "text-foreground/70 dark:text-muted-foreground"
           )}
         >
           {text}
@@ -553,7 +555,7 @@ function UploadRow({ item }: { item: UploadItem }) {
             "text-[0.6875rem]",
             item.status === "error"
               ? "text-destructive"
-              : "text-muted-foreground"
+              : "text-foreground/70 dark:text-muted-foreground"
           )}
         >
           {statusText}

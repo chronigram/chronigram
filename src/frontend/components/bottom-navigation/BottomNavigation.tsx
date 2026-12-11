@@ -36,7 +36,7 @@ function AuthenticatedBottomNavigation() {
       aria-label="Primary navigation"
       className="pointer-events-auto mx-auto w-full max-w-xs"
     >
-      <div className="relative overflow-hidden rounded-[1.4rem] border border-white/60 bg-white/55 p-1 shadow-[0_18px_45px_-16px_rgb(15_23_42/0.45),inset_0_1px_0_rgb(255_255_255/0.85)] backdrop-blur-2xl backdrop-saturate-150 dark:border-white/15 dark:bg-zinc-950/55 dark:shadow-[0_18px_45px_-16px_rgb(0_0_0/0.9),inset_0_1px_0_rgb(255_255_255/0.12)]">
+      <div className="relative overflow-hidden rounded-[1.4rem] border border-black/10 bg-zinc-100/85 p-1 shadow-[0_18px_45px_-16px_rgb(15_23_42/0.45),inset_0_1px_0_rgb(255_255_255/0.85)] backdrop-blur-2xl backdrop-saturate-150 dark:border-white/15 dark:bg-zinc-950/55 dark:shadow-[0_18px_45px_-16px_rgb(0_0_0/0.9),inset_0_1px_0_rgb(255_255_255/0.12)]">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -left-8 -top-10 h-24 w-40 rounded-full bg-primary/20 blur-2xl"
@@ -56,8 +56,8 @@ function AuthenticatedBottomNavigation() {
                 "group relative flex min-h-12 flex-col items-center justify-center rounded-[1.1rem] px-1 py-1.5 text-[0.625rem] font-medium transition-all duration-300 ease-out",
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
                 active
-                  ? "bg-white/70 text-primary shadow-[0_8px_24px_-12px_rgb(37_99_235/0.65),inset_0_1px_0_rgb(255_255_255/0.9)] dark:bg-white/10 dark:text-blue-300"
-                  : "text-muted-foreground hover:bg-white/40 hover:text-foreground dark:hover:bg-white/5"
+                  ? "bg-linear-to-b from-white/95 to-blue-50/90 text-blue-600 shadow-[0_0_0_1px_rgb(15_23_42/0.07),0_4px_12px_-4px_rgb(37_99_235/0.25),inset_0_1px_0_rgb(255_255_255/0.95)] dark:bg-none dark:bg-white/10 dark:text-blue-300 dark:shadow-[0_8px_24px_-12px_rgb(37_99_235/0.65),inset_0_1px_0_rgb(255_255_255/0.9)]"
+                  : "text-foreground/75 hover:bg-black/5 hover:text-foreground dark:text-muted-foreground dark:hover:bg-white/5 dark:hover:text-foreground"
               )}
             >
               <Icon
