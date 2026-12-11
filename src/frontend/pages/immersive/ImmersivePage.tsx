@@ -80,7 +80,6 @@ export function ImmersivePage() {
     containerRef,
     hasRows,
     onNavigate: handleNavigate,
-    onOpenCaption: openCaption,
     onPauseChange: setPause
   });
 

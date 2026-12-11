@@ -40,7 +40,6 @@ export function determineTransitionKind(
 type GestureClassificationInput = {
   elapsedMs: number;
   inStream: boolean;
-  onCaption: boolean;
   clientX: number;
   stageLeft: number;
   stageWidth: number;
@@ -50,7 +49,7 @@ type GestureClassificationResult =
   | { type: "hold"; target: "stream" | "clean" }
   | {
       type: "tap";
-      action: "open_caption" | "navigate_prev" | "navigate_next" | "dead";
+      action: "navigate_prev" | "navigate_next" | "dead";
     };
 
 export function classifyGesture(
@@ -66,9 +65,6 @@ export function classifyGesture(
 
   if (input.inStream) {
     return { type: "tap", action: "dead" };
-  }
-  if (input.onCaption) {
-    return { type: "tap", action: "open_caption" };
   }
 
   const relativeX = input.clientX - input.stageLeft;

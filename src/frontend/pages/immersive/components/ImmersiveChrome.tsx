@@ -93,24 +93,23 @@ export function ImmersiveChrome({
               </div>
 
               {post.caption.trim().length > 0 && (
-                <div
-                  className="cap mt-0.5 text-[12.5px] leading-snug text-white/85 line-clamp-2 cursor-pointer pointer-events-auto drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)] whitespace-pre-line wrap-break-word"
+                <button
+                  type="button"
+                  className={cn(
+                    "relative mt-0.5 block w-full text-left cursor-pointer after:content-[''] after:absolute after:-top-2 after:-bottom-5 after:inset-x-0",
+                    isHoldingClean
+                      ? "pointer-events-none"
+                      : "pointer-events-auto"
+                  )}
                   onClick={e => {
                     e.stopPropagation();
                     onOpenCaption();
                   }}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={e => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onOpenCaption();
-                    }
-                  }}
                 >
-                  {post.caption}
-                </div>
+                  <span className="text-[12.5px] leading-snug text-white/85 line-clamp-2 drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)] whitespace-pre-line wrap-break-word">
+                    {post.caption}
+                  </span>
+                </button>
               )}
             </div>
           </div>
@@ -120,7 +119,10 @@ export function ImmersiveChrome({
           type="button"
           aria-label="Exit immersive mode"
           onClick={onExit}
-          className="flex-none size-9.5 rounded-full bg-black/40 hover:bg-black/60 text-white grid place-items-center cursor-pointer pointer-events-auto transition-colors ml-auto"
+          className={cn(
+            "flex-none size-9.5 rounded-full bg-black/40 hover:bg-black/60 text-white grid place-items-center cursor-pointer transition-colors ml-auto",
+            isHoldingClean ? "pointer-events-none" : "pointer-events-auto"
+          )}
         >
           <X className="size-5" aria-hidden="true" />
         </button>

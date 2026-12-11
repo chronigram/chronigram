@@ -6,7 +6,6 @@ import { classifyGesture } from "../helpers";
 type PressState = {
   id: number;
   inStream: boolean;
-  onCaption: boolean;
   engaged: boolean;
   timer: ReturnType<typeof setTimeout>;
 };
@@ -15,7 +14,6 @@ type UsePressGesturesOptions = {
   containerRef: React.RefObject<HTMLElement | null>;
   hasRows: boolean;
   onNavigate: (dir: 1 | -1) => void;
-  onOpenCaption: () => void;
   onPauseChange: (reason: "holdClean" | "holdStream", paused: boolean) => void;
 };
 
@@ -23,7 +21,6 @@ export function usePressGestures({
   containerRef,
   hasRows,
   onNavigate,
-  onOpenCaption,
   onPauseChange
 }: UsePressGesturesOptions) {
   const [isHoldingClean, setIsHoldingClean] = useState(false);
@@ -32,7 +29,6 @@ export function usePressGestures({
   const callbacksRef = useRef({
     hasRows,
     onNavigate,
-    onOpenCaption,
     onPauseChange
   });
 
@@ -40,7 +36,6 @@ export function usePressGestures({
     callbacksRef.current = {
       hasRows,
       onNavigate,
-      onOpenCaption,
       onPauseChange
     };
   });
@@ -58,12 +53,10 @@ export function usePressGestures({
       const { hasRows: rowsExist, onPauseChange: setPause } =
         callbacksRef.current;
       const inStream = Boolean(target.closest(".stream") && rowsExist);
-      const onCaption = Boolean(target.closest(".cap"));
 
       const press: PressState = {
         id: e.pointerId,
         inStream,
-        onCaption,
         engaged: false,
         timer: setTimeout(() => {
           if (pressRef.current !== press) return;
@@ -91,11 +84,8 @@ export function usePressGestures({
       clearTimeout(press.timer);
       setIsHoldingClean(false);
 
-      const {
-        onPauseChange: setPause,
-        onOpenCaption: openCaption,
-        onNavigate: navigate
-      } = callbacksRef.current;
+      const { onPauseChange: setPause, onNavigate: navigate } =
+        callbacksRef.current;
 
       if (press.engaged) {
         setPause(press.inStream ? "holdStream" : "holdClean", false);
@@ -108,7 +98,6 @@ export function usePressGestures({
       const gesture = classifyGesture({
         elapsedMs: 0,
         inStream: press.inStream,
-        onCaption: press.onCaption,
         clientX: e.clientX,
         stageLeft: rect?.left ?? 0,
         stageWidth: rect?.width ?? 0
@@ -117,7 +106,6 @@ export function usePressGestures({
       if (gesture.type === "tap") {
         if (gesture.action === "navigate_prev") navigate(-1);
         else if (gesture.action === "navigate_next") navigate(1);
-        else if (gesture.action === "open_caption") openCaption();
       }
     }
 

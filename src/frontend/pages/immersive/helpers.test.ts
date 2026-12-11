@@ -100,7 +100,6 @@ describe("classifyGesture (hold-vs-tap at the 220ms boundary)", () => {
       classifyGesture({
         elapsedMs: HOLD_MS - 1,
         inStream: false,
-        onCaption: false,
         clientX: 100,
         ...stage
       })
@@ -111,29 +110,16 @@ describe("classifyGesture (hold-vs-tap at the 220ms boundary)", () => {
       classifyGesture({
         elapsedMs: HOLD_MS - 1,
         inStream: false,
-        onCaption: false,
         clientX: 500,
         ...stage
       })
     ).toEqual({ type: "tap", action: "navigate_next" });
-
-    // caption tap
-    expect(
-      classifyGesture({
-        elapsedMs: HOLD_MS - 1,
-        inStream: false,
-        onCaption: true,
-        clientX: 500,
-        ...stage
-      })
-    ).toEqual({ type: "tap", action: "open_caption" });
 
     // comment stream tap
     expect(
       classifyGesture({
         elapsedMs: HOLD_MS - 1,
         inStream: true,
-        onCaption: false,
         clientX: 200,
         ...stage
       })
@@ -146,7 +132,6 @@ describe("classifyGesture (hold-vs-tap at the 220ms boundary)", () => {
       classifyGesture({
         elapsedMs: HOLD_MS,
         inStream: false,
-        onCaption: false,
         clientX: 100,
         ...stage
       })
@@ -157,7 +142,6 @@ describe("classifyGesture (hold-vs-tap at the 220ms boundary)", () => {
       classifyGesture({
         elapsedMs: HOLD_MS + 50,
         inStream: true,
-        onCaption: false,
         clientX: 200,
         ...stage
       })
