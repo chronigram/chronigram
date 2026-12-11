@@ -26,6 +26,7 @@ import favicon32 from "../../../public/favicon-32x32.png" with { type: "file" };
 import faviconIco from "../../../public/favicon.ico" with { type: "file" };
 import letterboxPreview from "../../../public/letterbox-preview.jpg" with { type: "file" };
 import logoSvg from "../../../public/logo.svg" with { type: "file" };
+import logotypeDarkSvg from "../../../public/logotype-dark.svg" with { type: "file" };
 import logotypeGradientSvg from "../../../public/logotype-gradient.svg" with { type: "file" };
 import logotypeMonochromeSvg from "../../../public/logotype-monochrome.svg" with { type: "file" };
 import logotypeSvg from "../../../public/logotype.svg" with { type: "file" };
@@ -42,6 +43,10 @@ export const publicAssetRoutes: Record<string, () => Response> = Object.assign(
       }),
     "/logotype.svg": () =>
       new Response(Bun.file(logotypeSvg), {
+        headers: { "content-type": "image/svg+xml; charset=utf-8" }
+      }),
+    "/logotype-dark.svg": () =>
+      new Response(Bun.file(logotypeDarkSvg), {
         headers: { "content-type": "image/svg+xml; charset=utf-8" }
       }),
     "/logotype-gradient.svg": () =>

@@ -45,6 +45,7 @@ test("publicAssetRoutes serves logo and logotype SVGs with SVG MIME type", async
   for (const route of [
     "/logo.svg",
     "/logotype.svg",
+    "/logotype-dark.svg",
     "/logotype-gradient.svg",
     "/logotype-monochrome.svg"
   ]) {
