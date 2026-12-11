@@ -310,7 +310,7 @@ export function ProfileForm({
                 render={({ field, fieldState }) => (
                   <Field data-invalid={fieldState.invalid}>
                     <FieldLabel htmlFor={field.name}>Username</FieldLabel>
-                    <div className="flex h-10 items-center gap-1 rounded-2xl bg-background pr-3 pl-3.5 text-sm shadow-xs focus-within:ring-2 focus-within:ring-primary/20 dark:bg-input/30">
+                    <div className="flex h-10 items-center gap-1 rounded-2xl bg-background pr-3 pl-3.5 text-base md:pointer-fine:text-sm shadow-xs focus-within:ring-2 focus-within:ring-primary/20 dark:bg-input/30">
                       <span className="shrink-0 text-muted-foreground">@</span>
                       <Input
                         {...field}

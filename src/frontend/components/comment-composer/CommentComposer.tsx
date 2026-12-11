@@ -143,7 +143,7 @@ export function CommentComposer({
                 : "Add a comment…"
             }
             rows={1}
-            className="field-sizing-content min-w-0 flex-1 max-h-32 min-h-[36px] resize-none bg-transparent py-2 text-sm placeholder:text-muted-foreground/70 outline-none border-0 ring-0 focus:outline-none focus:ring-0 disabled:cursor-not-allowed disabled:opacity-50"
+            className="field-sizing-content min-w-0 flex-1 max-h-32 min-h-[36px] resize-none bg-transparent py-1.5 text-base md:pointer-fine:py-2 md:pointer-fine:text-sm placeholder:text-muted-foreground/70 outline-none border-0 ring-0 focus:outline-none focus:ring-0 disabled:cursor-not-allowed disabled:opacity-50"
           />
 
           <div className="flex items-center gap-1 pb-0.5 shrink-0">

@@ -219,7 +219,7 @@ export function SetupPage() {
                     <FieldLabel htmlFor={field.name}>Username</FieldLabel>
                     <div
                       className={cn(
-                        "flex h-10 items-center gap-1 rounded-2xl bg-background pr-3 pl-3.5 text-sm shadow-xs focus-within:ring-2 focus-within:ring-primary/20 dark:bg-input/30",
+                        "flex h-10 items-center gap-1 rounded-2xl bg-background pr-3 pl-3.5 text-base md:pointer-fine:text-sm shadow-xs focus-within:ring-2 focus-within:ring-primary/20 dark:bg-input/30",
                         fieldState.invalid &&
                           "ring-2 ring-destructive/20 dark:ring-destructive/40"
                       )}
