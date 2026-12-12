@@ -36,7 +36,7 @@ function AuthenticatedBottomNavigation() {
       aria-label="Primary navigation"
       className="pointer-events-auto mx-auto w-full max-w-xs"
     >
-      <div className="relative overflow-hidden rounded-[1.4rem] border border-black/10 bg-zinc-100/85 p-1 shadow-[0_18px_45px_-16px_rgb(15_23_42/0.45),inset_0_1px_0_rgb(255_255_255/0.85)] backdrop-blur-2xl backdrop-saturate-150 dark:border-white/15 dark:bg-zinc-950/55 dark:shadow-[0_18px_45px_-16px_rgb(0_0_0/0.9),inset_0_1px_0_rgb(255_255_255/0.12)]">
+      <div className="relative overflow-hidden rounded-[1.4rem] border border-black/10 bg-zinc-100/85 p-1 shadow-[inset_0_1px_0_rgb(255_255_255/0.85)] backdrop-blur-2xl backdrop-saturate-150 dark:border-white/15 dark:bg-zinc-950/55 dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -left-8 -top-10 h-24 w-40 rounded-full bg-primary/20 blur-2xl"
