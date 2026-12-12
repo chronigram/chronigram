@@ -39,6 +39,7 @@ type BaseProps = {
   headerLabel?: string;
   applyLabel?: string;
   lockAspect?: number;
+  cropShape?: "rect" | "round";
   isAnimated?: boolean;
   initialCrop?: { mode: AspectRatioMode; croppedAreaPixels: Area };
   onCancel: () => void;
@@ -64,6 +65,7 @@ export function CropOverlay(props: CropOverlayProps) {
     headerLabel,
     applyLabel,
     lockAspect,
+    cropShape = "rect",
     isAnimated,
     initialCrop,
     onCancel
@@ -248,10 +250,11 @@ export function CropOverlay(props: CropOverlayProps) {
             crop={crop}
             zoom={zoom}
             aspect={aspect}
+            cropShape={cropShape}
             minZoom={1}
             maxZoom={3}
             restrictPosition={true}
-            showGrid={true}
+            showGrid={cropShape !== "round"}
             initialCroppedAreaPixels={
               seedVersion === 0 ? initialCrop?.croppedAreaPixels : undefined
             }

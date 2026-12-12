@@ -174,6 +174,7 @@ export function PostMenu({ post, onDeleted }: PostMenuProps) {
             name: croppingMedia.path.split("/").pop() || "photo"
           }}
           lockAspect={1}
+          cropShape="round"
           headerLabel="Profile photo"
           applyLabel="Save"
           onApply={handleApply}

@@ -244,6 +244,7 @@ export function ProfileForm({
                   <CropOverlay
                     source={{ kind: "file", file: pendingAvatar }}
                     lockAspect={1}
+                    cropShape="round"
                     headerLabel="Profile photo"
                     applyLabel="Save"
                     onApply={async cropped => {
