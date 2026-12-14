@@ -50,7 +50,7 @@ Pushing a `v*` tag triggers `.github/workflows/release.yml`:
 1. **`verify`**: confirms `package.json` matches the tag and runs `typecheck`, `lint`, `fmt:check`, `COMPILE_SMOKE=1 bun test`, and `bun run build`.
 2. **Parallel builds**: compiles 5 standalone binaries (`linux-x64`, `linux-arm64`, `darwin-arm64`, `darwin-x64`, `windows-x64`; x64 uses `-baseline` for broad CPU compatibility) and builds native `amd64`/`arm64` Docker images pushed to GHCR by digest.
 3. **`docker-merge` & `compose-smoke`**: merges digests into the versioned multi-arch manifest and boots it with `compose.yaml` to verify `/health` and version.
-4. **Publish**: promotes `:latest` (stable releases only) and creates the GitHub Release with archives, `SHA256SUMS.txt`, and auto-generated release notes.
+4. **Publish**: promotes `:latest` (stable releases only) and creates the GitHub Release with standalone binaries, `SHA256SUMS`, and auto-generated release notes.
 
 ## If CI Fails After Pushing
 
