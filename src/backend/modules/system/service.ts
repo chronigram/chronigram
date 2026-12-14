@@ -1,9 +1,16 @@
 import { collectSystemInfo } from "./collectors";
 import { initCpuBaseline } from "./collectors/host";
-import type { SystemCollectorKey, SystemInfo } from "./model";
+import type { SystemAbout, SystemCollectorKey, SystemInfo } from "./model";
 
 export function initSystemCollectors(): void {
   initCpuBaseline();
+}
+
+export function getSystemAbout(): SystemAbout {
+  return {
+    version: process.env.CHRONIGRAM_VERSION ?? "dev",
+    update: { status: "unavailable" }
+  };
 }
 
 export function getSystemInfo(): Promise<SystemInfo> {

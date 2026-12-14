@@ -8,7 +8,7 @@ import {
   signIn
 } from "@/backend/tests/route-harness";
 
-import type { SystemInfo } from "./model";
+import type { SystemAbout, SystemInfo } from "./model";
 
 afterAll(() => {
   cleanupRouteUsers();
@@ -17,6 +17,7 @@ afterAll(() => {
 describe("system routes", () => {
   test("rejects unauthenticated requests", async () => {
     expect((await routeRequest("/api/system")).status).toBe(401);
+    expect((await routeRequest("/api/system/about")).status).toBe(401);
     expect(
       (
         await routeRequest("/api/system/refresh", {
@@ -41,6 +42,14 @@ describe("system routes", () => {
 
     expect(
       (
+        await routeRequest("/api/system/about", {
+          headers: { cookie: member.cookie }
+        })
+      ).status
+    ).toBe(403);
+
+    expect(
+      (
         await routeRequest("/api/system/refresh", {
           method: "POST",
           headers: {
@@ -51,6 +60,23 @@ describe("system routes", () => {
         })
       ).status
     ).toBe(403);
+  });
+
+  test("returns version and unavailable update status for admins", async () => {
+    const cookie = await signIn(
+      BOOTSTRAP_ADMIN.email,
+      BOOTSTRAP_ADMIN.password
+    );
+
+    const response = await routeRequest("/api/system/about", {
+      headers: { cookie }
+    });
+    expect(response.status).toBe(200);
+
+    const body = (await response.json()) as SystemAbout;
+    expect(typeof body.version).toBe("string");
+    expect(body.version.length).toBeGreaterThan(0);
+    expect(body.update).toEqual({ status: "unavailable" });
   });
 
   test("returns a full snapshot for admins", async () => {

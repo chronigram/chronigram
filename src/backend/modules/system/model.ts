@@ -75,6 +75,26 @@ export const SystemInfoSchema = z.object({
 });
 export type SystemInfo = z.infer<typeof SystemInfoSchema>;
 
+const UpdateStatusSchema = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("unavailable") }),
+  z.object({
+    status: z.literal("up-to-date"),
+    checkedAt: z.string().nullable()
+  }),
+  z.object({
+    status: z.literal("available"),
+    latestVersion: z.string(),
+    releaseUrl: z.url({ protocol: /^https?$/ }).nullable(),
+    checkedAt: z.string().nullable()
+  })
+]);
+
+export const SystemAboutSchema = z.object({
+  version: z.string(),
+  update: UpdateStatusSchema
+});
+export type SystemAbout = z.infer<typeof SystemAboutSchema>;
+
 export const RefreshSystemBodySchema = z
   .object({
     collectors: z.array(SystemCollectorKeySchema).min(1).optional()
