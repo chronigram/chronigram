@@ -123,6 +123,7 @@ export const mediaServeModule = new Elysia().use(authMacro).get(
     const headers = {
       "content-type": contentType,
       "cache-control": MEDIA_CACHE_CONTROL,
+      "x-content-type-options": "nosniff",
       etag: object.etag
     };
 

@@ -232,6 +232,7 @@ describe("media routes", () => {
       "private, max-age=0, must-revalidate"
     );
     expect(response.headers.get("content-type")).toBe("image/png");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
   });
 
