@@ -7,7 +7,7 @@ import { getAnimatedCropStatus } from "@/frontend/components/crop/crop-status";
 import {
   isVideoItem,
   type SelectedImage
-} from "@/frontend/pages/create-post/hooks/useCreatePostDraft";
+} from "@/frontend/pages/create-post/draft-media";
 import { formatDuration } from "@/shared/media";
 import { MAX_MEDIA_PER_POST } from "@/shared/posts";
 

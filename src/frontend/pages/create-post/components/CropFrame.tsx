@@ -20,7 +20,7 @@ import { VideoPreviewDialog } from "@/frontend/pages/create-post/components/Vide
 import {
   isVideoItem,
   type SelectedImage
-} from "@/frontend/pages/create-post/hooks/useCreatePostDraft";
+} from "@/frontend/pages/create-post/draft-media";
 import { formatDuration } from "@/shared/media";
 
 type CropFrameProps = {
