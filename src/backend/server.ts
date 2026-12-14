@@ -95,6 +95,7 @@ export const app = new Elysia()
   .use(mediaServeModule)
   .use(
     openapi({
+      enabled: process.env.NODE_ENV !== "production",
       mapJsonSchema: { zod: z.toJSONSchema }
     })
   );
@@ -130,6 +131,17 @@ export async function startServer(
   const tlsCert = process.env.CHRONIGRAM_TLS_CERT;
   const tlsKey = process.env.CHRONIGRAM_TLS_KEY;
 
+  const openApiRoutes: Record<
+    string,
+    (req: Request) => Response | Promise<Response>
+  > =
+    process.env.NODE_ENV !== "production"
+      ? {
+          "/openapi": (req): Response | Promise<Response> => app.fetch(req),
+          "/openapi/*": (req): Response | Promise<Response> => app.fetch(req)
+        }
+      : {};
+
   const server = Bun.serve({
     port,
     maxRequestBodySize: MAX_VIDEO_SIZE_BYTES + 1024 * 1024,
@@ -140,9 +152,8 @@ export async function startServer(
       "/health": (req): Response | Promise<Response> => app.fetch(req),
       "/api/*": (req): Response | Promise<Response> => app.fetch(req),
       "/media/*": (req): Response | Promise<Response> => app.fetch(req),
-      "/openapi": (req): Response | Promise<Response> => app.fetch(req),
-      "/openapi/*": (req): Response | Promise<Response> => app.fetch(req),
 
+      ...openApiRoutes,
       ...publicAssetRoutes,
 
       "/*": index
