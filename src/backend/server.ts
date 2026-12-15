@@ -32,6 +32,7 @@ import { reactionsModule } from "./modules/reactions";
 import { searchModule } from "./modules/search";
 import { systemModule } from "./modules/system";
 import { initSystemCollectors } from "./modules/system/service";
+import { startUpdateChecker } from "./modules/system/update-checker";
 import { usersModule } from "./modules/users";
 import index from "../../public/index.html";
 
@@ -112,6 +113,7 @@ export async function startServer(
   await runMigrations();
   await seedBootstrapAdmin();
   initSystemCollectors();
+  startUpdateChecker();
   const capabilities = await probeImageDecodeSupport();
   const mediaLog = getLogger(["app", "media"]);
   const probeSummary = Object.entries(capabilities)

@@ -88,6 +88,23 @@ const UpdateStatusSchema = z.discriminatedUnion("status", [
     checkedAt: z.string().nullable()
   })
 ]);
+export type UpdateStatus = z.infer<typeof UpdateStatusSchema>;
+
+const ReleaseManifestEntrySchema = z.object({
+  version: z.string(),
+  releaseUrl: z.string(),
+  publishedAt: z.string()
+});
+export type ReleaseManifestEntry = z.infer<typeof ReleaseManifestEntrySchema>;
+
+export const ReleaseManifestSchema = z.object({
+  schemaVersion: z.literal(1),
+  updatedAt: z.string(),
+  releases: z.object({
+    stable: ReleaseManifestEntrySchema.nullable(),
+    prerelease: ReleaseManifestEntrySchema.nullable()
+  })
+});
 
 export const SystemAboutSchema = z.object({
   version: z.string(),

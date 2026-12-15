@@ -125,7 +125,7 @@ export function CommunityCard() {
           <Info aria-hidden="true" className="size-5 shrink-0 text-primary" />
           <span className="flex-1 min-w-0 text-sm font-medium">About</span>
           {about.data?.update.status === "available" && (
-            <Badge>New version</Badge>
+            <Badge className="rounded-full! px-2.5!">New version</Badge>
           )}
           <ChevronRight
             aria-hidden="true"

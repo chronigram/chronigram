@@ -384,3 +384,66 @@ jobs:
           \`\`\`
           EOF
           )"
+
+  update-manifest:
+    name: Update Release Manifest
+    needs: [verify, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-manifest
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - run: bun install --frozen-lockfile
+
+      - name: Prepare release-manifest worktree
+        run: |
+          set +e
+          git ls-remote --exit-code --heads origin release-manifest >/dev/null
+          rc=$?
+          set -e
+          if [ "$rc" -eq 0 ]; then
+            git fetch --depth=1 origin refs/heads/release-manifest:refs/remotes/origin/release-manifest
+            git worktree add -B release-manifest manifest-branch origin/release-manifest
+          elif [ "$rc" -eq 2 ]; then
+            git worktree add --orphan -b release-manifest manifest-branch
+          else
+            echo "git ls-remote failed with exit code $rc" >&2
+            exit "$rc"
+          fi
+
+      - name: Update manifest.json
+        env:
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          bun scripts/update-release-manifest.ts \
+            --file manifest-branch/manifest.json \
+            --tag "${TAG}" \
+            --repo "${REPO}"
+
+      - name: Commit and push manifest update
+        env:
+          TAG: ${{ github.ref_name }}
+        working-directory: manifest-branch
+        run: |
+          if [ -z "$(git status --porcelain manifest.json)" ]; then
+            echo "manifest.json unchanged for ${TAG}; skipping push."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          git commit -m "chore(manifest): update for ${TAG}"
+          git push origin HEAD:refs/heads/release-manifest
+
+      - name: Clean up worktree
+        if: always()
+        run: git worktree remove --force manifest-branch 2>/dev/null || true
