@@ -23,6 +23,14 @@ export function applyFlags(opts: RuntimeOptions = {}): void {
   }
 }
 
+export function resolveTrustedOrigins(): string[] {
+  return (
+    process.env.TRUSTED_ORIGINS?.split(",").map(s => s.trim()) ?? [
+      "http://localhost:3000"
+    ]
+  ).filter(Boolean);
+}
+
 export async function ensureSecret(
   dataDir: string = resolveDataDir()
 ): Promise<SecretResult> {

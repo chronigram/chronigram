@@ -1,3 +1,4 @@
+process.env.LOG_LEVEL ??= "error";
 process.env.DATABASE_URL = "./data/test/chronigram.test.db";
 process.env.STORAGE_LOCAL_DIR = "./data/test/media";
 process.env.STORAGE_DRIVER = "local";

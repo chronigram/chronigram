@@ -10,7 +10,7 @@ import {
   profiles
 } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
-import { getLogger } from "@/backend/lib/logger";
+import { formatDuration, getLogger, logFormat } from "@/backend/lib/logger";
 import { registerShutdown } from "@/backend/lib/shutdown";
 import { storage, type Storage } from "@/backend/lib/storage/storage";
 
@@ -438,10 +438,12 @@ export function startMediaCleanupWorker(options?: {
   const batchSize = options?.batchSize ?? CLEANUP_BATCH_SIZE;
   const workerStorage = options?.storage ?? storage;
 
-  cleanupLog.info("media cleanup worker started", {
-    pollIntervalMs,
-    batchSize
-  });
+  const startMessage = `media cleanup worker started (poll: ${formatDuration(pollIntervalMs)}, batch: ${batchSize})`;
+  if (logFormat === "json") {
+    cleanupLog.info(startMessage, { pollIntervalMs, batchSize });
+  } else {
+    cleanupLog.info(startMessage);
+  }
 
   // Run one batch immediately at startup.
   processMediaCleanupBatch({ limit: batchSize, storage: workerStorage })
@@ -596,10 +598,12 @@ export function startOrphanMediaSweep(options?: {
     options?.initialDelayMs ?? CLEANUP_SWEEP_INITIAL_DELAY_MS;
   const sweepStorage = options?.storage ?? storage;
 
-  cleanupLog.info("orphan media sweep worker started", {
-    intervalMs,
-    initialDelayMs
-  });
+  const startMessage = `orphan media sweep started (interval: ${formatDuration(intervalMs)}, delay: ${formatDuration(initialDelayMs)})`;
+  if (logFormat === "json") {
+    cleanupLog.info(startMessage, { intervalMs, initialDelayMs });
+  } else {
+    cleanupLog.info(startMessage);
+  }
 
   let initialTimer: Timer | null = null;
   const runSweep = async () => {
@@ -637,7 +641,7 @@ export function startOrphanMediaSweep(options?: {
       initialTimer = null;
     }
     clearInterval(timer);
-    cleanupLog.info("orphan media sweep worker stopped");
+    cleanupLog.info("orphan media sweep stopped");
   };
 
   const unregister = registerShutdown("orphan-media-sweep", stop);

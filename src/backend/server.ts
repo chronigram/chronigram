@@ -1,5 +1,4 @@
 import { openapi } from "@elysia/openapi";
-import { elysiaLogger } from "@logtape/elysia";
 import { isAPIError as isBetterAuthAPIError } from "better-auth/api";
 import { Elysia, type ValidationError } from "elysia";
 import { z } from "zod";
@@ -11,11 +10,13 @@ import { authPlugin } from "./lib/auth-plugin";
 import { seedBootstrapAdmin } from "./lib/bootstrap";
 import { runMigrations } from "./lib/db";
 import { AppError } from "./lib/errors";
-import { getLogger, loggerConfigured } from "./lib/logger";
+import { createHttpLogger } from "./lib/http-logger";
+import { getLogger, logFormat, loggerConfigured } from "./lib/logger";
 import { mapElysiaValidation } from "./lib/map-validation";
 import { resolveDataDir, resolveDbPath, resolveMediaDir } from "./lib/paths";
 import { publicAssetRoutes } from "./lib/public-assets";
 import { apiError } from "./lib/responses";
+import { resolveTrustedOrigins } from "./lib/runtime";
 import { installSignalHandlers, runShutdownHooks } from "./lib/shutdown";
 import { commentsModule } from "./modules/comments";
 import { gifsModule } from "./modules/gifs";
@@ -52,8 +53,8 @@ const api = new Elysia({ prefix: "/api" })
   .use(systemModule);
 
 export const app = new Elysia()
-  // context: true propagates a requestId onto every log record for the request.
-  .use(elysiaLogger({ context: true }))
+  // Propagates a requestId onto every log record for the request.
+  .use(createHttpLogger())
   .onError(({ error, code, status, set }) => {
     // Prefer the x-request-id logtape set (it generates one if missing) over
     // the raw request header, so every error response is traceable.
@@ -81,7 +82,7 @@ export const app = new Elysia()
       return status(404, apiError(ErrorCode.NOT_FOUND, "Not found"));
     }
 
-    log.error("unhandled error", { err: error, traceId });
+    log.error("unhandled error", { err: error });
 
     return status(
       500,
@@ -101,25 +102,87 @@ export const app = new Elysia()
     })
   );
 
-export interface StartServerOptions {
+interface StartServerOptions {
   secretNotice?: string;
+}
+
+function secretWarning(path: string): string {
+  return `BETTER_AUTH_SECRET was unset; generated random secret key written to ${path}. In production, set the BETTER_AUTH_SECRET environment variable.`;
+}
+
+function displayVersion(version: string): string {
+  if (version === "dev" || version.startsWith("v")) return version;
+  return `v${version}`;
+}
+
+interface StartupSummary {
+  version: string;
+  env: string;
+  demo: boolean;
+  readyMs: number;
+  url: string;
+  openApiUrl: string | null;
+  dataDir: string;
+  dbPath: string;
+  mediaDir: string;
+  trustedOrigins: string[];
+  secretNotice?: string;
+  bootstrapAdminCreated: boolean;
+}
+
+function writeStartupSummary(summary: StartupSummary): void {
+  const mode = `${summary.env}${summary.demo ? ", demo" : ""}`;
+  const lines = [
+    "",
+    `  Chronigram ${displayVersion(summary.version)} (${mode}) ready in ${summary.readyMs}ms`,
+    "",
+    `  URL:      ${summary.url}`,
+    ...(summary.openApiUrl ? [`  OpenAPI:  ${summary.openApiUrl}`] : []),
+    `  Data:     ${summary.dataDir}`,
+    `  DB:       ${summary.dbPath}`,
+    `  Media:    ${summary.mediaDir}`,
+    `  Origins:  ${summary.trustedOrigins.join(", ")}`
+  ];
+  const notices: string[] = [];
+  if (summary.secretNotice) notices.push(secretWarning(summary.secretNotice));
+  if (summary.bootstrapAdminCreated) {
+    notices.push(
+      'First-boot bootstrap admin created: sign in as admin@chronigram.local (see README "First login").'
+    );
+  }
+  if (notices.length > 0) {
+    lines.push("");
+    for (const notice of notices) lines.push(`  Note: ${notice}`);
+  }
+  lines.push("");
+  process.stdout.write(`${lines.join("\n")}\n`);
 }
 
 export async function startServer(
   opts?: StartServerOptions
 ): Promise<ReturnType<typeof Bun.serve>> {
+  const bootStart = performance.now();
+  const startedAt = Date.now();
   // Order: logger → migrations → seed (schema must be live before seeding).
   await loggerConfigured;
   await runMigrations();
-  await seedBootstrapAdmin();
+  const { created: bootstrapAdminCreated } = await seedBootstrapAdmin();
   initSystemCollectors();
   startUpdateChecker();
   const capabilities = await probeImageDecodeSupport();
   const mediaLog = getLogger(["app", "media"]);
-  const probeSummary = Object.entries(capabilities)
-    .map(([type, ok]) => `${type.replace("image/", "")}=${ok}`)
-    .join(", ");
-  mediaLog.info(`image decode capabilities probed: ${probeSummary}`);
+  const supported: string[] = [];
+  const unsupported: string[] = [];
+  for (const [type, ok] of Object.entries(capabilities)) {
+    const label = type.replace("image/", "");
+    if (ok) supported.push(label);
+    else unsupported.push(label);
+  }
+  mediaLog.info(
+    `image decode: ${supported.join(", ")}${
+      unsupported.length > 0 ? ` (unsupported: ${unsupported.join(", ")})` : ""
+    }`
+  );
   // Deletion → hook → jobs table → worker: start in-process background worker
   startMediaCleanupWorker();
   startOrphanMediaSweep();
@@ -129,6 +192,7 @@ export async function startServer(
   const dataDir = resolveDataDir();
   const dbPath = resolveDbPath();
   const mediaDir = resolveMediaDir();
+  const trustedOrigins = resolveTrustedOrigins();
 
   const tlsCert = process.env.CHRONIGRAM_TLS_CERT;
   const tlsKey = process.env.CHRONIGRAM_TLS_KEY;
@@ -164,19 +228,53 @@ export async function startServer(
     development: process.env.NODE_ENV !== "production"
   });
 
-  log.info("listening", {
-    url: server.url,
-    port: server.port,
-    version,
-    env: process.env.NODE_ENV ?? "development",
-    dataDir,
-    dbPath,
-    mediaDir
-  });
+  const env = process.env.NODE_ENV ?? "development";
+  const demo = process.env.BUN_PUBLIC_DEMO === "true";
+  const readyMs = Math.round(performance.now() - bootStart);
+  const url = String(server.url).replace(/\/$/, "");
+  const openApiUrl =
+    process.env.NODE_ENV !== "production" ? `${url}/openapi` : null;
+  const secretNotice = opts?.secretNotice;
+  const tls = Boolean(tlsCert && tlsKey);
+  const summaryEnabled = logFormat !== "json" && log.isEnabledFor("info");
 
-  if (opts?.secretNotice) {
+  if (logFormat === "json") {
+    log.info("server started", {
+      version,
+      env,
+      demo,
+      readyMs,
+      url,
+      port: server.port,
+      tls,
+      openApiUrl,
+      dataDir,
+      dbPath,
+      mediaDir,
+      trustedOrigins,
+      secretNotice: secretNotice ?? null,
+      bootstrapAdminCreated
+    });
+  } else if (summaryEnabled) {
+    writeStartupSummary({
+      version,
+      env,
+      demo,
+      readyMs,
+      url,
+      openApiUrl,
+      dataDir,
+      dbPath,
+      mediaDir,
+      trustedOrigins,
+      secretNotice,
+      bootstrapAdminCreated
+    });
+  }
+  if (secretNotice && (logFormat === "json" || !summaryEnabled)) {
     log.warn(
-      `BETTER_AUTH_SECRET was unset; generated random secret key written to ${opts.secretNotice}. In production, set the BETTER_AUTH_SECRET environment variable.`
+      "BETTER_AUTH_SECRET was unset; generated random secret key written to {path}. In production, set the BETTER_AUTH_SECRET environment variable.",
+      { path: secretNotice }
     );
   }
 
@@ -184,9 +282,10 @@ export async function startServer(
   // installSignalHandlers).
   installSignalHandlers({
     stop: () => server.stop(),
-    onShutdown: () => runShutdownHooks(log),
+    onShutdown: onPhase => runShutdownHooks(log, onPhase),
     timeoutMs: Number(process.env.SHUTDOWN_TIMEOUT ?? 10_000),
-    log
+    log,
+    startedAt
   });
 
   return server;

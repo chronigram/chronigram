@@ -10,6 +10,7 @@ import {
   notFound,
   payloadTooLarge
 } from "@/backend/lib/errors";
+import { getLogger } from "@/backend/lib/logger";
 import { storage, type Storage } from "@/backend/lib/storage/storage";
 import {
   MAX_VIDEO_SIZE_BYTES,
@@ -31,6 +32,8 @@ import {
   type ValidatedVideoFacts
 } from "./video";
 
+const log = getLogger(["app", "media"]);
+
 type UploadInput = {
   file: Blob;
   mimeType: AcceptedImageType;
@@ -39,6 +42,24 @@ type UploadInput = {
 type UploadDependencies = {
   storage?: Storage;
 };
+
+async function rollbackWrittenKeys(
+  mediaStorage: Storage,
+  writtenKeys: string[]
+): Promise<void> {
+  const keys = [...writtenKeys].reverse();
+  const results = await Promise.allSettled(
+    keys.map(key => mediaStorage.delete(key))
+  );
+  results.forEach((result, index) => {
+    if (result.status === "rejected") {
+      log.warn("failed to delete rolled-back media object", {
+        key: keys[index],
+        err: result.reason
+      });
+    }
+  });
+}
 
 // Shard by the ID prefix to avoid large flat directories.
 function storageKey(id: string, name: string): string {
@@ -176,9 +197,7 @@ export async function uploadMedia(
 
     return toMediaView(row);
   } catch (error) {
-    await Promise.allSettled(
-      writtenKeys.reverse().map(key => mediaStorage.delete(key))
-    );
+    await rollbackWrittenKeys(mediaStorage, writtenKeys);
     throw error;
   }
 }
@@ -239,9 +258,7 @@ export async function attachVideoPoster(
 
     return toMediaView(updatedRow);
   } catch (error) {
-    await Promise.allSettled(
-      writtenKeys.reverse().map(key => mediaStorage.delete(key))
-    );
+    await rollbackWrittenKeys(mediaStorage, writtenKeys);
     throw error;
   }
 }
@@ -311,7 +328,7 @@ export async function uploadVideoMedia(
 
     return toMediaView(row);
   } catch (err) {
-    await mediaStorage.delete(originalKey);
+    await rollbackWrittenKeys(mediaStorage, [originalKey]);
     throw err;
   }
 }

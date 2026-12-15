@@ -11,7 +11,16 @@ export async function serve(opts: RuntimeOptions = {}): Promise<void> {
 export async function migrate(opts: RuntimeOptions = {}): Promise<void> {
   applyFlags(opts);
   const { runMigrations } = await import("./lib/db");
-  await runMigrations();
+  const { runShutdownHooks } = await import("./lib/shutdown");
+  const { dispose } = await import("@logtape/logtape");
+  const { getLogger, loggerConfigured } = await import("./lib/logger");
+  await loggerConfigured;
+  try {
+    await runMigrations();
+  } finally {
+    await runShutdownHooks(getLogger(["app"]));
+    await dispose();
+  }
 }
 
 export function version(): string {

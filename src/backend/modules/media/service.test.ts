@@ -1,8 +1,10 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { eq } from "drizzle-orm";
+import path from "node:path";
 
 import { media } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
+import { getLogger } from "@/backend/lib/logger";
 import { LocalStorage } from "@/backend/lib/storage/local";
 import type { Storage, StorageObject } from "@/backend/lib/storage/storage";
 import {
@@ -18,7 +20,8 @@ import {
   findMediaViewByStorageKey,
   findOwnedMediaView,
   getMediaView,
-  uploadMedia
+  uploadMedia,
+  uploadVideoMedia
 } from "./service";
 
 // Same STORAGE_LOCAL_DIR the service singleton resolved to.
@@ -194,6 +197,87 @@ test("uploadMedia removes every object when database insertion fails", async () 
 
   expect(trackingStorage.objects.size).toBe(0);
   expect(trackingStorage.deleted).toHaveLength(3);
+});
+
+test("uploadMedia logs a warning when a rollback delete fails", async () => {
+  const failingStorage = new TrackingStorage(3);
+  failingStorage.delete = async (key: string) => {
+    throw new Error(`delete failed: ${key}`);
+  };
+  const log = getLogger(["app", "media"]);
+  const warnings: Array<{
+    message: unknown;
+    properties?: Record<string, unknown>;
+  }> = [];
+  const spy = spyOn(log, "warn").mockImplementation(((
+    message: unknown,
+    properties?: Record<string, unknown>
+  ) => {
+    warnings.push({ message, properties });
+  }) as typeof log.warn);
+
+  try {
+    await expect(
+      uploadMedia(
+        uploaderId,
+        { file: onePixelPngBlob(), mimeType: "image/png" },
+        { storage: failingStorage }
+      )
+    ).rejects.toThrow("injected storage failure");
+
+    expect(warnings).toHaveLength(2);
+    for (const warning of warnings) {
+      expect(warning.message).toBe("failed to delete rolled-back media object");
+      expect(warning.properties?.key).toBeString();
+      expect(warning.properties?.err).toBeInstanceOf(Error);
+      expect(warning.properties).not.toHaveProperty("error");
+    }
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+test("uploadVideoMedia logs a warning when a rollback delete fails", async () => {
+  const failingStorage = new TrackingStorage();
+  const rollbackError = new Error("rollback delete failed");
+  failingStorage.delete = async () => {
+    throw rollbackError;
+  };
+  const file = Bun.file(path.join(import.meta.dir, "fixtures/video/h264.mp4"));
+  const log = getLogger(["app", "media"]);
+  const warnings: Array<{
+    message: unknown;
+    properties?: Record<string, unknown>;
+  }> = [];
+  const spy = spyOn(log, "warn").mockImplementation(((
+    message: unknown,
+    properties?: Record<string, unknown>
+  ) => {
+    warnings.push({ message, properties });
+  }) as typeof log.warn);
+
+  try {
+    let thrown: unknown;
+    try {
+      await uploadVideoMedia(crypto.randomUUID(), file.stream(), file.size, {
+        storage: failingStorage
+      });
+    } catch (err) {
+      thrown = err;
+    }
+
+    expect(thrown).toBeInstanceOf(Error);
+    expect((thrown as Error).message).not.toContain("rollback delete failed");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]?.message).toBe(
+      "failed to delete rolled-back media object"
+    );
+    expect(warnings[0]?.properties?.key).toBeString();
+    expect(warnings[0]?.properties?.err).toBe(rollbackError);
+    expect(warnings[0]?.properties).not.toHaveProperty("error");
+  } finally {
+    spy.mockRestore();
+  }
 });
 
 test("media read functions return serialized views and enforce ownership", () => {

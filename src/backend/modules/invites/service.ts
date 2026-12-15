@@ -66,8 +66,8 @@ function recordInviteTombstone(token: string, userId: string): void {
         userId
       })
       .run();
-  } catch (error) {
-    log.warn("failed to record invite tombstone", { userId, error });
+  } catch (err) {
+    log.warn("failed to record invite tombstone", { userId, err });
   }
 }
 

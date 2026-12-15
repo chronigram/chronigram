@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { resolveDataDir, resolveDbPath, resolveMediaDir } from "./paths";
-import { applyFlags, ensureSecret } from "./runtime";
+import { applyFlags, ensureSecret, resolveTrustedOrigins } from "./runtime";
 import { version } from "../commands";
 
 describe("runtime lib", () => {
@@ -108,6 +108,17 @@ describe("runtime lib", () => {
       expect(envAfterFlags["PORT"]).toBe("4567");
       expect(envAfterFlags["CHRONIGRAM_DATA_DIR"]).toBe("/custom/flags/dir");
       expect(resolveDataDir()).toBe(path.resolve("/custom/flags/dir"));
+    });
+
+    test("resolveTrustedOrigins defaults, trims, and filters env entries", () => {
+      delete process.env.TRUSTED_ORIGINS;
+      expect(resolveTrustedOrigins()).toEqual(["http://localhost:3000"]);
+
+      process.env.TRUSTED_ORIGINS = " https://a.example , https://b.example, ,";
+      expect(resolveTrustedOrigins()).toEqual([
+        "https://a.example",
+        "https://b.example"
+      ]);
     });
   });
 

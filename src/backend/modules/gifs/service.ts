@@ -4,6 +4,7 @@ import { createHmac } from "node:crypto";
 import { gifPickerSettings } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 import { AppError, badRequest } from "@/backend/lib/errors";
+import { getLogger } from "@/backend/lib/logger";
 import { ErrorCode } from "@/shared/errors";
 import {
   type GifContentRating,
@@ -27,6 +28,8 @@ import type {
 } from "./model";
 import { GIF_SEARCH_PROVIDERS, GIF_SHARE_RESOLVERS } from "./providers";
 import { GifProviderError } from "./providers/types";
+
+const log = getLogger(["app", "gifs"]);
 
 interface ResolveGifDeps {
   fetchImpl?: typeof fetch;
@@ -238,10 +241,14 @@ export async function updateGifSettings(
   for (const [provider, apiKey] of verifications) {
     try {
       await verifyProviderKey(provider, apiKey, next.contentRating, deps);
-    } catch (error) {
-      throw isAuthFailure(error)
-        ? keyRejected(provider)
-        : providerUnreachable(provider);
+    } catch (err) {
+      if (isAuthFailure(err)) throw keyRejected(provider);
+      log.warn("gif provider unreachable", {
+        provider,
+        operation: "update-settings",
+        err
+      });
+      throw providerUnreachable(provider);
     }
   }
 
@@ -286,8 +293,13 @@ export async function testGifKey(
       body.contentRating ?? settings.contentRating,
       deps
     );
-  } catch (error) {
-    if (isAuthFailure(error)) throw keyRejected(body.provider, "apiKey");
+  } catch (err) {
+    if (isAuthFailure(err)) throw keyRejected(body.provider, "apiKey");
+    log.warn("gif provider unreachable", {
+      provider: body.provider,
+      operation: "test-key",
+      err
+    });
     throw new AppError(502, ErrorCode.INTERNAL, "Could not reach GIF provider");
   }
 
@@ -384,7 +396,12 @@ async function loadPage(
       kind === "trending"
         ? await provider.trending(cursor, ctx)
         : await provider.search(query, cursor, ctx);
-  } catch {
+  } catch (err) {
+    log.warn("gif provider unreachable", {
+      provider: settings.provider,
+      operation: kind,
+      err
+    });
     throw new AppError(502, ErrorCode.INTERNAL, "Could not reach GIF provider");
   }
 

@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { createHmac } from "node:crypto";
 
 import { gifPickerSettings } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 import { AppError } from "@/backend/lib/errors";
+import { getLogger } from "@/backend/lib/logger";
 import { mockFetch } from "@/backend/tests/mock-fetch";
 
 import {
@@ -201,6 +202,49 @@ describe("searchGifs", () => {
     await searchGifs("user-1", "dogs", null, { fetchImpl });
     await searchGifs("user-1", "cats", "2", { fetchImpl });
     expect(calls).toHaveLength(3);
+  });
+});
+
+describe("gif provider logging", () => {
+  test("logs a warning without leaking the API key when the provider is unreachable", async () => {
+    seedSettings({ klipyApiKey: "klipy-super-secret-key" });
+    const { fetchImpl } = mockFetch(() => {
+      throw new Error("offline");
+    });
+    const log = getLogger(["app", "gifs"]);
+    const warnings: Array<{
+      message: unknown;
+      properties?: Record<string, unknown>;
+    }> = [];
+    const spy = spyOn(log, "warn").mockImplementation(((
+      message: unknown,
+      properties?: Record<string, unknown>
+    ) => {
+      warnings.push({ message, properties });
+    }) as typeof log.warn);
+
+    try {
+      const error = await expectAppError(
+        getGifTrending("user-1", null, { fetchImpl })
+      );
+      expect(error.status).toBe(502);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]?.message).toBe("gif provider unreachable");
+      expect(warnings[0]?.properties?.provider).toBe("klipy");
+      expect(warnings[0]?.properties?.operation).toBe("trending");
+      expect(warnings[0]?.properties?.err).toBeInstanceOf(Error);
+      expect(warnings[0]?.properties).not.toHaveProperty("apiKey");
+      const serialized = JSON.stringify(
+        warnings[0]?.properties,
+        (_key, value: unknown) =>
+          value instanceof Error
+            ? { message: value.message, stack: value.stack }
+            : value
+      );
+      expect(serialized).not.toContain("klipy-super-secret-key");
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

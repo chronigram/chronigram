@@ -11,7 +11,6 @@
         "@elysiajs/static": "^1.4.10",
         "@enaium/openh264-kmp": "1.0.1-fixed.2.7.0",
         "@hookform/resolvers": "^5.4.0",
-        "@logtape/elysia": "^2.2.1",
         "@logtape/logtape": "^2.2.1",
         "@radix-ui/react-label": "^2.1.7",
         "@radix-ui/react-select": "^2.2.6",
@@ -243,7 +242,6 @@
 
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
 
-    "@logtape/elysia": ["@logtape/elysia@2.2.1", "", { "peerDependencies": { "@logtape/logtape": "^2.2.1", "elysia": "^1.4.0" } }, "sha512-+MsT0wHdD3WC/sRafYIwdHpwqj+a3OT1g54lFw+Znlo6hHugi8ODH0Sq3gJSEv2IxJe51Gst1xkrg23YzSNSHA=="],
 
     "@logtape/lint": ["@logtape/lint@2.2.1", "", { "peerDependencies": { "eslint": ">=8.0.0" }, "optionalPeers": ["eslint"] }, "sha512-DA9J5sYL0UL4xvCZQRQt/IKm+qwHektH00ZD+NDk0l1+wI1TGgOwNuD8kyDYG5qEIBUhhMznNFGe8HVOjWntVQ=="],
 

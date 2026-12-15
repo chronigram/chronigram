@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 import { gifPickerSettings } from "@/backend/db/schema";
 import { db } from "@/backend/lib/db";
 import { AppError } from "@/backend/lib/errors";
+import { getLogger } from "@/backend/lib/logger";
 import { mockFetch } from "@/backend/tests/mock-fetch";
 
 import { GIF_SETTINGS_ID } from "./constants";
@@ -411,5 +412,96 @@ describe("testGifKey", () => {
 
     expect(error.status).toBe(502);
     expect(error.body.message).toBe("Could not reach GIF provider");
+  });
+
+  test("logs a warning without the API key when the provider is unreachable", async () => {
+    const { fetchImpl } = mockFetch(() => {
+      throw new Error("offline");
+    });
+    const log = getLogger(["app", "gifs"]);
+    const warnings: Array<{
+      message: unknown;
+      properties?: Record<string, unknown>;
+    }> = [];
+    const spy = spyOn(log, "warn").mockImplementation(((
+      message: unknown,
+      properties?: Record<string, unknown>
+    ) => {
+      warnings.push({ message, properties });
+    }) as typeof log.warn);
+
+    try {
+      const error = await expectAppError(
+        testGifKey(
+          { provider: "klipy", apiKey: "typed-super-secret-key" },
+          { fetchImpl }
+        )
+      );
+      expect(error.status).toBe(502);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]?.message).toBe("gif provider unreachable");
+      expect(warnings[0]?.properties?.provider).toBe("klipy");
+      expect(warnings[0]?.properties?.operation).toBe("test-key");
+      expect(warnings[0]?.properties?.err).toBeInstanceOf(Error);
+      expect(warnings[0]?.properties).not.toHaveProperty("apiKey");
+      const serialized = JSON.stringify(
+        warnings[0]?.properties,
+        (_key, value: unknown) =>
+          value instanceof Error
+            ? { message: value.message, stack: value.stack }
+            : value
+      );
+      expect(serialized).not.toContain("typed-super-secret-key");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test("logs a warning when settings update cannot reach the provider", async () => {
+    const { fetchImpl } = mockFetch(() => {
+      throw new Error("offline");
+    });
+    const log = getLogger(["app", "gifs"]);
+    const warnings: Array<{
+      message: unknown;
+      properties?: Record<string, unknown>;
+    }> = [];
+    const spy = spyOn(log, "warn").mockImplementation(((
+      message: unknown,
+      properties?: Record<string, unknown>
+    ) => {
+      warnings.push({ message, properties });
+    }) as typeof log.warn);
+
+    try {
+      const error = await expectAppError(
+        updateGifSettings(
+          {
+            enabled: true,
+            provider: "giphy",
+            contentRating: "pg",
+            giphyApiKey: "giphy-super-secret-key"
+          },
+          { fetchImpl }
+        )
+      );
+      expect(error.status).toBe(400);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]?.message).toBe("gif provider unreachable");
+      expect(warnings[0]?.properties?.provider).toBe("giphy");
+      expect(warnings[0]?.properties?.operation).toBe("update-settings");
+      expect(warnings[0]?.properties?.err).toBeInstanceOf(Error);
+      expect(warnings[0]?.properties).not.toHaveProperty("apiKey");
+      const serialized = JSON.stringify(
+        warnings[0]?.properties,
+        (_key, value: unknown) =>
+          value instanceof Error
+            ? { message: value.message, stack: value.stack }
+            : value
+      );
+      expect(serialized).not.toContain("giphy-super-secret-key");
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

@@ -6,12 +6,46 @@ import * as schema from "@/backend/db/schema";
 import { enqueueOwnedMediaCleanup } from "@/backend/modules/media/public";
 
 import { db } from "./db";
+import { getLogger, parseEnvLogLevel } from "./logger";
+import { resolveTrustedOrigins } from "./runtime";
 
 const secret = process.env.BETTER_AUTH_SECRET;
 if (!secret) {
   throw new Error(
     "BETTER_AUTH_SECRET is required. Copy .env.example to .env and set it."
   );
+}
+
+const authLog = getLogger(["app", "auth"]);
+
+const activeLogLevel = parseEnvLogLevel(process.env.LOG_LEVEL);
+const betterAuthLogLevel =
+  activeLogLevel === "trace" || activeLogLevel === "debug"
+    ? "debug"
+    : activeLogLevel === "info"
+      ? "info"
+      : activeLogLevel === "warning"
+        ? "warn"
+        : "error";
+
+function writeBetterAuthLog(
+  level: string,
+  message: string,
+  args: unknown[]
+): void {
+  const escaped = message.replaceAll("{", "{{").replaceAll("}", "}}");
+  const err = args.find((arg): arg is Error => arg instanceof Error);
+  const remainingArgs = args.filter(arg => !(arg instanceof Error));
+  const properties: Record<string, unknown> = {};
+  if (err) properties.err = err;
+  if (remainingArgs.length > 0) properties.args = remainingArgs;
+  const props = Object.keys(properties).length > 0 ? properties : undefined;
+
+  if (level === "debug") authLog.debug(escaped, props);
+  else if (level === "info" || level === "success")
+    authLog.info(escaped, props);
+  else if (level === "warn") authLog.warn(escaped, props);
+  else authLog.error(escaped, props);
 }
 
 export const auth = betterAuth({
@@ -21,6 +55,13 @@ export const auth = betterAuth({
   }),
   appName: "chronigram",
   secret,
+  logger: {
+    level: betterAuthLogLevel,
+    disableColors: true,
+    log(level, message, ...args) {
+      writeBetterAuthLog(level, message, args);
+    }
+  },
   emailAndPassword: {
     enabled: true,
     // Closed registration: /api/auth/sign-up/* is shadowed in auth-plugin.ts
@@ -68,11 +109,7 @@ export const auth = betterAuth({
       }
     }
   },
-  trustedOrigins: (
-    process.env.TRUSTED_ORIGINS?.split(",").map(s => s.trim()) ?? [
-      "http://localhost:3000"
-    ]
-  ).filter(Boolean)
+  trustedOrigins: resolveTrustedOrigins()
 });
 
 export type Session = typeof auth.$Infer.Session;

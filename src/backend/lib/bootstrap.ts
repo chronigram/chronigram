@@ -20,11 +20,11 @@ export const BOOTSTRAP_ADMIN = {
   password: "admin123"
 } as const;
 
-const log = getLogger(["app", "bootstrap"]);
+const log = getLogger(["app", "auth"]);
 
 // Idempotent bootstrap seeds. Guarded by isBootstrap to prevent creating additional
 // admin accounts with the known default password on subsequent boots.
-export async function seedBootstrapAdmin(): Promise<void> {
+export async function seedBootstrapAdmin(): Promise<{ created: boolean }> {
   const existing = db
     .select({ id: user.id })
     .from(user)
@@ -32,8 +32,8 @@ export async function seedBootstrapAdmin(): Promise<void> {
     .get();
 
   if (existing) {
-    log.info("bootstrap admin already present, skipping seed");
-    return;
+    log.info("bootstrap admin already present");
+    return { created: false };
   }
 
   await provisionUser(
@@ -47,5 +47,6 @@ export async function seedBootstrapAdmin(): Promise<void> {
     { bootstrap: true, bootstrapUsername: BOOTSTRAP_ADMIN.username }
   );
 
-  log.info("bootstrap admin created", { email: BOOTSTRAP_ADMIN.email });
+  log.info("bootstrap admin created");
+  return { created: true };
 }
