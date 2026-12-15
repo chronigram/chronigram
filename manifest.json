@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-14T13:41:16.000Z",
+  "releases": {
+    "stable": null,
+    "prerelease": {
+      "version": "0.1.0-rc3",
+      "releaseUrl": "https://github.com/chronigram/chronigram/releases/tag/v0.1.0-rc3",
+      "publishedAt": "2026-12-14T13:41:16.000Z"
+    }
+  }
+}
