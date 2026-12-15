@@ -3,7 +3,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import tailwind from "tailwindcss-bun-plugin";
 
-import pkg from "./package.json";
+import pkg from "../package.json";
 
 export type CompileTarget = Extract<
   NonNullable<Parameters<typeof Bun.build>[0]["compile"]>,

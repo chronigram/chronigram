@@ -10,7 +10,7 @@ RUN case "${TARGETARCH}" in \
       arm64) TARGET="bun-linux-arm64-musl" ;; \
       *) echo "Unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
     esac && \
-    bun compile.ts --target "${TARGET}" --outfile /out/chronigram
+    bun scripts/compile.ts --target "${TARGET}" --outfile /out/chronigram
 
 FROM alpine:3.21
 RUN apk add --no-cache libstdc++

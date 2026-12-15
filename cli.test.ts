@@ -4,8 +4,8 @@ import os from "node:os";
 import path from "node:path";
 
 import { parseCliArgs } from "./cli";
-import { compileConfig } from "./compile";
 import pkg from "./package.json";
+import { compileConfig } from "./scripts/compile";
 import { runSmoke } from "./scripts/smoke";
 
 describe("CLI entry and arg parsing", () => {

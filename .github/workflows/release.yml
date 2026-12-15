@@ -74,7 +74,7 @@ jobs:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
       - name: Compile binary
-        run: bun compile.ts --target bun-linux-x64-baseline --outfile dist/chronigram-linux-x64
+        run: bun scripts/compile.ts --target bun-linux-x64-baseline --outfile dist/chronigram-linux-x64
       - name: Run smoke tests
         run: |
           chmod +x dist/chronigram-linux-x64
@@ -98,7 +98,7 @@ jobs:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
       - name: Compile binary
-        run: bun compile.ts --target bun-linux-arm64 --outfile dist/chronigram-linux-arm64
+        run: bun scripts/compile.ts --target bun-linux-arm64 --outfile dist/chronigram-linux-arm64
       - name: Run smoke tests
         run: |
           chmod +x dist/chronigram-linux-arm64
@@ -122,7 +122,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Compile darwin-arm64 binary
         run: |
-          bun compile.ts --target bun-darwin-arm64 --outfile dist/chronigram-darwin-arm64
+          bun scripts/compile.ts --target bun-darwin-arm64 --outfile dist/chronigram-darwin-arm64
           codesign --force --sign - dist/chronigram-darwin-arm64
           codesign --verify --strict dist/chronigram-darwin-arm64
       - name: Smoke test darwin-arm64 binary
@@ -131,7 +131,7 @@ jobs:
           bun scripts/smoke.ts dist/chronigram-darwin-arm64
       - name: Cross-compile darwin-x64 binary (unsmoked)
         run: |
-          bun compile.ts --target bun-darwin-x64-baseline --outfile dist/chronigram-darwin-x64
+          bun scripts/compile.ts --target bun-darwin-x64-baseline --outfile dist/chronigram-darwin-x64
           codesign --force --sign - dist/chronigram-darwin-x64
           codesign --verify --strict dist/chronigram-darwin-x64
       - uses: actions/upload-artifact@v4
@@ -154,7 +154,7 @@ jobs:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
       - name: Compile windows-x64 binary
-        run: bun compile.ts --target bun-windows-x64-baseline --outfile dist/chronigram-windows-x64.exe
+        run: bun scripts/compile.ts --target bun-windows-x64-baseline --outfile dist/chronigram-windows-x64.exe
       - name: Smoke test windows-x64 binary (--version)
         run: bun scripts/smoke.ts dist/chronigram-windows-x64.exe --version-only
       - uses: actions/upload-artifact@v4

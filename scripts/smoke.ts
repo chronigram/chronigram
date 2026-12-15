@@ -161,7 +161,7 @@ export async function runSmoke(
     }
     // Note: single-binary `bun build --compile` (`outfile`) cannot enable
     // `--splitting`, so lazy-chunk separation for mediabunny/video normalization
-    // is verified by `bun run build` (`build.ts`), while the 5 video WASM/worker
+    // is verified by `bun run build` (`scripts/build.ts`), while the 5 video WASM/worker
     // runtime binaries and the libheif image bundle remain lazy-served under
     // `/vendor/video/*` and `/vendor/image/*` instead of being folded into the
     // initial SPA script.

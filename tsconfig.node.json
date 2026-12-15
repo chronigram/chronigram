@@ -8,8 +8,6 @@
     "src/backend/**/*",
     "src/shared/**/*",
     "scripts/**/*",
-    "build.ts",
-    "compile.ts",
     "cli.ts",
     "cli.test.ts",
     "drizzle.config.ts"
