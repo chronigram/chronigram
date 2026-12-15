@@ -5,7 +5,6 @@ import path from "node:path";
 
 import { resolveDataDir, resolveDbPath, resolveMediaDir } from "./paths";
 import { applyFlags, ensureSecret, resolveTrustedOrigins } from "./runtime";
-import { version } from "../commands";
 
 describe("runtime lib", () => {
   const originalEnv = { ...process.env };
@@ -119,28 +118,6 @@ describe("runtime lib", () => {
         "https://a.example",
         "https://b.example"
       ]);
-    });
-  });
-
-  describe("command surface isolation", () => {
-    test("version() touches no disk and creates no ./data in scratch cwd", async () => {
-      const scratchCwd = await fs.mkdtemp(
-        path.join(os.tmpdir(), "chronigram-scratch-cwd-")
-      );
-      const originalCwd = process.cwd();
-
-      try {
-        process.chdir(scratchCwd);
-        const v = version();
-        expect(typeof v).toBe("string");
-
-        // Verify scratch directory remains completely empty
-        const entries = await fs.readdir(scratchCwd);
-        expect(entries).toEqual([]);
-      } finally {
-        process.chdir(originalCwd);
-        await fs.rm(scratchCwd, { recursive: true, force: true });
-      }
     });
   });
 });

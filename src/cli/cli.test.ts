@@ -4,9 +4,10 @@ import os from "node:os";
 import path from "node:path";
 
 import { parseCliArgs } from "./cli";
-import pkg from "./package.json";
-import { compileConfig } from "./scripts/compile";
-import { runSmoke } from "./scripts/smoke";
+import { version } from "./commands";
+import pkg from "../../package.json";
+import { compileConfig } from "../../scripts/compile";
+import { runSmoke } from "../../scripts/smoke";
 
 describe("CLI entry and arg parsing", () => {
   describe("parseCliArgs table tests", () => {
@@ -98,11 +99,36 @@ describe("CLI entry and arg parsing", () => {
     });
 
     test("CLI process exit 1 and usage on unknown command", () => {
-      const proc = Bun.spawnSync([process.execPath, "cli.ts", "unknown"]);
+      const proc = Bun.spawnSync([
+        process.execPath,
+        "src/cli/cli.ts",
+        "unknown"
+      ]);
       expect(proc.exitCode).toBe(1);
       const out = proc.stdout.toString() + proc.stderr.toString();
       expect(out).toContain("Unknown command");
       expect(out).toContain("Usage: chronigram");
+    });
+  });
+
+  describe("command surface isolation", () => {
+    test("version() touches no disk and creates no ./data in scratch cwd", async () => {
+      const scratchCwd = await fs.mkdtemp(
+        path.join(os.tmpdir(), "chronigram-scratch-cwd-")
+      );
+      const originalCwd = process.cwd();
+
+      try {
+        process.chdir(scratchCwd);
+        const v = version();
+        expect(typeof v).toBe("string");
+
+        const entries = await fs.readdir(scratchCwd);
+        expect(entries).toEqual([]);
+      } finally {
+        process.chdir(originalCwd);
+        await fs.rm(scratchCwd, { recursive: true, force: true });
+      }
     });
   });
 
@@ -115,7 +141,7 @@ describe("CLI entry and arg parsing", () => {
       const binPath = path.join(tmpDir, "chronigram");
 
       try {
-        // 1. Build real root cli.ts entry using shared compileConfig()
+        // 1. Build real src/cli/cli.ts entry using shared compileConfig()
         const config = compileConfig(undefined, pkg.version, binPath);
         const buildResult = await Bun.build(config);
         expect(buildResult.success).toBe(true);

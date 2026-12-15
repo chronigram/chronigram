@@ -26,5 +26,5 @@ if [ -n "$FIRST_LAN_IP" ]; then
   echo "  https://$FIRST_LAN_IP:$PORT"
 fi
 
-exec env CHRONIGRAM_TLS_CERT="$CERT" CHRONIGRAM_TLS_KEY="$KEY" bun --hot cli.ts "$@"
+exec env CHRONIGRAM_TLS_CERT="$CERT" CHRONIGRAM_TLS_KEY="$KEY" bun --hot src/cli/cli.ts "$@"
 

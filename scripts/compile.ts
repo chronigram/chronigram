@@ -21,7 +21,7 @@ export function compileConfig(
   }
 
   return {
-    entrypoints: ["cli.ts"],
+    entrypoints: ["src/cli/cli.ts"],
     compile,
     plugins: [tailwind],
     minify: true,

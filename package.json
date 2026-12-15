@@ -4,10 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun --hot cli.ts",
+    "dev": "bun --hot src/cli/cli.ts",
     "dev:tls": "bash scripts/generate-dev-tls.sh",
     "dev:https": "bash scripts/dev-https.sh",
-    "start": "NODE_ENV=production bun cli.ts serve",
+    "start": "NODE_ENV=production bun src/cli/cli.ts serve",
     "compile": "bun scripts/compile.ts",
     "build": "bun run scripts/build.ts",
     "db:generate": "drizzle-kit generate && bun src/backend/db/gen-migrations.ts",

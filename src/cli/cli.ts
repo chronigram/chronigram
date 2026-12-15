@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 
-import { migrate, serve, version } from "./src/backend/commands";
+import { migrate, serve, version } from "./commands";
 
 export type CliCommand = "serve" | "migrate" | "version" | "help";
 

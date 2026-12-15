@@ -5,11 +5,10 @@
     "types": ["bun"]
   },
   "include": [
+    "src/cli/**/*",
     "src/backend/**/*",
     "src/shared/**/*",
     "scripts/**/*",
-    "cli.ts",
-    "cli.test.ts",
     "drizzle.config.ts"
   ],
   "exclude": ["dist", "node_modules"]
