@@ -10,6 +10,7 @@ const entrypoints = [...new Bun.Glob("public/**/*.html").scanSync()];
 const result = await Bun.build({
   entrypoints,
   outdir,
+  publicPath: "/",
   plugins: [tailwind],
   minify: true,
   splitting: true,

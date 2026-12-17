@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
+import path from "node:path";
 
 import { publicAssetRoutes } from "./public-assets";
+
+const publicDir = path.resolve(import.meta.dir, "../../../public");
 
 const VENDOR_ASSET_EXPECTATIONS = [
   {
@@ -67,4 +70,28 @@ test("publicAssetRoutes returns undefined for unknown and prototype keys", () =>
   expect(publicAssetRoutes["__proto__"]).toBeUndefined();
   expect(publicAssetRoutes["toString"]).toBeUndefined();
   expect(publicAssetRoutes["hasOwnProperty"]).toBeUndefined();
+});
+
+test("manifest icons have publicAssetRoutes entries and HTML links resolve", async () => {
+  const html = await Bun.file(path.join(publicDir, "index.html")).text();
+  const htmlLinks = [...html.matchAll(/<link\b[^>]*\bhref="(\.\/[^"]*)"/g)].map(
+    match => match[1]!
+  );
+  expect(htmlLinks.length).toBeGreaterThan(0);
+  for (const href of htmlLinks) {
+    expect(await Bun.file(path.join(publicDir, href.slice(2))).exists()).toBe(
+      true
+    );
+  }
+
+  const manifest = (await Bun.file(
+    path.join(publicDir, "site.webmanifest")
+  ).json()) as { icons?: { src?: string }[] };
+  const iconSrcs = (manifest.icons ?? [])
+    .map(icon => icon.src)
+    .filter((src): src is string => typeof src === "string");
+  expect(iconSrcs.length).toBeGreaterThan(0);
+  expect(
+    iconSrcs.filter(src => !Object.hasOwn(publicAssetRoutes, src))
+  ).toEqual([]);
 });

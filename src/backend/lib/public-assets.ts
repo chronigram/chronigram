@@ -24,6 +24,8 @@ import appleTouchIcon from "../../../public/apple-touch-icon.png" with { type: "
 import favicon16 from "../../../public/favicon-16x16.png" with { type: "file" };
 import favicon32 from "../../../public/favicon-32x32.png" with { type: "file" };
 import faviconIco from "../../../public/favicon.ico" with { type: "file" };
+import iconMaskable192 from "../../../public/icon-maskable-192x192.png" with { type: "file" };
+import iconMaskable512 from "../../../public/icon-maskable-512x512.png" with { type: "file" };
 import letterboxPreview from "../../../public/letterbox-preview.jpg" with { type: "file" };
 import logoSvg from "../../../public/logo.svg" with { type: "file" };
 import logotypeDarkSvg from "../../../public/logotype-dark.svg" with { type: "file" };
@@ -64,7 +66,14 @@ export const publicAssetRoutes: Record<string, () => Response> = Object.assign(
       new Response(Bun.file(androidChrome192)),
     "/android-chrome-512x512.png": () =>
       new Response(Bun.file(androidChrome512)),
-    "/site.webmanifest": () => new Response(Bun.file(siteWebmanifest)),
+    "/icon-maskable-192x192.png": () => new Response(Bun.file(iconMaskable192)),
+    "/icon-maskable-512x512.png": () => new Response(Bun.file(iconMaskable512)),
+    "/site.webmanifest": () =>
+      new Response(Bun.file(siteWebmanifest), {
+        headers: {
+          "content-type": "application/manifest+json; charset=utf-8"
+        }
+      }),
     "/letterbox-preview.jpg": () => new Response(Bun.file(letterboxPreview)),
     "/vendor/video/libde265.mjs": () =>
       new Response(Bun.file(libde265Mjs), {

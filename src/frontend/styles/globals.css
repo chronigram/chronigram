@@ -190,6 +190,7 @@
 @layer base {
   html {
     scrollbar-gutter: stable;
+    scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
   }
   * {
     @apply border-border outline-ring/50;

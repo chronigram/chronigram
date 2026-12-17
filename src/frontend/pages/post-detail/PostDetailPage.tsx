@@ -199,7 +199,7 @@ export function PostDetailPage() {
             <CommentList postId={post.id} onReply={onReply} />
           </div>
 
-          <div className="sticky bottom-0 z-10 bg-transparent px-4 pb-3 pt-0 md:static md:py-3">
+          <div className="sticky bottom-0 z-10 bg-transparent px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-0 md:static md:py-3">
             <PostedCommentsAck comments={unacked} onView={handleViewAck} />
             <CommentComposer
               postId={post.id}

@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, useLocation } from "react-router";
 import { CrashScreen } from "@/frontend/components/error/CrashScreen";
 import { ErrorBoundary } from "@/frontend/components/error/ErrorBoundary";
 import { Layout } from "@/frontend/components/layout/Layout";
+import { ThemeColorSync } from "@/frontend/components/pwa/ThemeColorSync";
 import { ScrollManager } from "@/frontend/components/scroll-manager/ScrollManager";
 import { acceptInviteRoutes } from "@/frontend/pages/accept-invite";
 import { createPostRoutes } from "@/frontend/pages/create-post";
@@ -47,6 +48,7 @@ export function Navigation() {
   return (
     <BrowserRouter>
       <ScrollManager />
+      <ThemeColorSync />
       <NavigationContent />
     </BrowserRouter>
   );
