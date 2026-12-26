@@ -8,6 +8,7 @@ import {
   isPrerelease,
   parseReleaseArgs,
   parseSemver,
+  planChangelogUpdate,
   updatePackageJsonVersion
 } from "./release";
 
@@ -226,5 +227,75 @@ describe("buildPushCommand and buildUndoCommand", () => {
       "git push origin v0.1.0"
     );
     expect(buildUndoCommand("v0.1.0", false)).toBe("git tag -d v0.1.0");
+  });
+});
+
+describe("planChangelogUpdate", () => {
+  const withUnreleased = `# Changelog
+
+## [Unreleased]
+
+### Added
+
+- Initial release.
+`;
+
+  test("skips changelog updates for prereleases", () => {
+    expect(
+      planChangelogUpdate(withUnreleased, {
+        targetVersion: "0.1.0-rc6",
+        date: "2026-12-26"
+      })
+    ).toEqual({ kind: "skip-prerelease" });
+  });
+
+  test("promotes non-empty Unreleased section on stable release", () => {
+    const plan = planChangelogUpdate(withUnreleased, {
+      targetVersion: "0.1.0",
+      date: "2026-12-26"
+    });
+    expect(plan.kind).toBe("promote");
+    if (plan.kind === "promote") {
+      expect(plan.date).toBe("2026-12-26");
+      expect(plan.updatedContent).toContain("## [0.1.0] - 2026-12-26");
+      expect(plan.updatedContent).toContain(
+        "[0.1.0]: https://github.com/chronigram/chronigram/releases/tag/v0.1.0"
+      );
+    }
+  });
+
+  test("reuses an existing non-empty version section without rewriting", () => {
+    const alreadyStamped = `# Changelog
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-26
+
+### Added
+
+- Initial release.
+`;
+    expect(
+      planChangelogUpdate(alreadyStamped, {
+        targetVersion: "0.1.0",
+        date: "2026-12-26"
+      })
+    ).toEqual({ kind: "existing-section" });
+  });
+
+  test("reports missing entries when file is absent or Unreleased is empty", () => {
+    expect(
+      planChangelogUpdate(null, {
+        targetVersion: "0.1.0",
+        date: "2026-12-26"
+      }).kind
+    ).toBe("missing-entries");
+
+    expect(
+      planChangelogUpdate("# Changelog\n\n## [Unreleased]\n", {
+        targetVersion: "0.1.0",
+        date: "2026-12-26"
+      }).kind
+    ).toBe("missing-entries");
   });
 });

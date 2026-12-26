@@ -33,8 +33,16 @@ Useful flags:
 1. Verifies git preconditions: clean working tree, `main` (or confirmed `hotfix/*`), `git fetch origin --tags`, branch not behind `origin`, and target tag `vX.Y.Z` unused locally and on `origin`.
 2. Displays commits since the previous `v*` tag to help choose the right bump.
 3. Runs local verification checks before mutating any file.
-4. Prints a release summary and asks for confirmation before editing `package.json`, committing `release vX.Y.Z` (skipped on `keep`), and creating annotated tag `vX.Y.Z`.
+4. Prints a release summary and asks for confirmation before editing `package.json` (and promoting `## [Unreleased]` in `CHANGELOG.md` on stable releases), committing `release vX.Y.Z` (skipped when no files change), and creating annotated tag `vX.Y.Z`.
 5. Prompts `Push ... to origin now? [y/N]`. If declined (or if push fails), prints the exact `git push` and local undo commands.
+
+## Changelog
+
+User- and operator-facing changes are maintained in `CHANGELOG.md` under `## [Unreleased]` following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/):
+
+- Add concise entries for notable features, bug fixes, security fixes, and upgrade notes as changes land; omit internal refactors.
+- Stable releases (`vX.Y.Z`) automatically stamp `## [Unreleased]` into `## [X.Y.Z] - YYYY-MM-DD` and update comparison links during `bun run release` (or reuse an existing `## [X.Y.Z]` section if already stamped).
+- Pre-releases (`vX.Y.Z-rcN`) leave `CHANGELOG.md` untouched and fall back to GitHub's auto-generated release notes.
 
 ## Versioning & Channels
 
@@ -50,7 +58,7 @@ Pushing a `v*` tag triggers `.github/workflows/release.yml`:
 1. **`verify`**: confirms `package.json` matches the tag and runs `typecheck`, `lint`, `fmt:check`, `COMPILE_SMOKE=1 bun test`, and `bun run build`.
 2. **Parallel builds**: compiles 5 standalone binaries (`linux-x64`, `linux-arm64`, `darwin-arm64`, `darwin-x64`, `windows-x64`; x64 uses `-baseline` for broad CPU compatibility) and builds native `amd64`/`arm64` Docker images pushed to GHCR by digest.
 3. **`docker-merge` & `compose-smoke`**: merges digests into the versioned multi-arch manifest and boots it with `compose.yaml` to verify `/health` and version.
-4. **Publish**: promotes `:latest` (stable releases only) and creates the GitHub Release with standalone binaries, `SHA256SUMS`, and auto-generated release notes.
+4. **Publish**: promotes `:latest` (stable releases only) and creates the GitHub Release with standalone binaries, `SHA256SUMS`, and the matching `CHANGELOG.md` section (falling back to auto-generated release notes when no entry exists, such as for pre-releases).
 
 ## If CI Fails After Pushing
 

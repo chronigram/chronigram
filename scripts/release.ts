@@ -2,6 +2,12 @@ import path from "node:path";
 import { stdin, stdout } from "node:process";
 import readline from "node:readline/promises";
 
+import {
+  extractChangelogSection,
+  formatLocalDate,
+  promoteUnreleasedChangelog
+} from "./changelog";
+
 export interface ParsedSemver {
   major: number;
   minor: number;
@@ -196,20 +202,79 @@ export function buildPushCommand(
   return `git push origin ${tag}`;
 }
 
-const DEFAULT_ACTIONS_URL =
-  "https://github.com/chronigram/chronigram/actions/workflows/release.yml";
+const DEFAULT_REPO = "chronigram/chronigram";
 
-function deriveGitHubActionsUrl(remoteUrl: string): string {
+export type ChangelogPlan =
+  | { kind: "skip-prerelease" }
+  | { kind: "existing-section" }
+  | { kind: "promote"; date: string; updatedContent: string }
+  | { kind: "missing-entries"; reason: string };
+
+export function planChangelogUpdate(
+  rawChangelog: string | null,
+  options: { targetVersion: string; date: string; repo?: string }
+): ChangelogPlan {
+  if (isPrerelease(options.targetVersion)) {
+    return { kind: "skip-prerelease" };
+  }
+  if (rawChangelog === null) {
+    return { kind: "missing-entries", reason: "CHANGELOG.md not found" };
+  }
+
+  const existingSection = extractChangelogSection(
+    rawChangelog,
+    options.targetVersion
+  );
+  if (existingSection !== null) {
+    if (existingSection.length > 0) {
+      return { kind: "existing-section" };
+    }
+    return {
+      kind: "missing-entries",
+      reason: `CHANGELOG.md [${options.targetVersion}] section is empty`
+    };
+  }
+
+  const unreleasedSection = extractChangelogSection(rawChangelog, "Unreleased");
+  if (unreleasedSection === null) {
+    return {
+      kind: "missing-entries",
+      reason: 'CHANGELOG.md has no "## [Unreleased]" section'
+    };
+  }
+  if (unreleasedSection.length === 0) {
+    return {
+      kind: "missing-entries",
+      reason: `CHANGELOG.md has no entries under [Unreleased] or [${options.targetVersion}]`
+    };
+  }
+
+  return {
+    kind: "promote",
+    date: options.date,
+    updatedContent: promoteUnreleasedChangelog(rawChangelog, {
+      version: options.targetVersion,
+      date: options.date,
+      repo: options.repo
+    })
+  };
+}
+
+function deriveGitHubRepo(remoteUrl: string): string {
   const trimmed = remoteUrl.trim();
   const match =
     /^(?:https?:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([^/]+)\/([^/]+?)(?:\.git)?$/.exec(
       trimmed
     );
   if (!match) {
-    return DEFAULT_ACTIONS_URL;
+    return DEFAULT_REPO;
   }
   const [, owner, repo] = match;
-  return `https://github.com/${owner}/${repo}/actions/workflows/release.yml`;
+  return `${owner}/${repo}`;
+}
+
+function deriveGitHubActionsUrl(remoteUrl: string): string {
+  return `https://github.com/${deriveGitHubRepo(remoteUrl)}/actions/workflows/release.yml`;
 }
 
 function printHelp(): void {
@@ -708,27 +773,54 @@ async function main(): Promise<void> {
     }
 
     // 5. Review checklist & confirm
-    const createdCommit = targetVersion !== currentVersion;
+    const remoteUrlRes = runCaptured(["git", "remote", "get-url", "origin"]);
+    const remoteRepo =
+      remoteUrlRes.exitCode === 0
+        ? deriveGitHubRepo(remoteUrlRes.stdout)
+        : DEFAULT_REPO;
+    const changelogPath = path.join(repoRoot, "CHANGELOG.md");
+    const changelogFile = Bun.file(changelogPath);
+    const rawChangelog = (await changelogFile.exists())
+      ? await changelogFile.text()
+      : null;
+    const changelogPlan = planChangelogUpdate(rawChangelog, {
+      targetVersion,
+      date: formatLocalDate(),
+      repo: remoteRepo
+    });
+
+    const bumpPackageJson = targetVersion !== currentVersion;
+    const updateChangelog = changelogPlan.kind === "promote";
+    const createdCommit = bumpPackageJson || updateChangelog;
     const pushBranch = createdCommit || ahead > 0 || !remoteBranchExists;
     const prerelease = isPrerelease(targetVersion);
     const channelDescription = prerelease
       ? "pre-release (skips :latest, marks GitHub prerelease)"
       : "stable (promotes :latest + GitHub Latest)";
+    const changelogDescription =
+      changelogPlan.kind === "skip-prerelease"
+        ? "skipped (pre-release)"
+        : changelogPlan.kind === "existing-section"
+          ? `using existing [${targetVersion}] section`
+          : changelogPlan.kind === "promote"
+            ? `promote [Unreleased] -> [${targetVersion}] - ${changelogPlan.date}`
+            : `warning: ${changelogPlan.reason} (GitHub Release will fall back to auto-generated notes)`;
 
     console.log("\nRelease Summary");
     console.log("---------------");
-    console.log(`  Branch:  ${branch}`);
+    console.log(`  Branch:    ${branch}`);
     console.log(
-      `  Version: ${
-        createdCommit
+      `  Version:   ${
+        bumpPackageJson
           ? `${currentVersion} -> ${targetVersion}`
           : `${currentVersion} (unchanged)`
       }`
     );
-    console.log(`  Tag:     ${targetTag}`);
-    console.log(`  Channel: ${channelDescription}`);
+    console.log(`  Tag:       ${targetTag}`);
+    console.log(`  Channel:   ${channelDescription}`);
+    console.log(`  Changelog: ${changelogDescription}`);
     console.log(
-      `  Commit:  ${createdCommit ? `release ${targetTag}` : "none (tag only)"}`
+      `  Commit:    ${createdCommit ? `release ${targetTag}` : "none (tag only)"}`
     );
 
     if (cli.dryRun) {
@@ -747,12 +839,23 @@ async function main(): Promise<void> {
 
     // 6. Mutate & tag
     if (createdCommit) {
-      const updatedJson = updatePackageJsonVersion(
-        rawPackageJson,
-        targetVersion
+      const filesToStage: string[] = [];
+      if (bumpPackageJson) {
+        const updatedJson = updatePackageJsonVersion(
+          rawPackageJson,
+          targetVersion
+        );
+        await Bun.write(packageJsonPath, updatedJson);
+        filesToStage.push("package.json");
+      }
+      if (changelogPlan.kind === "promote") {
+        await Bun.write(changelogPath, changelogPlan.updatedContent);
+        filesToStage.push("CHANGELOG.md");
+      }
+      requireGit(
+        ["add", ...filesToStage],
+        `git add ${filesToStage.join(" ")} failed`
       );
-      await Bun.write(packageJsonPath, updatedJson);
-      requireGit(["add", "package.json"], "git add package.json failed");
       const commitExit = runInherited([
         "git",
         "commit",
@@ -806,11 +909,10 @@ async function main(): Promise<void> {
         );
       }
 
-      const remoteUrlRes = runCaptured(["git", "remote", "get-url", "origin"]);
       const actionsUrl =
         remoteUrlRes.exitCode === 0
           ? deriveGitHubActionsUrl(remoteUrlRes.stdout)
-          : DEFAULT_ACTIONS_URL;
+          : `https://github.com/${DEFAULT_REPO}/actions/workflows/release.yml`;
 
       console.log(`\nPushed ${targetTag} to origin.`);
       console.log(`Monitor release workflow: ${actionsUrl}`);
